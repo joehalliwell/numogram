@@ -176,6 +176,8 @@ class Bloom:
         ctx.set_line_cap(cairo.LINE_CAP_ROUND)
         ctx.set_line_join(cairo.LINE_JOIN_ROUND)
 
+        swarm = self.d.post.finish == "swarm"
+        self.d.capture = [] if swarm else None
         cam = self._camera(t)
         self.d._dust(ctx, t, cam)
         sprouts = self.garden.sprouts(t)
@@ -197,7 +199,11 @@ class Bloom:
         buf = np.ndarray((self.h, surf.get_stride() // 4, 4), np.uint8, surf.get_data())
         img = buf[:, : self.w, :3].astype(np.float32) / 255.0
         flicker = 1.0 + 0.03 * wave(t, 45) - 0.04 * (self.noise and hnoise(self.seed, idx, 3) > 0.96)
-        return self.d.post(img, idx, flicker)
+        out = self.d.post(img, idx, flicker)
+        if swarm:
+            ops, self.d.capture = self.d.capture, None
+            return out, ops
+        return out
 
     def _bloom_whole(self, ctx, T, t, idx, alpha, sprouts, buds, suppress=None):
         vis = alpha * sprout_visibility(T.scale(self.lay.centre))
@@ -226,6 +232,8 @@ class Bloom:
             return
         x, y = cam.pt(sp.centre)
         r = sp.radius * cam.scale(sp.centre)
+        if detail and self.d.capture is not None and r > 0.02:
+            self.d.capture.append(("@sprout", sp.zone, x, y, r, a))  # detector candidates
         ctx.new_sub_path()
         ctx.arc(x, y, r, 0, 2 * math.pi)
         g = cairo.RadialGradient(x, y, r * 0.1, x, y, r)

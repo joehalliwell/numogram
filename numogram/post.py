@@ -86,8 +86,19 @@ class Post:
         lit = density > self.threshold(idx)
         return (np.where(lit[..., None], hue, 0.0) * 255 + 0.5).astype(np.uint8)
 
+    def _pack(self, img, gain):
+        """For the particle swarm: full-strength colour (BGR) + priority in the 4th byte."""
+        out = img + self._glow(img) * self.bloom if self.bloom else img
+        lum = out.max(axis=2)
+        hue = out / np.maximum(lum, 1e-6)[..., None]
+        hue /= np.maximum(hue.max(axis=2, keepdims=True), 1e-6)
+        prio = ((lum * gain - self.floor) / (1 - self.floor)).clip(0, 1)
+        return (np.concatenate([hue, prio[..., None]], axis=2) * 255 + 0.5).astype(np.uint8)
+
     def __call__(self, img: np.ndarray, idx: int, gain: float = 1.0) -> np.ndarray:
-        """img: float32 HxWx3 (BGR) in 0..1 -> uint8 BGR."""
+        """img: float32 HxWx3 (BGR) in 0..1 -> uint8 BGR (or BGRP for the swarm)."""
+        if self.finish == "swarm":
+            return self._pack(img, gain)
         if self.finish == "dither":
             return self._dither(img, idx, gain)
         h, w = self.h, self.w

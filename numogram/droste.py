@@ -109,6 +109,34 @@ class Zoom:
         return Xf(lambda p: q + z * (p - pos))
 
 
+def draw_text(ctx, s, x, y, size, rgb, a, bold=False, anchor="left", halo=False, opaque=False):
+    """Shared by scenes and the swarm overlay. Coordinates in height-normalised units.
+    opaque: graphical mode -- shown at full opacity or not at all."""
+    if opaque:
+        if a < 0.5:
+            return
+        a = 1.0
+    ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL,
+                         cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
+    ctx.set_font_size(size)
+    ext = ctx.text_extents(s)
+    if anchor in ("middle", "centre"):
+        x -= ext.x_advance / 2
+    elif anchor == "right":
+        x -= ext.x_advance
+    if anchor == "centre":
+        y -= ext.y_bearing + ext.height / 2
+    ctx.new_path()
+    ctx.move_to(x, y)
+    ctx.text_path(s)
+    if halo:
+        ctx.set_source_rgba(*((0, 0, 0) if opaque else BG), 1.0 if opaque else max(0.0, min(1.0, a * 0.85)))
+        ctx.set_line_width(size * 0.18)
+        ctx.stroke_preserve()
+    ctx.set_source_rgba(*rgb, max(0.0, min(1.0, a)))
+    ctx.fill()
+
+
 class Droste:
     def __init__(self, width, height, n_frames, seed=0, noise=True, finish="crt"):
         self.w, self.h, self.n, self.seed, self.noise = width, height, n_frames, seed, noise
@@ -164,28 +192,16 @@ class Droste:
         if close:
             ctx.close_path()
 
+    capture = None  # when a list, text is recorded for a crisp overlay instead of drawn
+
     def _text(self, ctx, s, x, y, size, rgb, a, bold=False, anchor="left", halo=False):
         if a <= 0.01 or size < 0.003:
             return
-        ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL,
-                             cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
-        ctx.set_font_size(size)
-        ext = ctx.text_extents(s)
-        if anchor in ("middle", "centre"):
-            x -= ext.x_advance / 2
-        elif anchor == "right":
-            x -= ext.x_advance
-        if anchor == "centre":
-            y -= ext.y_bearing + ext.height / 2
-        ctx.new_path()
-        ctx.move_to(x, y)
-        ctx.text_path(s)
-        if halo:
-            self._rgba(ctx, BG, a * 0.85)
-            ctx.set_line_width(size * 0.18)
-            ctx.stroke_preserve()
-        self._rgba(ctx, rgb, a)
-        ctx.fill()
+        if self.capture is not None:
+            self.capture.append((s, x, y, size, tuple(rgb), a, bold, anchor, halo))
+            return
+        draw_text(ctx, s, x, y, size, rgb, a, bold, anchor, halo)
+
 
     def _arrow(self, ctx, tip, tail, length, half_w):
         dx, dy = tip[0] - tail[0], tip[1] - tail[1]
@@ -285,7 +301,7 @@ class Droste:
                     ctx.stroke()
             if detail > 0:
                 m = T.pt((a + b) / 2)
-                self._text(ctx, f"{s[0]}+{s[1]}=9", m[0] + 0.03 * sigma, m[1], 0.011 * sigma, PALE, alpha * detail * 0.8, anchor="left", halo=True)
+                self._text(ctx, f"{s[0]}+{s[1]}=9", m[0] + 0.03 * min(sigma, 1.5), m[1], 0.011 * min(sigma, 1.5), PALE, alpha * detail * 0.8, anchor="left", halo=True)
 
     def _gates(self, ctx, T, t, alpha, sigma, detail):
         for n, path in self.lay.gates.items():
@@ -387,6 +403,8 @@ class Droste:
             rs = self.zoom.lens_r * T.scale(p)
             if rs < 0.0015:
                 continue
+            if self.capture is not None and sigma > 0.3 and alpha > 0.3:
+                self.capture.append(("@zone", z, x, y, rs, alpha))  # for the analysis overlay
             breathe = wave(t, 9, a_ / 10 + (0.5 if z == b_ else 0.0))
             touched = anim.window(t, k) if z in crossing.pair else 0.0
             lum = 0.55 + 0.25 * breathe + 0.3 * touched + (0.15 if z in dom else 0)

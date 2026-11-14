@@ -71,3 +71,15 @@ def test_bloom_scene_loops_and_moves():
     s = Bloom(width=320, height=180, n_frames=N, seed=7)
     assert np.array_equal(s.frame(0), s.frame(N))
     assert not np.array_equal(s.frame(0), s.frame(N // 4))
+
+
+def test_swarm_loop_closes_without_a_jump():
+    from numogram.bloom import Bloom
+    from numogram.swarmrender import render_loop
+    n, gw, gh = 60, 160, 90
+    scene = Bloom(gw, gh, n, seed=7, noise=False, finish="swarm")
+    out = [f.astype(int) for f in render_loop(scene.frame, n, gh, gw, block=2, fps=15)]
+    assert len(out) == n and out[0].shape == (180, 320, 3)
+    steps = [np.abs(out[i] - out[i + 1]).mean() for i in range(n - 1)]
+    seam = np.abs(out[-1] - out[0]).mean()
+    assert seam <= 2.0 * np.median(steps) + 0.5

@@ -1,0 +1,268 @@
+"""Conserved dithering: a fixed number of particles, moved to wherever focus is needed.
+
+Each frame the N highest-priority grid cells become targets (priority = brightness, plus a
+fixed per-cell noise so dim regions take a stable dithered subset). Particles already on a
+surviving target stay put; the rest are paired with the newly needed cells in Hilbert-curve
+order (locality-preserving) and travel there under a speed limit. Particles parked on
+zero-priority cells are invisible: idle budget waiting to be recruited.
+"""
+
+import math
+
+import numpy as np
+
+VISIBLE = 0.02  # a target this dim or dimmer is a parking spot
+
+
+def hilbert(y, x, order: int) -> np.ndarray:
+    """Distance along a Hilbert curve of side 2**order (vectorised xy2d)."""
+    x = np.asarray(x, np.int64).copy()
+    y = np.asarray(y, np.int64).copy()
+    n = 1 << order
+    d = np.zeros_like(x)
+    s = n >> 1
+    while s > 0:
+        rx = (x & s) > 0
+        ry = (y & s) > 0
+        d += s * s * ((3 * rx) ^ ry)
+        flip = ~ry & rx
+        x = np.where(flip, n - 1 - x, x)
+        y = np.where(flip, n - 1 - y, y)
+        swap = ~ry
+        x, y = np.where(swap, y, x), np.where(swap, x, y)
+        s >>= 1
+    return d
+
+
+def _order(*sizes) -> int:
+    return max(1, math.ceil(math.log2(max(sizes) + 1)))
+
+
+_SNAP = sorted(((dy, dx) for dy in range(-3, 4) for dx in range(-3, 4) if dy * dy + dx * dx <= 9),
+               key=lambda o: o[0] * o[0] + o[1] * o[1])
+
+
+class HilbertSwarm:
+    """The first swarm: particles on surviving targets stay put; freed particles are paired
+    with newly needed cells in Hilbert-curve order and fly there. Under a moving camera
+    this sends many particles on long detours, which reads as glitchy streaming."""
+
+    def __init__(self, h, w, n, seed=0, v_max=24.0, v_min=1.0, ease=0.3, jitter=0.25):
+        self.h, self.w, self.n = h, w, n
+        self.v_max, self.v_min, self.ease, self.jitter = v_max, v_min, ease, jitter
+        rng = np.random.default_rng(seed)
+        self.noise = rng.random(h * w).astype(np.float32)
+        self.order = _order(h, w)
+        yy, xx = np.divmod(np.arange(h * w), w)
+        self.hcell = hilbert(yy, xx, self.order)
+        start = rng.choice(h * w, n, replace=False)
+        self.pos = np.stack(np.divmod(start, w), axis=1).astype(np.float64)
+        self.tgt = np.full(n, -1, np.int64)
+        self.prio = np.zeros(h * w, np.float32)
+
+    def select(self, prio: np.ndarray) -> np.ndarray:
+        key = prio.ravel() + self.jitter * (self.noise - 0.5)
+        return np.argpartition(-key, self.n - 1)[: self.n]
+
+    def step(self, prio: np.ndarray):
+        self.prio = prio.ravel().astype(np.float32)
+        targets = self.select(prio)
+        wanted = np.zeros(self.h * self.w, bool)
+        wanted[targets] = True
+        has = self.tgt >= 0
+        self.tgt[has & ~wanted[np.maximum(self.tgt, 0)]] = -1
+
+        taken = np.zeros(self.h * self.w, bool)
+        taken[self.tgt[self.tgt >= 0]] = True
+        free = targets[~taken[targets]]
+        idle = np.nonzero(self.tgt < 0)[0]
+        if len(idle):
+            p = np.rint(self.pos[idle]).astype(np.int64)
+            p[:, 0] = p[:, 0].clip(0, self.h - 1)
+            p[:, 1] = p[:, 1].clip(0, self.w - 1)
+            by_curve = idle[np.argsort(hilbert(p[:, 0], p[:, 1], self.order), kind="stable")]
+            self.tgt[by_curve] = free[np.argsort(self.hcell[free], kind="stable")]
+
+        dest = np.stack(np.divmod(self.tgt, self.w), axis=1).astype(np.float64)
+        d = dest - self.pos
+        dist = np.linalg.norm(d, axis=1)
+        moving = dist > 0
+        stride = np.minimum(np.clip(self.ease * dist, self.v_min, self.v_max), dist)
+        self.pos[moving] += d[moving] / dist[moving, None] * stride[moving, None]
+
+    def _settled(self):
+        dest = np.stack(np.divmod(self.tgt, self.w), axis=1)
+        return np.linalg.norm(dest - self.pos, axis=1) < 0.5
+
+    def _cells(self, idx):
+        q = np.rint(self.pos[idx]).astype(np.int64)
+        q[:, 0] = q[:, 0].clip(0, self.h - 1)
+        q[:, 1] = q[:, 1].clip(0, self.w - 1)
+        return q[:, 0] * self.w + q[:, 1]
+
+    def visible(self) -> np.ndarray:
+        return self._settled() & (self.prio[self.tgt] > VISIBLE)
+
+    def flying(self) -> np.ndarray:
+        return ~self._settled() & (self.prio[self.tgt] > VISIBLE)
+
+    def visible_cells(self) -> np.ndarray:
+        return np.rint(self.pos[self.visible()]).astype(np.int64)
+
+    def in_flight(self) -> np.ndarray:
+        return self.pos[self.flying()]
+
+
+class SlicedSwarm:
+    """Particles split into a visible group (feeding cells brighter than VISIBLE) and a parked
+    group. Each frame both groups are transported to their targets by sliced optimal
+    transport; small displacements are taken at once (tracking), large ones under a speed
+    limit (flight). Tracking particles then snap to unfilled target cells nearby, so moving
+    shapes stay crisp."""
+
+    def __init__(self, h, w, n, seed=0, v_max=24.0, v_min=1.0, ease=0.3, jitter=0.25,
+                 v_track=4.0, directions=8):
+        self.h, self.w, self.n = h, w, n
+        self.v_max, self.v_min, self.ease, self.jitter = v_max, v_min, ease, jitter
+        self.v_track, self.k = v_track, directions
+        rng = np.random.default_rng(seed)
+        self.noise = rng.random(h * w).astype(np.float32)
+        self.rank = rng.permutation(n)            # fixed order for promotions/demotions
+        self.order = _order(h, w)
+        yy, xx = np.divmod(np.arange(h * w), w)
+        self.hcell = hilbert(yy, xx, self.order)
+        start = rng.choice(h * w, n, replace=False)
+        self.pos = np.stack(np.divmod(start, w), axis=1).astype(np.float64)
+        self.group = np.zeros(n, bool)            # True: visible group
+        self.settled = np.zeros(n, bool)
+        self.prio = np.zeros(h * w, np.float32)
+        self.frame = 0
+
+    def select(self, prio: np.ndarray) -> np.ndarray:
+        key = prio.ravel() + self.jitter * (self.noise - 0.5)
+        return np.argpartition(-key, self.n - 1)[: self.n]
+
+    def _cells(self, idx):
+        q = np.rint(self.pos[idx]).astype(np.int64)
+        q[:, 0] = q[:, 0].clip(0, self.h - 1)
+        q[:, 1] = q[:, 1].clip(0, self.w - 1)
+        return q[:, 0] * self.w + q[:, 1]
+
+    def _rebalance(self, n_visible):
+        vis = np.nonzero(self.group)[0]
+        if len(vis) > n_visible:   # demote the dimmest
+            dim = vis[np.argsort(self.prio[self._cells(vis)], kind="stable")][: len(vis) - n_visible]
+            self.group[dim] = False
+        elif len(vis) < n_visible:  # recruit idle particles, in a fixed order
+            idle = np.nonzero(~self.group)[0]
+            idle = idle[np.argsort(self.rank[idle], kind="stable")][: n_visible - len(vis)]
+            self.group[idle] = True
+
+    def _sliced(self, idx, cells):
+        """Displacement for particles idx onto target cells (equal counts)."""
+        if not len(idx):
+            return np.zeros((0, 2))
+        p = self.pos[idx]
+        c = np.stack(np.divmod(cells, self.w), axis=1).astype(np.float64)
+        d = np.zeros_like(p)
+        base = (self.frame * 0.618034) % 1.0
+        for j in range(self.k):
+            a = np.pi * (base + j / self.k)
+            th = np.array([math.cos(a), math.sin(a)])
+            pp, cc = p @ th, c @ th
+            delta = np.empty(len(idx))
+            delta[np.argsort(pp, kind="stable")] = np.sort(cc) - np.sort(pp)
+            d += delta[:, None] * th
+        return d * (2.0 / self.k)
+
+    def _move(self, idx, d):
+        dist = np.linalg.norm(d, axis=1)
+        far = dist > self.v_track
+        stride = np.where(far, np.clip(self.ease * dist, self.v_track, self.v_max), dist)
+        stride = np.minimum(stride, dist)
+        ok = dist > 0
+        step = np.zeros_like(d)
+        step[ok] = d[ok] / dist[ok, None] * stride[ok, None]
+        self.pos[idx] += step
+        return ~far
+
+    def step(self, prio: np.ndarray):
+        self.prio = prio.ravel().astype(np.float32)
+        targets = self.select(prio)
+        visible_t = targets[self.prio[targets] > VISIBLE]
+        parked_t = targets[self.prio[targets] <= VISIBLE]
+        self._rebalance(len(visible_t))
+        tracking = np.zeros(self.n, bool)
+        for grp, cells in ((self.group, visible_t), (~self.group, parked_t)):
+            idx = np.nonzero(grp)[0]
+            tracking[idx] = self._move(idx, self._sliced(idx, cells))
+        self.settled[:] = False
+        self._snap(np.nonzero(self.group)[0], visible_t, tracking)
+        self._snap(np.nonzero(~self.group)[0], parked_t, tracking)
+        self.frame += 1
+
+    def _snap(self, idx, cells, tracking):
+        """Settle a group's particles onto unique target cells; nearby loose ones snap."""
+        if not len(idx):
+            return
+        hole = np.zeros(self.h * self.w, bool)
+        hole[cells] = True
+        cell = self._cells(idx)
+        on = hole[cell] & (np.abs(self.pos[idx] - np.stack(np.divmod(cell, self.w), 1)).max(1) < 0.5)
+        first = np.zeros(len(idx), bool)
+        uniq = np.unique(cell[on], return_index=True)[1]
+        first[np.nonzero(on)[0][uniq]] = True
+        self.settled[idx[first]] = True
+        hole[cell[first]] = False
+        loose = idx[~first & tracking[idx]]
+        for dy, dx in _SNAP:
+            if not len(loose):
+                break
+            q = np.rint(self.pos[loose]).astype(np.int64) + [dy, dx]
+            ok = (q[:, 0] >= 0) & (q[:, 0] < self.h) & (q[:, 1] >= 0) & (q[:, 1] < self.w)
+            c = np.where(ok, q[:, 0] * self.w + q[:, 1], 0)
+            free = ok & hole[c]
+            cand = np.nonzero(free)[0]
+            if len(cand):
+                _, first_claim = np.unique(c[cand], return_index=True)
+                win = cand[first_claim]
+                self.pos[loose[win]] = q[win]
+                self.settled[loose[win]] = True
+                hole[c[win]] = False
+                loose = np.delete(loose, win)
+        done = idx[self.settled[idx]]
+        self.pos[done] = np.rint(self.pos[done])
+
+    def visible(self) -> np.ndarray:
+        return self.group & self.settled
+
+    def flying(self) -> np.ndarray:
+        return self.group & ~self.settled
+
+    def visible_cells(self) -> np.ndarray:
+        return np.rint(self.pos[self.visible()]).astype(np.int64)
+
+    def in_flight(self) -> np.ndarray:
+        return self.pos[self.flying()]
+
+
+def close_index(now: np.ndarray, start: np.ndarray) -> np.ndarray:
+    """For each current particle, the index of the start-state particle it is paired with
+    (Hilbert order). Particles sitting exactly on start positions pair with themselves."""
+    order = _order(float(max(now.max(), start.max())))
+
+    def rank(p):
+        q = np.rint(np.maximum(p, 0)).astype(np.int64)
+        return np.argsort(hilbert(q[:, 0], q[:, 1], order), kind="stable")
+    idx = np.empty(len(now), np.int64)
+    idx[rank(now)] = rank(start)
+    return idx
+
+
+def close_targets(now: np.ndarray, start: np.ndarray) -> np.ndarray:
+    """Start-state positions to slide `now` onto, to close the loop."""
+    return start[close_index(now, start)]
+
+
+TRANSPORTS = {"hilbert": HilbertSwarm, "sliced": SlicedSwarm}
+Swarm = HilbertSwarm  # the default: the one that looked spectacular

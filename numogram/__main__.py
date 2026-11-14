@@ -37,14 +37,54 @@ def _frame(i):
     return _scene.frame(i).tobytes()
 
 
+def _packed(i):
+    return _scene.frame(i)
+
+
+def _swarm_grid(a):
+    block = max(1, a.height // 720)
+    return block, a.width // block, a.height // block
+
+
+def _ffmpeg(a, codec):
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+    return subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
+         "-s", f"{a.width}x{a.height}", "-r", str(a.fps), "-i", "-", *codec, a.out],
+        stdin=subprocess.PIPE,
+    )
+
+
+def render_swarm(a, codec):
+    from .swarmrender import render_loop
+    n = a.fps * a.seconds
+    block, gw, gh = _swarm_grid(a)
+    ff = _ffmpeg(a, codec)
+    t0 = time.time()
+    with Pool(a.jobs, initializer=_init, initargs=(a.scene, gw, gh, n, a.seed, a.palette, "swarm")) as pool:
+        out = render_loop(None, n, gh, gw, block, seed=a.seed, fps=a.fps, transport=a.transport,
+                          mapper=lambda _f, seq: pool.imap(_packed, seq, chunksize=2))
+        for i, img in enumerate(out):
+            ff.stdin.write(img.tobytes())
+            if i % a.fps == 0:
+                print(f"\r{i}/{n} frames  {time.time() - t0:5.1f}s", end="", file=sys.stderr, flush=True)
+    ff.stdin.close()
+    if ff.wait():
+        sys.exit("ffmpeg failed")
+    print(f"\r{n}/{n} frames  {time.time() - t0:5.1f}s -> {a.out}", file=sys.stderr)
+
+
 def render(a):
     n = a.fps * a.seconds
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     codec = {
-        "h264": ["-c:v", "libx264", "-preset", "slow", "-crf", str(a.crf), "-pix_fmt", "yuv420p",
+        "h264": ["-c:v", "libx264", "-preset", "slow", "-crf", str(a.crf),
+                 *(["-pix_fmt", "yuv444p", "-profile:v", "high444"] if a.chroma == "444" else ["-pix_fmt", "yuv420p"]),
                  "-movflags", "+faststart"],
         "vp9": ["-c:v", "libvpx-vp9", "-crf", str(a.crf + 10), "-b:v", "0", "-row-mt", "1", "-pix_fmt", "yuv420p"],
     }[a.codec]
+    if a.finish == "swarm":
+        return render_swarm(a, codec)
     ff = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
          "-s", f"{a.width}x{a.height}", "-r", str(a.fps), "-i", "-", *codec, a.out],
@@ -64,6 +104,20 @@ def render(a):
 
 def still(a):
     n = a.fps * a.seconds
+    if a.finish == "swarm":
+        from .swarmrender import default_particles, frames
+        block, gw, gh = _swarm_grid(a)
+        k, warm = round(a.t * n) % n, 3 * a.fps
+        seq = [(k - warm + i) % n for i in range(warm + 1)]
+        with Pool(a.jobs, initializer=_init, initargs=(a.scene, gw, gh, n, a.seed, a.palette, "swarm")) as pool:
+            packed = pool.imap(_packed, seq, chunksize=2)
+            img = next(iter(frames(packed, 1, gh, gw, block, default_particles(gw, gh), a.seed, warm, 0, a.fps,
+                                   a.transport)))
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
+                        "-s", f"{a.width}x{a.height}", "-i", "-", "-frames:v", "1", a.out],
+                       input=img.tobytes(), check=True)
+        print(a.out)
+        return
     s = _make(a.scene, a.width, a.height, n, a.seed, a.palette, a.finish)
     img = s.frame(round(a.t * n))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
@@ -85,14 +139,20 @@ def main():
         q.add_argument("--out", required=True)
         q.add_argument("--scene", choices=["flat", "orbit", "zoom", "bloom"], default="flat")
         q.add_argument("--palette", choices=["amber", "bone"], default="amber", help="orbit scene only")
-        q.add_argument("--finish", choices=["crt", "dither"], default="crt", help="zoom/bloom scenes")
+        q.add_argument("--finish", choices=["crt", "dither", "swarm"], default="crt", help="zoom/bloom scenes")
+        q.add_argument("--transport", choices=["hilbert", "sliced"], default="hilbert", help="swarm finish only")
         q.set_defaults(fn=fn)
     r = sub.choices["render"]
     r.add_argument("--codec", choices=["h264", "vp9"], default="h264")
     r.add_argument("--crf", type=int, default=20)
+    r.add_argument("--chroma", choices=["420", "444"], default=None,
+                   help="444 keeps the overlay's colour edges crisp; default 444 for the swarm finish")
     r.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     sub.choices["still"].add_argument("--t", type=float, default=0.0, help="loop phase 0..1")
+    sub.choices["still"].add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     a = p.parse_args()
+    if getattr(a, "chroma", "x") is None:
+        a.chroma = "444" if a.finish == "swarm" else "420"
     a.fn(a)
 
 

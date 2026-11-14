@@ -73,3 +73,12 @@ dither-stills:
 dither-preview:
     mkdir -p {{out}}
     uv run python -m numogram render --scene bloom --finish dither --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/dither-preview.mp4
+
+# Bloom with the particle-swarm finish: stills and preview
+swarm-stills transport="hilbert":
+    mkdir -p {{out}}
+    for t in 0.05 0.2 0.28; do uv run python -m numogram still --scene bloom --finish swarm --transport {{transport}} --t $t --seed {{seed}} --out {{out}}/swarm-{{transport}}-$t.png; done
+
+swarm-preview transport="hilbert":
+    mkdir -p {{out}}
+    uv run python -m numogram render --scene bloom --finish swarm --transport {{transport}} --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/swarm-{{transport}}-preview.mp4
