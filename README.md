@@ -156,8 +156,14 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   rings drifting under the camera stay crisp at any particle speed, so slow flights don't cost
   structure. Limit: a line sliding *along* its own length frees cells at its tail that are far from
   the cells needed at its head, so its leading end resolves over several frames.
+- **Capture zone**: within 16 cells of its target a particle closes at least 60% of the gap per
+  frame, so slow particles can't trail a line moving under the camera (which piled them into grey
+  bands). Far reservations on visible cells are given up only when a nearby particle claims the
+  cell, so flights keep their destinations and the swarm doesn't drift into a low-structure
+  steady state over long runs.
 - **Whorl**: the in-flight heading is rotated by up to ≈60° by a smooth swirl field (a sum of
-  sinusoids evolving with loop phase). The rotation fades to zero over the last cells, so particles
+  sinusoids evolving with loop phase) plus a small fixed per-particle bias, so neighbouring paths fan
+  out into flowing streams instead of stacking into ridges. The rotation fades to zero over the last cells, so particles
   still land exactly.
 - **Losing tracking**: about every 2 s, deterministically, a disc of resolved particles drops its
   targets, bursts outward on a spin with a decaying velocity, then is re-acquired.

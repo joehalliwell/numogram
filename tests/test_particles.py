@@ -75,7 +75,9 @@ def test_speed_limit(Swarm):
     sw.step(square(2, 2, 10))
     before = sw.pos.copy()
     sw.step(square(35, 50, 10))
-    assert np.linalg.norm(sw.pos - before, axis=1).max() <= 5.0 + 1e-6
+    from numogram.particles import CAPTURE_R
+    # Flights obey the limit; inside capture range a particle may close 60% of the gap at once.
+    assert np.linalg.norm(sw.pos - before, axis=1).max() <= max(5.0, 0.6 * CAPTURE_R) + 1e-6
 
 
 def test_loop_closing_match_preserves_the_start_state():
@@ -219,8 +221,9 @@ def test_particles_can_each_have_their_own_speed():
     before = sw.pos.copy()
     sw.step(square(35, 50, 10))
     moved = np.linalg.norm(sw.pos - before, axis=1)
-    from numogram.particles import TRACK_R
-    assert (moved <= np.maximum(vmax, TRACK_R) + 1e-6).all()   # flights obey their limit; local re-claims land at once
+    from numogram.particles import CAPTURE_R
+    # Flights obey their limit; local re-claims and capture-range closes may move further.
+    assert (moved <= np.maximum(vmax, 0.6 * CAPTURE_R) + 1e-6).all()
     assert moved[1::2].mean() > 2 * moved[0::2].mean()    # the fast half really is faster
 
 
@@ -244,3 +247,15 @@ def test_thin_structures_track_crisply_even_when_particles_are_slow():
         sw.step(line(k))
         want = set(zip(*np.nonzero(line(k))))
         assert visible(sw) == want, f"frame {k}"
+
+
+def test_slow_particles_catch_a_moving_structure_instead_of_trailing_it():
+    def dot(k):
+        p = np.zeros((H, W), np.float32)
+        p[20, 10 + 2 * k] = 1.0                      # moves 2 cells a frame
+        return p
+    sw = HilbertSwarm(H, W, n=1, seed=8, v_max=0.5, ease=0.01, whorl=0.0)
+    sw.pos[:] = [[20.0, 2.0]]                         # starts 8 cells behind, beyond snapping range
+    for k in range(12):
+        sw.step(dot(k))
+    assert visible(sw) == {(20, 10 + 2 * 11)}         # caught and resolved, not trailing

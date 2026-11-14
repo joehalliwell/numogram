@@ -35,6 +35,7 @@ def hilbert(y, x, order: int) -> np.ndarray:
 
 
 TRACK_R = 4  # cells: a freed particle first claims a free target this close, and steps straight there
+CAPTURE_R = 16  # cells: inside this, a particle closes >= 60% of the gap a frame, so it can't trail a moving line
 _LOCAL = sorted(((dy, dx) for dy in range(-TRACK_R, TRACK_R + 1) for dx in range(-TRACK_R, TRACK_R + 1)
                  if dy * dy + dx * dx <= TRACK_R * TRACK_R), key=lambda o: o[0] * o[0] + o[1] * o[1])
 
@@ -73,6 +74,7 @@ class HilbertSwarm:
         self.lost_vel = np.zeros((n, 2))
         self.lost_left = 0
         self.burst_scale = 1.0
+        self.curl = rng.normal(0.0, 0.6, n)   # per-particle swirl bias: paths fan out instead of stacking
         self.t = 0.0
 
     def select(self, prio: np.ndarray) -> np.ndarray:
@@ -112,23 +114,32 @@ class HilbertSwarm:
         self.lose(self.pos[i].copy(), radius, max(2, frames), burst=30 / fps * self.h / 720 * self.burst_scale)
 
     # -- stepping -------------------------------------------------------------------------
-    def _claim_local(self, idle, free):
+    def _claim_local(self, idle, free, far=None):
         """Freed particles claim the nearest free target within TRACK_R (spiral passes).
-        Returns the particles and cells left over for long-range (Hilbert) pairing."""
-        if not len(free):
-            return idle, free
-        vis_free = free[self.prio[free] > VISIBLE]
+        `far`: particles holding visible cells from beyond TRACK_R; a local claimant may take such
+        a cell, evicting its holder. Returns leftover particles, leftover cells, evicted particles."""
+        far = np.zeros(0, np.int64) if far is None else far
+        far_cells = self.tgt[far].copy()
+        vis_free = np.concatenate([free[self.prio[free] > VISIBLE], far_cells])
         park_free = free[self.prio[free] <= VISIBLE]
         # Visible cells first. Parked particles may hop to a nearby visible cell too (a moving line
         # often leaves its old cells behind as parking spots); their spots are refilled below.
         parked = np.nonzero((self.tgt >= 0) & (self.prio[np.maximum(self.tgt, 0)] <= VISIBLE) & ~self.lost)[0]
         old = self.tgt[parked].copy()
-        pending, vis_left = self._claim_ring(np.concatenate([idle, parked]), vis_free)
+        claimants = np.concatenate([idle, parked])
+        pending, vis_left = self._claim_ring(claimants, vis_free)
+        # Far holders whose cell a claimant took are evicted; the others keep their reservation.
+        won = np.setdiff1d(claimants, pending)
+        taken_cells = self.tgt[won]
+        evicted = far[np.isin(far_cells, taken_cells)]
+        kept = ~np.isin(far_cells, taken_cells)
+        vis_left = vis_left[~np.isin(vis_left, far_cells[kept])]  # still reserved by their holders
+        self.tgt[evicted] = -1
         moved = self.tgt[parked] != old
         park_free = np.concatenate([park_free, old[moved]])
         pending = pending[~np.isin(pending, parked)]       # parked particles that stayed keep their spot
         pending, park_left = self._claim_ring(pending, park_free)
-        return pending, np.concatenate([vis_left, park_left])
+        return pending, np.concatenate([vis_left, park_left]), evicted
 
     def _claim_ring(self, pending, cells):
         if not len(pending) or not len(cells):
@@ -174,20 +185,20 @@ class HilbertSwarm:
         has = self.tgt >= 0
         self.tgt[has & ~wanted[np.maximum(self.tgt, 0)]] = -1
 
-        # A far-off particle's reservation on a visible cell yields to local claimants: release it,
-        # let nearby particles claim first, and re-pair the far ones for what remains.
+        # A far-off particle's reservation on a visible cell can be taken by a local claimant; the
+        # evicted particle is re-paired. Reservations nobody nearby wants are left alone, so
+        # flights keep their destinations and arrive.
         has = self.tgt >= 0
         dest = np.stack(np.divmod(np.maximum(self.tgt, 0), self.w), axis=1)
-        far = has & (np.linalg.norm(dest - self.pos, axis=1) > TRACK_R) \
-            & (self.prio[np.maximum(self.tgt, 0)] > VISIBLE)
-        self.tgt[far] = -1
+        far = np.nonzero(has & (np.linalg.norm(dest - self.pos, axis=1) > TRACK_R)
+                         & (self.prio[np.maximum(self.tgt, 0)] > VISIBLE))[0]
 
         taken = np.zeros(self.h * self.w, bool)
         taken[self.tgt[self.tgt >= 0]] = True
         free = targets[~taken[targets]]
-        idle = np.nonzero((self.tgt < 0) & ~self.lost & ~far)[0]
-        idle, free = self._claim_local(idle, free)
-        idle = np.concatenate([idle, np.nonzero(far)[0]])
+        idle = np.nonzero((self.tgt < 0) & ~self.lost)[0]
+        idle, free, evicted = self._claim_local(idle, free, far)
+        idle = np.concatenate([idle, evicted])
         m = min(len(idle), len(free))
         if m:
             p = np.rint(self.pos[idle]).astype(np.int64)
@@ -221,12 +232,16 @@ class HilbertSwarm:
         moving = dist > 0
         ease, vmax = self._per(self.ease, go), self._per(self.v_max, go)  # scalars or per-particle
         tracking = dist <= TRACK_R   # local re-claims land at once, straight: lines follow the camera
-        stride = np.where(tracking, dist, np.minimum(np.clip(ease * dist, self.v_min, vmax), dist))
+        stride = np.minimum(np.clip(ease * dist, self.v_min, vmax), dist)
+        capture = (dist > TRACK_R) & (dist <= CAPTURE_R)
+        stride = np.where(capture, np.maximum(stride, 0.6 * dist), stride)
+        stride = np.where(tracking, dist, stride)
         u = np.zeros_like(d)
         u[moving] = d[moving] / dist[moving, None]
         # Whorl: bend the heading by up to `whorl` radians, straightening near the target.
-        bend = self.whorl * np.clip((dist - 2.0) / 20.0, 0.0, 1.0) * self._swirl(self.pos[go])
-        bend[tracking] = 0.0
+        swirl = np.tanh(np.arctanh(np.clip(self._swirl(self.pos[go]), -0.999, 0.999)) + self.curl[go])
+        bend = self.whorl * np.clip((dist - 2.0) / 20.0, 0.0, 1.0) * swirl
+        bend[tracking | capture] = 0.0
         c, s_ = np.cos(bend), np.sin(bend)
         u = np.stack([c * u[:, 0] - s_ * u[:, 1], s_ * u[:, 0] + c * u[:, 1]], 1)
         self.pos[go] += u * stride[:, None]
