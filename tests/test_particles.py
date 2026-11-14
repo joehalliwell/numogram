@@ -157,5 +157,6 @@ def test_overlay_does_not_explain_itself():
     from numogram.bloom import Bloom
     _, ops = Bloom(320, 180, 90, seed=1, finish="swarm").frame(0)
     texts = " ".join(op[0] for op in ops if not op[0].startswith("@"))
-    for word in ("LABYRINTH", "SPROUTS", "DESCENT", "PHASE", "=9"):
+    for word in ("LABYRINTH", "SPROUTS", "=9"):
         assert word not in texts
+    assert "PHASE 1/9" in texts and "DESCENT" in texts   # device readouts stay

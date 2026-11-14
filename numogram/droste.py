@@ -383,9 +383,18 @@ class Droste:
                 typed = min(1.0, u / 0.35)
                 mx, my = T.pt(path.at(0.5))
                 if d.syzygetic:
-                    name = d.name[: math.ceil(len(d.name) * typed)]
-                    self._text(ctx, name, mx, my - 0.05 * sigma, 0.034 * sigma, PALE, alpha * env * detail,
-                               bold=True, anchor="middle", halo=True)
+                    # Beside the pair, on the side away from the diagram centre, so it never sits on a numeral.
+                    (ax, ay), (bx, by) = T.pt(self.pos[d.pair[0]]), T.pt(self.pos[d.pair[1]])
+                    px, py = -(by - ay), bx - ax
+                    pn = math.hypot(px, py) or 1.0
+                    px, py = px / pn, py / pn
+                    cx, cy = T.pt(self.lay.centre)
+                    if px * (mx - cx) + py * (my - cy) < 0:
+                        px, py = -px, -py
+                    off = self.zoom.lens_r * T.scale(self.pos[d.pair[0]]) * 2.2
+                    name = d.name.lower()[: math.ceil(len(d.name) * typed)]
+                    self._text(ctx, name, mx + px * off, my + py * off, 0.034 * sigma, PALE,
+                               alpha * env * detail, bold=True, anchor="centre", halo=True)
                 else:
                     lab = f"MESH-{d.mesh:02d}  {d.pair[0]}::{d.pair[1]}"
                     self._text(ctx, lab[: math.ceil(len(lab) * typed)], mx, my - 0.012 * sigma, 0.015 * sigma,
