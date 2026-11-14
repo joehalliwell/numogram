@@ -82,3 +82,8 @@ swarm-stills transport="hilbert":
 swarm-preview transport="hilbert":
     mkdir -p {{out}}
     uv run python -m numogram render --scene bloom --finish swarm --transport {{transport}} --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/swarm-{{transport}}-preview.mp4
+
+# The movie: bloom + dive + swarm finish, full resolution, 4:4:4 (crisp overlay)
+movie width="2560" height="1440":
+    mkdir -p {{out}}
+    uv run python -m numogram render --scene bloom --finish swarm --width {{width}} --height {{height}} --fps 30 --seed {{seed}} --out {{out}}/numogram-swarm-{{height}}p-{{seed}}.mp4
