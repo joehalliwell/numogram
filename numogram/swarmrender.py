@@ -41,10 +41,9 @@ def _image(gh, gw, block, cells, colours, flying):
     return np.repeat(np.repeat(grid, block, 0), block, 1)
 
 
-LINE = (1.0, 0.55, 0.12)   # instrument hairlines (orange)
-READ = (1.0, 0.74, 0.38)   # instrument readings (bright orange)
-DIM_OR = (0.78, 0.40, 0.08)  # the overlay's third and last tone
-_RECOLOUR = {(1.0, 0.88, 0.68): READ, (1.0, 0.64, 0.2): LINE, (0.6, 0.34, 0.1): DIM_OR}
+ORANGE = (1.0, 0.58, 0.14)  # the overlay's only colour (plus black knockouts)
+LINE = READ = DIM_OR = ORANGE
+T_LABEL, T_READ = 0.0135, 0.0125  # overlay text sizes (height-normalised)
 
 
 def measure(anchors, vis_xy, fly_xy, gh):
@@ -99,9 +98,9 @@ def _reticle(ctx, h, aspect, a, n, rho, fly, centre, g):
     y += g["dy"] * g["jit"] * r * 0.3
     b = r * 1.15 * (1 + g["ds"] * g["jit"] * 0.25)
     _box(ctx, h, x - b, y - b, x + b, y + b)
-    draw_text(ctx, f"zone_{g['label']} {g['conf']:.2f}", x - b, y - b - 0.005, 0.0095, READ, 1, halo=True,
+    draw_text(ctx, f"zone_{g['label']} {g['conf']:.2f}", x - b, y - b - 0.006, T_LABEL, ORANGE, 1, halo=True,
               opaque=True)
-    draw_text(ctx, f"{n}  {rho:.2f}  {fly}", x - b, y + b + 0.015, 0.0085, DIM_OR, 1, halo=True, opaque=True)
+    draw_text(ctx, f"{n}  {rho:.2f}  {fly}", x - b, y + b + 0.02, T_READ, ORANGE, 1, halo=True, opaque=True)
 
 
 def _telemetry(ctx, g):
@@ -109,15 +108,10 @@ def _telemetry(ctx, g):
     from .tx import tx
     vals = [f"{g['copies']:04d}", f"{g['n']}", f"{100 * g['vis'] / g['n']:4.1f}",
             f"{g['fly']}", f"{g['flux']:4.1f}"]
-    x, y, h = 0.04, 0.86, g["h"]
-    ctx.set_line_width(1.0 / h)
-    ctx.set_source_rgba(*LINE, 1.0)
-    ctx.move_to(_snap(x, h), _snap(y - 0.022, h))
-    ctx.line_to(_snap(x + 0.16, h), _snap(y - 0.022, h))
-    ctx.stroke()
+    x, y = 0.04, 0.83
     for i, v in enumerate(vals):
-        draw_text(ctx, tx(i + 2), x, y + i * 0.019, 0.0105, DIM_OR, 1, halo=True, opaque=True)
-        draw_text(ctx, v, x + 0.16, y + i * 0.019, 0.0105, READ, 1, bold=True, anchor="right", halo=True,
+        draw_text(ctx, tx(i + 2), x, y + i * 0.026, 0.015, ORANGE, 1, halo=True, opaque=True)
+        draw_text(ctx, v, x + 0.2, y + i * 0.026, 0.015, ORANGE, 1, bold=True, anchor="right", halo=True,
                   opaque=True)
 
 
@@ -146,14 +140,14 @@ def draw_overlay(img: np.ndarray, ops, stats=None) -> np.ndarray:
             if hnoise(seed, 77, j, k // 3) < 0.06 and r < 0.2 and alpha >= 0.5:  # spurious detections
                 conf = 0.15 + 0.4 * hnoise(seed, 78, j, k // 3)
                 _box(ctx, h, x - r, y - r, x + r, y + r)
-                draw_text(ctx, f"copy.Z{z} {conf:.2f}", x - r, y - r - 0.005, 0.0095, DIM_OR, 1, halo=True,
+                draw_text(ctx, f"copy.Z{z} {conf:.2f}", x - r, y - r - 0.006, T_LABEL, ORANGE, 1, halo=True,
                           opaque=True)
         copies = next((op[1] for op in ops if op[0] == "@copies"), 0)
         _telemetry(ctx, dict(stats["global"], h=h, copies=copies))
     for op in ops:
         if op[0] not in ("@zone", "@sprout", "@copies"):
             s_, x, y, size, rgb, a, bold, anchor, halo = op
-            draw_text(ctx, s_, x, y, size, _RECOLOUR.get(tuple(rgb), LINE), a, bold, anchor, halo, opaque=True)
+            draw_text(ctx, s_, x, y, size, ORANGE, a, bold, anchor, halo, opaque=True)
     surf.flush()
     buf = np.ndarray((h, surf.get_stride() // 4, 4), np.uint8, surf.get_data())[:, :w]
     alpha = buf[..., 3:4].astype(np.float32) / 255

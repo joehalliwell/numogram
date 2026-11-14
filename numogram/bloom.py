@@ -305,8 +305,8 @@ class Bloom:
         k = int(t * anim.PHASES) % anim.PHASES
         route = "  >  ".join(f"[{z}]" if z == target else str(z) for z in ROUTE + [ROUTE[0]])
         x = self.aspect - 0.04
-        self.d._text(ctx, f"PHASE {k + 1}/9", x, 0.06, 0.0115, AMBER, 1.0, bold=True, anchor="right", halo=True)
-        self.d._text(ctx, f"DESCENT  {route}   {int(g * 100):3d}%", x, 0.08, 0.0105, AMBER, 1.0, anchor="right",
+        self.d._text(ctx, f"PHASE {k + 1}/9", x, 0.065, 0.016, AMBER, 1.0, bold=True, anchor="right", halo=True)
+        self.d._text(ctx, f"DESCENT  {route}   {int(g * 100):3d}%", x, 0.093, 0.015, AMBER, 1.0, anchor="right",
                      halo=True)
         if self.d.capture is not None:
             self.d.capture.append(("@copies", count, 0, 0, 0, 0))

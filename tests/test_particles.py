@@ -171,3 +171,13 @@ def test_labels_live_in_the_screen_plane():
         _, ops = s.frame(i)
         sizes |= {op[3] for op in ops if op[0] in set("0245789")}  # never a gate cumulation
     assert len(sizes) == 1
+
+
+def test_overlay_is_a_single_colour():
+    from numogram.swarmrender import draw_overlay
+    ops = [(w, 0.05, 0.1 + 0.08 * i, 0.03, rgb, 1.0, True, "left", False)
+           for i, (w, rgb) in enumerate([("AAA", (1.0, 0.88, 0.68)), ("BBB", (1.0, 0.64, 0.2)),
+                                         ("CCC", (0.6, 0.34, 0.1))])]
+    out = draw_overlay(np.zeros((360, 640, 3), np.uint8), ops)
+    lit = out.reshape(-1, 3)[out.reshape(-1, 3).max(1) > 0]
+    assert len({tuple(c) for c in lit}) == 1
