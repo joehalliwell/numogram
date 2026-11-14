@@ -10,14 +10,19 @@ from multiprocessing import Pool
 import numpy as np
 
 from .anim import LOOP_SECONDS
+from .orbit import Orbit
 from .render import Scene
 
 _scene: Scene | None = None
 
 
-def _init(w, h, n, seed):
+def _make(scene, w, h, n, seed, palette):
+    return Orbit(w, h, n, seed, palette=palette) if scene == "orbit" else Scene(w, h, n, seed)
+
+
+def _init(*args):
     global _scene
-    _scene = Scene(w, h, n, seed)
+    _scene = _make(*args)
 
 
 def _frame(i):
@@ -38,7 +43,7 @@ def render(a):
         stdin=subprocess.PIPE,
     )
     t0 = time.time()
-    with Pool(a.jobs, initializer=_init, initargs=(a.width, a.height, n, a.seed)) as pool:
+    with Pool(a.jobs, initializer=_init, initargs=(a.scene, a.width, a.height, n, a.seed, a.palette)) as pool:
         for i, buf in enumerate(pool.imap(_frame, range(n), chunksize=2)):
             ff.stdin.write(buf)
             if i % a.fps == 0:
@@ -51,7 +56,7 @@ def render(a):
 
 def still(a):
     n = a.fps * a.seconds
-    s = Scene(a.width, a.height, n, a.seed)
+    s = _make(a.scene, a.width, a.height, n, a.seed, a.palette)
     img = s.frame(round(a.t * n))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
                     "-s", f"{a.width}x{a.height}", "-i", "-", "-frames:v", "1", a.out],
@@ -70,6 +75,8 @@ def main():
         q.add_argument("--seconds", type=int, default=LOOP_SECONDS)
         q.add_argument("--seed", type=int, default=0)
         q.add_argument("--out", required=True)
+        q.add_argument("--scene", choices=["flat", "orbit"], default="flat")
+        q.add_argument("--palette", choices=["amber", "bone"], default="amber", help="orbit scene only")
         q.set_defaults(fn=fn)
     r = sub.choices["render"]
     r.add_argument("--codec", choices=["h264", "vp9"], default="h264")

@@ -20,8 +20,10 @@ def blur(a: np.ndarray, r: int, passes: int = 2) -> np.ndarray:
 
 
 class Post:
-    def __init__(self, width: int, height: int, seed: int, n_frames: int, grain: float = 0.009):
+    def __init__(self, width: int, height: int, seed: int, n_frames: int, grain: float = 0.009,
+                 crt: bool = True, tint=(0.35, 0.7, 1.0)):
         self.w, self.h, self.seed, self.n, self.grain = width, height, seed, n_frames, grain
+        self.crt, self.tint = crt, np.array(tint, np.float32)
         yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
         r2 = ((xx / width - 0.5) * 1.6) ** 2 + ((yy / height - 0.5) * 1.6) ** 2
         self.vignette = (1 - 0.42 * r2).clip(0, 1)[..., None]
@@ -40,13 +42,14 @@ class Post:
         glow = np.pad(glow, ((0, h - hk * k), (0, w - wk * k), (0, 0)), mode="edge")
         out = img + glow
 
-        s = self.shift
-        out[:, s:, 2] = out[:, :-s, 2]   # red drifts right
-        out[:, :-s, 0] = out[:, s:, 0]   # blue drifts left
+        if self.crt:
+            s = self.shift
+            out[:, s:, 2] = out[:, :-s, 2]   # red drifts right
+            out[:, :-s, 0] = out[:, s:, 0]   # blue drifts left
 
         rng = np.random.default_rng((self.seed, (idx % self.n) // 3))  # grain held 3 frames: codec-friendly
         g = rng.standard_normal((h // 2 + 1, w // 2 + 1), dtype=np.float32)
         g = np.repeat(np.repeat(g, 2, 0), 2, 1)[:h, :w, None]
-        tint = np.array([0.35, 0.7, 1.0], np.float32)  # BGR amber
-        out = out * self.scan * self.vignette * gain + (self.grain * g + 0.014) * tint
+        scan = self.scan if self.crt else 1.0
+        out = out * scan * self.vignette * gain + (self.grain * g + 0.014) * self.tint
         return (out.clip(0, 1) * 255).astype(np.uint8)

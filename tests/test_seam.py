@@ -37,3 +37,11 @@ def test_consecutive_frames_across_seam_are_as_close_as_any_other_pair():
 def test_frame_shape_and_dtype():
     f = scene().frame(0)
     assert f.shape == (180, 320, 3) and f.dtype == np.uint8
+
+
+def test_orbit_scene_loops_and_moves():
+    from numogram.orbit import Orbit
+    s = Orbit(width=320, height=180, n_frames=N, seed=7)
+    assert np.array_equal(s.frame(0), s.frame(N))
+    assert not np.array_equal(s.frame(0), s.frame(N // 4))
+    assert s.frame(0).shape == (180, 320, 3)

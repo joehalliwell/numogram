@@ -34,3 +34,13 @@ install-wallpaper height="1440":
     cp {{out}}/numogram-{{height}}p-{{seed}}.mp4 ~/Videos/.numogram.mp4.tmp
     mv -f ~/Videos/.numogram.mp4.tmp ~/Videos/numogram.mp4
     @echo "Wallpaper video at ~/Videos/numogram.mp4 (point Hanabi's video path here)"
+
+# 3D orbit sketch: stills at four points round the orbit, per palette
+orbit-stills palette="amber":
+    mkdir -p {{out}}
+    for t in 0.0 0.25 0.5 0.75; do uv run python -m numogram still --scene orbit --palette {{palette}} --t $t --seed {{seed}} --out {{out}}/orbit-{{palette}}-$t.png; done
+
+# 3D orbit low-res preview loop
+orbit-preview palette="amber":
+    mkdir -p {{out}}
+    uv run python -m numogram render --scene orbit --palette {{palette}} --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/orbit-{{palette}}-preview.mp4

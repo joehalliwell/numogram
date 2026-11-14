@@ -55,3 +55,23 @@ def test_gate_runs_from_zone_to_its_cumulation(n):
 def test_gate_zero_is_not_drawn():
     # Gt-0 cumulates nothing; the canonical diagram omits it.
     assert 0 not in Layout(16 / 9).gates
+
+
+def test_orbit_heights_make_syzygies_mirror_pairs():
+    from numogram.orbit import Structure
+    st = Structure()
+    for a, b in model.SYZYGIES:
+        assert st.pos[a][1] == pytest.approx(-st.pos[b][1])
+        assert st.pos[a][0] == pytest.approx(st.pos[b][0])  # same vertical line
+        assert st.pos[a][2] == pytest.approx(st.pos[b][2])
+
+
+@pytest.mark.parametrize("s", model.SYZYGIES)
+def test_orbit_current_ends_at_its_zone(s):
+    from numogram.orbit import Structure
+    import numpy as np
+    st = Structure()
+    end = st.currents[s][-1]
+    target = model.current(s)
+    dists = {z: float(np.linalg.norm(end - st.pos[z])) for z in model.ZONES}
+    assert min(dists, key=dists.get) == target
