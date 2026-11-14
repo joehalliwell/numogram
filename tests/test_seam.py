@@ -64,3 +64,10 @@ def test_zoom_segments_join_without_a_jump():
     def d(i, j):
         return np.abs(s.frame(i).astype(int) - s.frame(j).astype(int)).mean()
     assert d(b - 1, b) <= 2.5 * d(b + 5, b + 6) + 0.5
+
+
+def test_bloom_scene_loops_and_moves():
+    from numogram.bloom import Bloom
+    s = Bloom(width=320, height=180, n_frames=N, seed=7)
+    assert np.array_equal(s.frame(0), s.frame(N))
+    assert not np.array_equal(s.frame(0), s.frame(N // 4))

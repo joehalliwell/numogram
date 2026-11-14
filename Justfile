@@ -54,3 +54,13 @@ zoom-stills:
 zoom-preview:
     mkdir -p {{out}}
     uv run python -m numogram render --scene zoom --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/zoom-preview.mp4
+
+# Bloom: stills at a few phases
+bloom-stills:
+    mkdir -p {{out}}
+    for t in 0.1 0.4 0.7; do uv run python -m numogram still --scene bloom --t $t --seed {{seed}} --out {{out}}/bloom-$t.png; done
+
+# Bloom low-res preview loop
+bloom-preview:
+    mkdir -p {{out}}
+    uv run python -m numogram render --scene bloom --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/bloom-preview.mp4
