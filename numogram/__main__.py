@@ -112,7 +112,7 @@ def still(a):
         with Pool(a.jobs, initializer=_init, initargs=(a.scene, gw, gh, n, a.seed, a.palette, "swarm")) as pool:
             packed = pool.imap(_packed, seq, chunksize=2)
             img = next(iter(frames(packed, 1, gh, gw, block, default_particles(gw, gh), a.seed, warm, 0, a.fps,
-                                   a.transport)))
+                                   a.transport, n_loop=n, first=k - warm)))
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
                         "-s", f"{a.width}x{a.height}", "-i", "-", "-frames:v", "1", a.out],
                        input=img.tobytes(), check=True)

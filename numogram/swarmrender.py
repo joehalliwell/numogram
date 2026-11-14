@@ -156,11 +156,14 @@ def draw_overlay(img: np.ndarray, ops, stats=None) -> np.ndarray:
 
 
 def frames(packed: Iterable[np.ndarray], n: int, gh: int, gw: int, block: int, particles: int,
-           seed: int, warm: int, close: int, fps: int = 30, transport: str = "hilbert") -> Iterator[np.ndarray]:
+           seed: int, warm: int, close: int, fps: int = 30, transport: str = "hilbert",
+           n_loop: int | None = None, first: int | None = None) -> Iterator[np.ndarray]:
     """packed: one (gh, gw, 4) uint8 array per index of sequence(n, warm), in order.
     Yields n output frames (gh*block, gw*block, 3) uint8 BGR."""
     speed = (gw / 1280) * (30 / fps)
     sw = TRANSPORTS[transport](gh, gw, particles, seed=seed, v_max=24 * speed, v_min=1.0 * speed)
+    n_loop = n if n_loop is None else n_loop
+    first = (n - warm) if first is None else first
     start = None
     matched = None
     for j, item in enumerate(packed):
@@ -168,7 +171,10 @@ def frames(packed: Iterable[np.ndarray], n: int, gh: int, gw: int, block: int, p
         k = j - warm                      # loop frame index (negative during warm-up)
         prio = pk[..., 3].astype(np.float32) / 255
         before = sw.pos.copy()
-        sw.step(prio)
+        kk = (first + j) % n_loop  # true position in the loop (stills simulate only a slice)
+        if hasattr(sw, "maybe_lose"):
+            sw.maybe_lose(kk, fps)
+        sw.step(prio, t=kk / n)
         speed = np.linalg.norm(sw.pos - before, axis=1)
         if k < 0:
             continue

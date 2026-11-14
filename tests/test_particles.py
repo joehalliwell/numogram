@@ -181,3 +181,32 @@ def test_overlay_is_a_single_colour():
     out = draw_overlay(np.zeros((360, 640, 3), np.uint8), ops)
     lit = out.reshape(-1, 3)[out.reshape(-1, 3).max(1) > 0]
     assert len({tuple(c) for c in lit}) == 1
+
+
+def test_particles_whorl_in_flight_but_still_land():
+    sw = HilbertSwarm(H, W, n=1, seed=0, whorl=1.2)
+    sw.pos[:] = [[5.0, 5.0]]
+    path = [sw.pos[0].copy()]
+    for k in range(60):
+        sw.step(square(40, 55, 1), t=0.3)
+        path.append(sw.pos[0].copy())
+    path = np.array(path)
+    a, b = path[0], path[-1]
+    d = (b - a) / np.linalg.norm(b - a)
+    off_line = np.abs((path - a) @ np.array([-d[1], d[0]]))
+    assert off_line.max() > 1.5                      # it curved
+    assert np.array_equal(path[-1], [40.0, 55.0])     # and still landed exactly
+
+
+def test_losing_tracking_tears_holes_then_recovers():
+    sw = HilbertSwarm(H, W, n=300, seed=5)
+    prio = square(10, 20, 12)
+    settle(sw, prio)
+    want = visible(sw)
+    sw.lose(centre=(16, 26), radius=4, frames=6)
+    sw.step(prio)
+    assert len(visible(sw)) < len(want)               # holes where tracking was lost
+    assert len(sw.in_flight()) > 0
+    assert len(sw.pos) == 300
+    settle(sw, prio, steps=80)
+    assert visible(sw) == want                        # reacquired

@@ -45,11 +45,16 @@ _SNAP = sorted(((dy, dx) for dy in range(-3, 4) for dx in range(-3, 4) if dy * d
 class HilbertSwarm:
     """The first swarm: particles on surviving targets stay put; freed particles are paired
     with newly needed cells in Hilbert-curve order and fly there. Under a moving camera
-    this sends many particles on long detours, which reads as glitchy streaming."""
+    this sends many particles on long detours, which reads as glitchy streaming.
 
-    def __init__(self, h, w, n, seed=0, v_max=24.0, v_min=1.0, ease=0.3, jitter=0.25):
+    In flight, headings are bent by a smooth swirl field (whorl), fading to straight in
+    the last cells so particles still land exactly. Patches can lose tracking: their
+    particles let go, spin outward, and are re-acquired when the event ends."""
+
+    def __init__(self, h, w, n, seed=0, v_max=24.0, v_min=1.0, ease=0.3, jitter=0.25, whorl=1.1):
         self.h, self.w, self.n = h, w, n
-        self.v_max, self.v_min, self.ease, self.jitter = v_max, v_min, ease, jitter
+        self.v_max, self.v_min, self.ease, self.jitter, self.whorl = v_max, v_min, ease, jitter, whorl
+        self.seed = seed
         rng = np.random.default_rng(seed)
         self.noise = rng.random(h * w).astype(np.float32)
         self.order = _order(h, w)
@@ -59,13 +64,63 @@ class HilbertSwarm:
         self.pos = np.stack(np.divmod(start, w), axis=1).astype(np.float64)
         self.tgt = np.full(n, -1, np.int64)
         self.prio = np.zeros(h * w, np.float32)
+        self.lost = np.zeros(n, bool)
+        self.lost_vel = np.zeros((n, 2))
+        self.lost_left = 0
+        self.t = 0.0
 
     def select(self, prio: np.ndarray) -> np.ndarray:
         key = prio.ravel() + self.jitter * (self.noise - 0.5)
         return np.argpartition(-key, self.n - 1)[: self.n]
 
-    def step(self, prio: np.ndarray):
+    # -- losing tracking ----------------------------------------------------------------
+    def lose(self, centre, radius, frames, burst=1.0):
+        """Particles within radius of centre (grid cells) let go and spin outward."""
+        if self.lost_left > 0:
+            return
+        d = self.pos - np.asarray(centre, float)
+        r = np.linalg.norm(d, axis=1)
+        sel = (r < radius) & (self.tgt >= 0)
+        if not sel.any():
+            return
+        out = d[sel] / np.maximum(r[sel], 1e-6)[:, None]
+        tan = np.stack([-out[:, 1], out[:, 0]], 1)
+        rng = np.random.default_rng((self.seed, int(centre[0] * 977 + centre[1])))
+        spin = rng.choice([-1.0, 1.0])
+        self.lost_vel[sel] = burst * (out * rng.uniform(0.5, 2.5, (sel.sum(), 1))
+                                      + spin * tan * rng.uniform(1.5, 4.0, (sel.sum(), 1)))
+        self.tgt[sel] = -1
+        self.lost[sel] = True
+        self.lost_left = frames
+
+    def maybe_lose(self, k: int, fps: int = 30, rate: float = 0.5):
+        """Deterministic, occasional tracking loss: about `rate` events per second."""
+        if self.lost_left > 0 or _hash01(self.seed, k, 501) > rate / fps:
+            return
+        lit = np.nonzero((self.tgt >= 0) & (self.prio[np.maximum(self.tgt, 0)] > 0.5))[0]
+        if not len(lit):
+            return
+        i = lit[int(_hash01(self.seed, k, 502) * len(lit))]
+        radius = (0.04 + 0.1 * _hash01(self.seed, k, 503)) * self.h
+        frames = int((0.25 + 0.5 * _hash01(self.seed, k, 504)) * fps)
+        self.lose(self.pos[i].copy(), radius, max(2, frames), burst=30 / fps * self.h / 720)
+
+    # -- stepping -------------------------------------------------------------------------
+    def _swirl(self, p):
+        """Smooth signed field in [-1, 1] over the grid; evolves with loop phase t."""
+        y, x = p[:, 0] / self.h, p[:, 1] / self.w
+        ph = 2 * np.pi * self.t
+        f = (np.sin(2 * np.pi * (1.3 * x + 0.4 * y) + ph) + np.sin(2 * np.pi * (-0.5 * x + 1.7 * y) - 2 * ph)
+             + np.sin(2 * np.pi * (2.1 * x - 1.1 * y) + 3 * ph))
+        return np.tanh(1.2 * f)
+
+    def step(self, prio: np.ndarray, t: float = 0.0):
+        self.t = t
         self.prio = prio.ravel().astype(np.float32)
+        if self.lost_left > 0:
+            self.lost_left -= 1
+            if self.lost_left == 0:
+                self.lost[:] = False
         targets = self.select(prio)
         wanted = np.zeros(self.h * self.w, bool)
         wanted[targets] = True
@@ -75,24 +130,50 @@ class HilbertSwarm:
         taken = np.zeros(self.h * self.w, bool)
         taken[self.tgt[self.tgt >= 0]] = True
         free = targets[~taken[targets]]
-        idle = np.nonzero(self.tgt < 0)[0]
-        if len(idle):
+        idle = np.nonzero((self.tgt < 0) & ~self.lost)[0]
+        m = min(len(idle), len(free))
+        if m:
             p = np.rint(self.pos[idle]).astype(np.int64)
             p[:, 0] = p[:, 0].clip(0, self.h - 1)
             p[:, 1] = p[:, 1].clip(0, self.w - 1)
             by_curve = idle[np.argsort(hilbert(p[:, 0], p[:, 1], self.order), kind="stable")]
-            self.tgt[by_curve] = free[np.argsort(self.hcell[free], kind="stable")]
+            cells = free[np.argsort(self.hcell[free], kind="stable")]
+            if m < len(idle):   # fewer free cells than idle particles (some are lost)
+                pick = np.linspace(0, len(idle) - 1, m).astype(int)
+                by_curve = by_curve[pick]
+            elif m < len(free):
+                cells = cells[np.linspace(0, len(free) - 1, m).astype(int)]
+            self.tgt[by_curve] = cells
 
-        dest = np.stack(np.divmod(self.tgt, self.w), axis=1).astype(np.float64)
-        d = dest - self.pos
+        # Lost particles drift on their burst velocity, decaying, curling with the field.
+        lost = np.nonzero(self.lost)[0]
+        if len(lost):
+            v = self.lost_vel[lost]
+            a = 0.25 * self._swirl(self.pos[lost])
+            c, s_ = np.cos(a), np.sin(a)
+            v = np.stack([c * v[:, 0] - s_ * v[:, 1], s_ * v[:, 0] + c * v[:, 1]], 1) * 0.9
+            self.lost_vel[lost] = v
+            self.pos[lost] += v
+            self.pos[lost, 0] = self.pos[lost, 0].clip(0, self.h - 1)
+            self.pos[lost, 1] = self.pos[lost, 1].clip(0, self.w - 1)
+
+        go = np.nonzero(self.tgt >= 0)[0]
+        dest = np.stack(np.divmod(self.tgt[go], self.w), axis=1).astype(np.float64)
+        d = dest - self.pos[go]
         dist = np.linalg.norm(d, axis=1)
         moving = dist > 0
         stride = np.minimum(np.clip(self.ease * dist, self.v_min, self.v_max), dist)
-        self.pos[moving] += d[moving] / dist[moving, None] * stride[moving, None]
+        u = np.zeros_like(d)
+        u[moving] = d[moving] / dist[moving, None]
+        # Whorl: bend the heading by up to `whorl` radians, straightening near the target.
+        bend = self.whorl * np.clip((dist - 2.0) / 20.0, 0.0, 1.0) * self._swirl(self.pos[go])
+        c, s_ = np.cos(bend), np.sin(bend)
+        u = np.stack([c * u[:, 0] - s_ * u[:, 1], s_ * u[:, 0] + c * u[:, 1]], 1)
+        self.pos[go] += u * stride[:, None]
 
     def _settled(self):
-        dest = np.stack(np.divmod(self.tgt, self.w), axis=1)
-        return np.linalg.norm(dest - self.pos, axis=1) < 0.5
+        dest = np.stack(np.divmod(np.maximum(self.tgt, 0), self.w), axis=1)
+        return (self.tgt >= 0) & (np.linalg.norm(dest - self.pos, axis=1) < 0.5)
 
     def _cells(self, idx):
         q = np.rint(self.pos[idx]).astype(np.int64)
@@ -100,17 +181,30 @@ class HilbertSwarm:
         q[:, 1] = q[:, 1].clip(0, self.w - 1)
         return q[:, 0] * self.w + q[:, 1]
 
+    def _aimed(self):
+        return (self.tgt >= 0) & (self.prio[np.maximum(self.tgt, 0)] > VISIBLE)
+
     def visible(self) -> np.ndarray:
-        return self._settled() & (self.prio[self.tgt] > VISIBLE)
+        return self._settled() & self._aimed()
 
     def flying(self) -> np.ndarray:
-        return ~self._settled() & (self.prio[self.tgt] > VISIBLE)
+        return (~self._settled() & self._aimed()) | self.lost
 
     def visible_cells(self) -> np.ndarray:
         return np.rint(self.pos[self.visible()]).astype(np.int64)
 
     def in_flight(self) -> np.ndarray:
         return self.pos[self.flying()]
+
+
+def _hash01(*xs: int) -> float:
+    h = 2166136261
+    for x in xs:
+        h = ((h ^ (int(x) & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+    h ^= h >> 15
+    h = (h * 2246822519) & 0xFFFFFFFF
+    h ^= h >> 13
+    return h / 2**32
 
 
 class SlicedSwarm:
@@ -186,7 +280,7 @@ class SlicedSwarm:
         self.pos[idx] += step
         return ~far
 
-    def step(self, prio: np.ndarray):
+    def step(self, prio: np.ndarray, t: float = 0.0):
         self.prio = prio.ravel().astype(np.float32)
         targets = self.select(prio)
         visible_t = targets[self.prio[targets] > VISIBLE]
