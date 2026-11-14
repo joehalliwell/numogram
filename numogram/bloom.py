@@ -13,10 +13,11 @@ import numpy as np
 
 from . import anim, model
 from .anim import osc, wave
-from .droste import Droste, Xf, _ramp, fish
+from .droste import ROUTE, Droste, Xf, _ramp, fish
 from .layout import Layout
 from .render import AMBER, BG, DIM, FONT, PALE, hnoise
 
+HOLD = 0.15              # fraction of each descent spent at rest
 SLOT_CYCLES = (5, 6, 7)   # sprouts per loop for each of a zone's slots
 BUD_CYCLES = (9, 11)      # buds per loop for each slot on a sprout's zones
 
@@ -30,6 +31,11 @@ class Sprout:
     angle: float
     stem: np.ndarray
     u: float
+
+
+def sprout_visibility(sigma: float) -> float:
+    """Sprouts belong to wholes big enough to be read as wholes, not to lens miniatures."""
+    return _ramp(sigma, 0.2, 0.6)
 
 
 def _quad(a, c, b, s):
@@ -140,11 +146,21 @@ class Bloom:
         self.garden = Garden(self.lay, seed)
         self.stamp = Stamp(self.lay)
 
+    def _descent(self, t):
+        seg = min(len(ROUTE) - 1, int(t * len(ROUTE)))
+        u = t * len(ROUTE) - seg
+        return seg, ROUTE[seg], _ramp(u, HOLD, 1.0)
+
+    def camera_angle(self, t) -> float:
+        """Half steady spin, half spiralling with the dives: one full turn per loop."""
+        seg, _, g = self._descent(t) if t < 1.0 else (len(ROUTE) - 1, None, 1.0)
+        return 2 * math.pi * (0.5 * t + 0.5 * (seg + g) / len(ROUTE)) + 0.04 * osc(t, 3)
+
     def _camera(self, t) -> Xf:
         cx, cy = self.lay.centre
-        rot = 0.03 * osc(t, 1, 0.6) + 0.008 * osc(t, 5)
-        sc = 1.0 + 0.05 * osc(t, 2, 0.25)
-        dx, dy = 0.03 * osc(t, 1, 0.1) + 0.008 * osc(t, 7), 0.02 * osc(t, 3, 0.3)
+        rot = self.camera_angle(t)
+        sc = 1.0 + 0.04 * osc(t, 2, 0.25)
+        dx, dy = 0.02 * osc(t, 1, 0.1) + 0.006 * osc(t, 7), 0.015 * osc(t, 3, 0.3)
         cr, sr = math.cos(rot), math.sin(rot)
         mtx = np.array([[cr, -sr], [sr, cr]]) * sc
         return Xf(lambda p: (p - [cx, cy]) @ mtx.T + [cx + dx, cy + dy])
@@ -163,15 +179,19 @@ class Bloom:
         cam = self._camera(t)
         self.d._dust(ctx, t, cam)
         sprouts = self.garden.sprouts(t)
-        count = len(sprouts)
-        for sp in sorted(sprouts, key=lambda s: -s.u):
-            buds = self.garden.buds(sp, self.stamp.pos, t) if sp.radius > 0.03 else []
-            count += len(buds)
-            for b in buds:
-                self._sprout(ctx, cam, b, t, detail=False)
-            self._sprout(ctx, cam, sp, t, detail=True)
-        self.d._whole(ctx, cam, t, idx, 1.0)
-        self._hud(ctx, t, count)
+        buds = {id(sp): self.garden.buds(sp, self.stamp.pos, t) if sp.radius > 0.03 else [] for sp in sprouts}
+        self._count = 0
+        _, target, g = self._descent(t)
+        if g <= 0.0:
+            self._bloom_whole(ctx, cam, t, idx, 1.0, sprouts, buds)
+        else:
+            zoom = self.d.zoom
+            outer_a = 1.0 - _ramp(g, 0.35, 0.8)
+            if outer_a > 0:
+                self._bloom_whole(ctx, zoom.outer(g, target).then(cam), t, idx, outer_a, sprouts, buds,
+                                  suppress=target)
+            self._bloom_whole(ctx, zoom.child(g, target).then(cam), t, idx, 1.0, sprouts, buds)
+        self._hud(ctx, t, self._count, target, g)
 
         surf.flush()
         buf = np.ndarray((self.h, surf.get_stride() // 4, 4), np.uint8, surf.get_data())
@@ -179,8 +199,18 @@ class Bloom:
         flicker = 1.0 + 0.03 * wave(t, 45) - 0.04 * (self.noise and hnoise(self.seed, idx, 3) > 0.96)
         return self.d.post(img, idx, flicker)
 
-    def _sprout(self, ctx, cam, sp: Sprout, t, detail):
-        a = sp.alpha
+    def _bloom_whole(self, ctx, T, t, idx, alpha, sprouts, buds, suppress=None):
+        vis = alpha * sprout_visibility(T.scale(self.lay.centre))
+        if vis > 0.005:
+            for sp in sorted(sprouts, key=lambda s: -s.u):
+                for b in buds[id(sp)]:
+                    self._sprout(ctx, T, b, t, detail=False, mult=vis)
+                self._sprout(ctx, T, sp, t, detail=True, mult=vis)
+                self._count += 1 + len(buds[id(sp)])
+        self.d._whole(ctx, T, t, idx, alpha, suppress=suppress)
+
+    def _sprout(self, ctx, cam, sp: Sprout, t, detail, mult=1.0):
+        a = sp.alpha * mult
         pop = 1.0 + 1.5 * (1 - _ramp(sp.u, 0.0, 0.12))  # flash at birth
         stem = cam(sp.stem)
         if len(stem) > 1:
@@ -261,11 +291,13 @@ class Bloom:
                 (zx, zy), = place(m)
                 self.d._text(ctx, str(z), zx, zy, st.node_r[z] * r * 1.1, BG, a, bold=True, anchor="centre")
 
-    def _hud(self, ctx, t, count):
+    def _hud(self, ctx, t, count, target, g):
         k = int(t * anim.PHASES) % anim.PHASES
         tx = self.d._text
         tx(ctx, "DECIMAL LABYRINTH", 0.04, 0.06, 0.022, AMBER, 0.9, bold=True, halo=True)
         tx(ctx, "EVERY ZONE SPROUTS THE WHOLE", 0.04, 0.082, 0.010, AMBER, 0.8, halo=True)
         tx(ctx, f"LIVE COPIES  {count:04d}", 0.04, 0.098, 0.010, PALE, 0.9, halo=True)
+        route = "  >  ".join(f"[{z}]" if z == target else str(z) for z in ROUTE + [ROUTE[0]])
+        tx(ctx, f"DESCENT  {route}   {int(g * 100):3d}%", 0.04, 0.130, 0.010, AMBER, 0.8, halo=True)
         tx(ctx, f"PHASE {k + 1}/9   CROSSING {self.d.schedule.crossings[k].label}", 0.04, 0.114, 0.010,
            AMBER, 0.8, halo=True)

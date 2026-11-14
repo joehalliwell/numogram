@@ -58,6 +58,13 @@ class Xf:
         q = self.f(np.asarray(p, float).reshape(1, 2))[0]
         return float(q[0]), float(q[1])
 
+    def angle(self, p, eps=1e-4):
+        """Local rotation: where the x-axis points after mapping."""
+        p = np.asarray(p, float)
+        q = self.f(np.array([p, p + [eps, 0]]))
+        d = q[1] - q[0]
+        return math.atan2(d[1], d[0])
+
     def scale(self, p, eps=1e-4):
         p = np.asarray(p, float)
         q = self.f(np.array([p, p + [eps, 0], p + [0, eps]]))
@@ -399,7 +406,7 @@ class Droste:
             ctx.arc(x, y, rs, 0, 2 * math.pi)
             ctx.stroke()
             if rs > 0.012:
-                spin = 2 * math.pi * (0.04 * osc(t, 1, z / 10) + 0.01 * osc(t, 9, z / 7))
+                spin = T.angle(p) + 2 * math.pi * (0.04 * osc(t, 1, z / 10) + 0.01 * osc(t, 9, z / 7))
                 for j in range(10):
                     ang = spin + j * 2 * math.pi / 10 - math.pi / 2
                     inner = rs * (0.80 if j == z else 0.88)

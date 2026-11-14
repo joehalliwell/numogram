@@ -56,3 +56,11 @@ def test_outer_world_zooms_with_the_content(zoom):
 def test_zoom_size_grows_monotonically(zoom):
     sizes = [zoom.child(g, 7).scale(zoom.lay.centre) for g in np.linspace(0, 0.999, 50)]
     assert all(b > a for a, b in zip(sizes, sizes[1:]))
+
+
+def test_xf_reports_local_rotation():
+    import math
+    from numogram.droste import Xf
+    th = 0.7
+    rot = Xf(lambda p: p @ np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]]).T)
+    assert rot.angle((0.3, 0.4)) == pytest.approx(th)
