@@ -196,7 +196,7 @@ class Droste:
 
     # Overlay labels live in the screen plane: one fixed size per kind, shown only once
     # the labelled element is big enough on screen (its would-be size passes a threshold).
-    ROLE_SIZE = {"zone": 0.027, "gate": 0.017, "demon": 0.022, "mesh": 0.015}
+    ROLE_SIZE = {"zone": 0.04, "gate": 0.017, "demon": 0.022, "mesh": 0.015}
     ROLE_MIN = {"zone": 0.02, "gate": 0.012, "demon": 0.015, "mesh": 0.007, "tiny": 1e9}
 
     def _text(self, ctx, s, x, y, size, rgb, a, bold=False, anchor="left", halo=False, role=None):

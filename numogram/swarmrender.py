@@ -104,13 +104,13 @@ def _reticle(ctx, h, aspect, a, n, rho, fly, centre, g):
 
 
 def _telemetry(ctx, g):
-    """Bare readings, keyed by Tic Xenotation row codes rather than words."""
-    from .tx import tx
+    """Bare readings under terse device codes."""
+    keys = ["CPY", "PTCL", "RSLV%", "FLT", "VEL"]
     vals = [f"{g['copies']:04d}", f"{g['n']}", f"{100 * g['vis'] / g['n']:4.1f}",
             f"{g['fly']}", f"{g['flux']:4.1f}"]
     x, y = 0.04, 0.83
     for i, v in enumerate(vals):
-        draw_text(ctx, tx(i + 2), x, y + i * 0.026, 0.015, ORANGE, 1, halo=True, opaque=True)
+        draw_text(ctx, keys[i], x, y + i * 0.026, 0.015, ORANGE, 1, halo=True, opaque=True)
         draw_text(ctx, v, x + 0.2, y + i * 0.026, 0.015, ORANGE, 1, bold=True, anchor="right", halo=True,
                   opaque=True)
 
