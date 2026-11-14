@@ -157,11 +157,15 @@ def draw_overlay(img: np.ndarray, ops, stats=None) -> np.ndarray:
 
 def frames(packed: Iterable[np.ndarray], n: int, gh: int, gw: int, block: int, particles: int,
            seed: int, warm: int, close: int, fps: int = 30, transport: str = "hilbert",
-           n_loop: int | None = None, first: int | None = None) -> Iterator[np.ndarray]:
+           n_loop: int | None = None, first: int | None = None,
+           particle_speed: float = 0.4) -> Iterator[np.ndarray]:
     """packed: one (gh, gw, 4) uint8 array per index of sequence(n, warm), in order.
     Yields n output frames (gh*block, gw*block, 3) uint8 BGR."""
     speed = (gw / 1280) * (30 / fps)
-    sw = TRANSPORTS[transport](gh, gw, particles, seed=seed, v_max=24 * speed, v_min=1.0 * speed)
+    ps = particle_speed  # scales flight speed, ease and bursts; the minimum step keeps tracking tight
+    sw = TRANSPORTS[transport](gh, gw, particles, seed=seed, v_max=24 * speed * ps, v_min=1.0 * speed,
+                               ease=0.3 * ps)
+    sw.burst_scale = ps
     n_loop = n if n_loop is None else n_loop
     first = (n - warm) if first is None else first
     start = None
@@ -209,9 +213,10 @@ def frames(packed: Iterable[np.ndarray], n: int, gh: int, gw: int, block: int, p
 def render_loop(make_packed: Callable[[int], np.ndarray], n: int, gh: int, gw: int, block: int,
                 particles: int | None = None, seed: int = 0, warm: int | None = None,
                 close: int | None = None, fps: int = 30, mapper=map,
-                transport: str = "hilbert") -> Iterator[np.ndarray]:
+                transport: str = "hilbert", particle_speed: float = 0.4) -> Iterator[np.ndarray]:
     warm = n // 6 if warm is None else warm
     close = max(4, fps // 2) if close is None else close
     particles = default_particles(gw, gh) if particles is None else particles
     packed = mapper(make_packed, sequence(n, warm))
-    return frames(packed, n, gh, gw, block, particles, seed, warm, close, fps, transport)
+    return frames(packed, n, gh, gw, block, particles, seed, warm, close, fps, transport,
+                  particle_speed=particle_speed)

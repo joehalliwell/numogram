@@ -63,15 +63,19 @@ def render_swarm(a, codec):
     t0 = time.time()
     with Pool(a.jobs, initializer=_init, initargs=(a.scene, gw, gh, n, a.seed, a.palette, "swarm")) as pool:
         out = render_loop(None, n, gh, gw, block, seed=a.seed, fps=a.fps, transport=a.transport,
+                          particle_speed=a.particle_speed,
                           mapper=lambda _f, seq: pool.imap(_packed, seq, chunksize=2))
         for i, img in enumerate(out):
+            if a.frames and i >= a.frames:
+                break
             ff.stdin.write(img.tobytes())
             if i % a.fps == 0:
                 print(f"\r{i}/{n} frames  {time.time() - t0:5.1f}s", end="", file=sys.stderr, flush=True)
     ff.stdin.close()
     if ff.wait():
         sys.exit("ffmpeg failed")
-    print(f"\r{n}/{n} frames  {time.time() - t0:5.1f}s -> {a.out}", file=sys.stderr)
+    done = min(n, a.frames) if a.frames else n
+    print(f"\r{done}/{n} frames  {time.time() - t0:5.1f}s -> {a.out}", file=sys.stderr)
 
 
 def render(a):
@@ -112,7 +116,7 @@ def still(a):
         with Pool(a.jobs, initializer=_init, initargs=(a.scene, gw, gh, n, a.seed, a.palette, "swarm")) as pool:
             packed = pool.imap(_packed, seq, chunksize=2)
             img = next(iter(frames(packed, 1, gh, gw, block, default_particles(gw, gh), a.seed, warm, 0, a.fps,
-                                   a.transport, n_loop=n, first=k - warm)))
+                                   a.transport, n_loop=n, first=k - warm, particle_speed=a.particle_speed)))
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
                         "-s", f"{a.width}x{a.height}", "-i", "-", "-frames:v", "1", a.out],
                        input=img.tobytes(), check=True)
@@ -141,10 +145,12 @@ def main():
         q.add_argument("--palette", choices=["amber", "bone"], default="amber", help="orbit scene only")
         q.add_argument("--finish", choices=["crt", "dither", "swarm"], default="crt", help="zoom/bloom scenes")
         q.add_argument("--transport", choices=["hilbert", "sliced"], default="hilbert", help="swarm finish only")
+        q.add_argument("--particle-speed", type=float, default=0.4, help="swarm finish: flight speed multiplier")
         q.set_defaults(fn=fn)
     r = sub.choices["render"]
     r.add_argument("--codec", choices=["h264", "vp9"], default="h264")
     r.add_argument("--crf", type=int, default=20)
+    r.add_argument("--frames", type=int, default=0, help="stop after this many frames (quick tests)")
     r.add_argument("--chroma", choices=["420", "444"], default=None,
                    help="444 keeps the overlay's colour edges crisp; default 444 for the swarm finish")
     r.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))

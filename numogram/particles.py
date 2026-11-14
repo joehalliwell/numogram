@@ -67,6 +67,7 @@ class HilbertSwarm:
         self.lost = np.zeros(n, bool)
         self.lost_vel = np.zeros((n, 2))
         self.lost_left = 0
+        self.burst_scale = 1.0
         self.t = 0.0
 
     def select(self, prio: np.ndarray) -> np.ndarray:
@@ -103,7 +104,7 @@ class HilbertSwarm:
         i = lit[int(_hash01(self.seed, k, 502) * len(lit))]
         radius = (0.04 + 0.1 * _hash01(self.seed, k, 503)) * self.h
         frames = int((0.25 + 0.5 * _hash01(self.seed, k, 504)) * fps)
-        self.lose(self.pos[i].copy(), radius, max(2, frames), burst=30 / fps * self.h / 720)
+        self.lose(self.pos[i].copy(), radius, max(2, frames), burst=30 / fps * self.h / 720 * self.burst_scale)
 
     # -- stepping -------------------------------------------------------------------------
     def _swirl(self, p):
