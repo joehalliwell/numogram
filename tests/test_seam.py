@@ -1,0 +1,39 @@
+"""The loop must be seamless: the frame after the last is the first."""
+
+import numpy as np
+
+from numogram.anim import PHASES
+from numogram.render import Scene
+
+N = 90  # frames in the test loop
+
+
+def scene():
+    return Scene(width=320, height=180, n_frames=N, seed=7)
+
+
+def test_frame_n_equals_frame_0_pixel_for_pixel():
+    s = scene()
+    assert np.array_equal(s.frame(0), s.frame(N))
+
+
+def test_animation_is_not_static():
+    s = scene()
+    assert not np.array_equal(s.frame(0), s.frame(N // 3))
+
+
+def test_consecutive_frames_across_seam_are_as_close_as_any_other_pair():
+    # A seam would show up as an outsized jump between frame N-1 and frame 0.
+    s = Scene(width=320, height=180, n_frames=N, seed=7, noise=False)  # motion only
+    frames = [s.frame(i).astype(int) for i in range(N)]
+    diffs = [np.abs(frames[i] - frames[(i + 1) % N]).mean() for i in range(N)]
+    # The seam is also a phase boundary, where discrete readouts (pips, labels) tick over.
+    # It must look like any other phase boundary, not an outlier.
+    per_phase = N // PHASES
+    boundaries = [diffs[i] for i in range(per_phase - 1, N - 1, per_phase)]
+    assert diffs[-1] <= max(boundaries) * 1.1
+
+
+def test_frame_shape_and_dtype():
+    f = scene().frame(0)
+    assert f.shape == (180, 320, 3) and f.dtype == np.uint8
