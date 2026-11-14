@@ -138,10 +138,10 @@ class Stamp:
 
 
 class Bloom:
-    def __init__(self, width, height, n_frames, seed=0, noise=True):
+    def __init__(self, width, height, n_frames, seed=0, noise=True, finish="crt"):
         self.w, self.h, self.n, self.seed, self.noise = width, height, n_frames, seed, noise
         self.aspect = width / height
-        self.d = Droste(width, height, n_frames, seed, noise)  # top-level whole, post, helpers
+        self.d = Droste(width, height, n_frames, seed, noise, finish=finish)  # top-level whole, post, helpers
         self.lay = self.d.lay
         self.garden = Garden(self.lay, seed)
         self.stamp = Stamp(self.lay)

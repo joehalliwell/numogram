@@ -18,13 +18,13 @@ from .render import Scene
 _scene: Scene | None = None
 
 
-def _make(scene, w, h, n, seed, palette):
+def _make(scene, w, h, n, seed, palette, finish="crt"):
     if scene == "orbit":
         return Orbit(w, h, n, seed, palette=palette)
     if scene == "bloom":
-        return Bloom(w, h, n, seed)
+        return Bloom(w, h, n, seed, finish=finish)
     if scene == "zoom":
-        return Droste(w, h, n, seed)
+        return Droste(w, h, n, seed, finish=finish)
     return Scene(w, h, n, seed)
 
 
@@ -51,7 +51,7 @@ def render(a):
         stdin=subprocess.PIPE,
     )
     t0 = time.time()
-    with Pool(a.jobs, initializer=_init, initargs=(a.scene, a.width, a.height, n, a.seed, a.palette)) as pool:
+    with Pool(a.jobs, initializer=_init, initargs=(a.scene, a.width, a.height, n, a.seed, a.palette, a.finish)) as pool:
         for i, buf in enumerate(pool.imap(_frame, range(n), chunksize=2)):
             ff.stdin.write(buf)
             if i % a.fps == 0:
@@ -64,7 +64,7 @@ def render(a):
 
 def still(a):
     n = a.fps * a.seconds
-    s = _make(a.scene, a.width, a.height, n, a.seed, a.palette)
+    s = _make(a.scene, a.width, a.height, n, a.seed, a.palette, a.finish)
     img = s.frame(round(a.t * n))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
                     "-s", f"{a.width}x{a.height}", "-i", "-", "-frames:v", "1", a.out],
@@ -85,6 +85,7 @@ def main():
         q.add_argument("--out", required=True)
         q.add_argument("--scene", choices=["flat", "orbit", "zoom", "bloom"], default="flat")
         q.add_argument("--palette", choices=["amber", "bone"], default="amber", help="orbit scene only")
+        q.add_argument("--finish", choices=["crt", "dither"], default="crt", help="zoom/bloom scenes")
         q.set_defaults(fn=fn)
     r = sub.choices["render"]
     r.add_argument("--codec", choices=["h264", "vp9"], default="h264")

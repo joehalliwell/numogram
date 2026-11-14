@@ -64,3 +64,12 @@ bloom-stills:
 bloom-preview:
     mkdir -p {{out}}
     uv run python -m numogram render --scene bloom --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/bloom-preview.mp4
+
+# Bloom with the dither finish: stills and preview
+dither-stills:
+    mkdir -p {{out}}
+    for t in 0.05 0.2 0.28; do uv run python -m numogram still --scene bloom --finish dither --t $t --seed {{seed}} --out {{out}}/dither-$t.png; done
+
+dither-preview:
+    mkdir -p {{out}}
+    uv run python -m numogram render --scene bloom --finish dither --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/dither-preview.mp4

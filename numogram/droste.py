@@ -110,7 +110,7 @@ class Zoom:
 
 
 class Droste:
-    def __init__(self, width, height, n_frames, seed=0, noise=True):
+    def __init__(self, width, height, n_frames, seed=0, noise=True, finish="crt"):
         self.w, self.h, self.n, self.seed, self.noise = width, height, n_frames, seed, noise
         self.aspect = width / height
         self.lay = Layout(self.aspect)
@@ -118,7 +118,8 @@ class Droste:
         self.pos, self.r = self.lay.pos, self.lay.r
         self.schedule = anim.Schedule.from_seed(seed)
         self.demon_paths = [self.lay.demon_path(d.pair, d.mesh) for d in self.schedule.crossings]
-        self.post = Post(width, height, seed, n_frames, grain=0.009 if noise else 0.0)
+        self.post = Post(width, height, seed, n_frames, grain=0.009 if noise else 0.0, finish=finish,
+                         bloom=1.0 if finish == "crt" else 0.7)
         rng = np.random.default_rng(seed)
         self.flow = {s: (max(3, round(4.0 / p.length)), rng.random(10 + 4 * model.current(s)),
                          rng.uniform(-0.8, 0.8, 10 + 4 * model.current(s)))
