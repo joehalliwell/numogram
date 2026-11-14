@@ -160,3 +160,14 @@ def test_overlay_does_not_explain_itself():
     for word in ("LABYRINTH", "SPROUTS", "=9"):
         assert word not in texts
     assert "PHASE 1/9" in texts and "DESCENT" in texts   # device readouts stay
+
+
+def test_labels_live_in_the_screen_plane():
+    # A label's size must not follow the zoom: same kind, same size, resting or mid-dive.
+    from numogram.bloom import Bloom
+    s = Bloom(640, 360, 270, seed=1, finish="swarm")
+    sizes = set()
+    for i in (5, 60):                      # resting, then deep in the first dive
+        _, ops = s.frame(i)
+        sizes |= {op[3] for op in ops if op[0] in set("0245789")}  # never a gate cumulation
+    assert len(sizes) == 1

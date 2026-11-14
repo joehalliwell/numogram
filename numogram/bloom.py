@@ -297,7 +297,8 @@ class Bloom:
         if detail and r * self.h > 60:
             for z, m in st.pos.items():
                 (zx, zy), = place(m)
-                self.d._text(ctx, str(z), zx, zy, st.node_r[z] * r * 1.1, BG, a, bold=True, anchor="centre")
+                self.d._text(ctx, str(z), zx, zy, st.node_r[z] * r * 1.1, BG, a, bold=True, anchor="centre",
+                             role="tiny")
 
     def _hud(self, ctx, t, count, target, g):
         # Device readouts, top right. In swarm mode the copy count becomes bare telemetry.

@@ -194,10 +194,19 @@ class Droste:
 
     capture = None  # when a list, text is recorded for a crisp overlay instead of drawn
 
-    def _text(self, ctx, s, x, y, size, rgb, a, bold=False, anchor="left", halo=False):
+    # Overlay labels live in the screen plane: one fixed size per kind, shown only once
+    # the labelled element is big enough on screen (its would-be size passes a threshold).
+    ROLE_SIZE = {"zone": 0.019, "gate": 0.012, "demon": 0.016, "mesh": 0.0105}
+    ROLE_MIN = {"zone": 0.02, "gate": 0.012, "demon": 0.015, "mesh": 0.007, "tiny": 1e9}
+
+    def _text(self, ctx, s, x, y, size, rgb, a, bold=False, anchor="left", halo=False, role=None):
         if a <= 0.01 or size < 0.003:
             return
         if self.capture is not None:
+            if role is not None:
+                if size < self.ROLE_MIN[role]:
+                    return
+                size = self.ROLE_SIZE[role]
             self.capture.append((s, x, y, size, tuple(rgb), a, bold, anchor, halo))
             return
         draw_text(ctx, s, x, y, size, rgb, a, bold, anchor, halo)
@@ -325,7 +334,7 @@ class Droste:
                 self._rgba(ctx, col, alpha * detail * (0.55 + 0.45 * f))
                 ctx.stroke()
                 self._text(ctx, str(n * (n + 1) // 2), bx, by, br * 0.95, col, alpha * detail, bold=True,
-                           anchor="centre")
+                           anchor="centre", role="gate")
 
     def _currents(self, ctx, T, t, alpha, sigma, detail):
         dom = self.schedule.dominant
@@ -394,11 +403,11 @@ class Droste:
                     off = self.zoom.lens_r * T.scale(self.pos[d.pair[0]]) * 2.2
                     name = d.name.lower()[: math.ceil(len(d.name) * typed)]
                     self._text(ctx, name, mx + px * off, my + py * off, 0.034 * sigma, PALE,
-                               alpha * env * detail, bold=True, anchor="centre", halo=True)
+                               alpha * env * detail, bold=True, anchor="centre", halo=True, role="demon")
                 else:
                     lab = f"MESH-{d.mesh:02d}  {d.pair[0]}::{d.pair[1]}"
                     self._text(ctx, lab[: math.ceil(len(lab) * typed)], mx, my - 0.012 * sigma, 0.015 * sigma,
-                               PALE, alpha * env * detail, anchor="middle", halo=True)
+                               PALE, alpha * env * detail, anchor="middle", halo=True, role="mesh")
 
     def _lenses(self, ctx, T, t, idx, alpha, sigma, suppress):
         dom = self.schedule.dominant
@@ -451,7 +460,7 @@ class Droste:
             self._arrow(ctx, tip, (x, y), rs * 0.28, rs * 0.15)
             numeral_a = alpha * (1 - _ramp(rs, 0.1, 0.25)) * _ramp(rs, 0.004, 0.012)
             self._text(ctx, str(z), x, y, rs * 0.9, PALE, numeral_a * min(1.0, lum + 0.2), bold=True,
-                       anchor="centre", halo=True)
+                       anchor="centre", halo=True, role="zone")
 
     def _hud(self, ctx, t, target, g):
         a = self.aspect

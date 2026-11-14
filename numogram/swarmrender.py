@@ -81,64 +81,27 @@ def glitch(seed, z, k, n, fly):
     )
 
 
-def _tab(ctx, h, x, y, text, alpha):
-    """A filled detector label tab, YOLO-style: orange plate, dark text."""
-    ctx.select_font_face("Cascadia Mono", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    ctx.set_font_size(0.0105)
-    w = ctx.text_extents(text).x_advance + 0.008
-    x0, y0 = _snap(x, h) - 0.5 / h, _snap(y - 0.017, h) - 0.5 / h
-    ctx.rectangle(x0, y0, w, 0.017)
-    ctx.set_source_rgba(*LINE, alpha)
-    ctx.fill()
-    draw_text(ctx, text, x0 + 0.004, y0 + 0.013, 0.0105, (0.0, 0.0, 0.0), 1, bold=True, opaque=True)
+def _box(ctx, h, x0, y0, x1, y1):
+    """A 1px axis-aligned box on pixel centres."""
+    x0, y0, x1, y1 = (_snap(v, h) for v in (x0, y0, x1, y1))
+    ctx.set_line_width(1.0 / h)
+    ctx.set_source_rgba(*LINE, 1.0)
+    ctx.rectangle(x0, y0, x1 - x0, y1 - y0)
+    ctx.stroke()
 
 
 def _reticle(ctx, h, aspect, a, n, rho, fly, centre, g):
+    """Plain detector box: label above, bare readings below. No movie-HUD furniture."""
     _, z, x, y, r, alpha = a
     if r > 0.25 or not (-r < x < aspect + r and -r < y < 1 + r) or g["dropped"] or alpha < 0.5:
         return
-    alpha = 1.0
     x += g["dx"] * g["jit"] * r * 0.3
     y += g["dy"] * g["jit"] * r * 0.3
-    r *= 1 + g["ds"] * g["jit"] * 0.25
-    ctx.set_line_width(1.0 / h)
-    ctx.set_source_rgba(*LINE, 1.0)
-    ctx.new_sub_path()
-    ctx.arc(x, y, r * 1.18, 0, 2 * np.pi)
-    ctx.stroke()
-    S = lambda v: _snap(v, h)  # noqa: E731
-    b, k = r * 1.45, r * 0.4  # corner brackets
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            ctx.move_to(S(x + sx * b), S(y + sy * (b - k)))
-            ctx.line_to(S(x + sx * b), S(y + sy * b))
-            ctx.line_to(S(x + sx * (b - k)), S(y + sy * b))
-    for c, s_ in ((1, 0), (0, 1), (-1, 0), (0, -1)):  # cardinal ticks
-        ctx.move_to(S(x + c * r * 1.18), S(y + s_ * r * 1.18))
-        ctx.line_to(S(x + c * r * 1.34), S(y + s_ * r * 1.34))
-    ctx.stroke()  # before the tab: its fill() would otherwise fill the bracket paths
-    ctx.set_source_rgba(*LINE, 1.0)
-    _tab(ctx, h, x - b, y - b, f"zone_{g['label']} {g['conf']:.2f}", alpha)
-    # Leader points outward from the diagram centre, but mostly up/down so rows don't collide.
-    dx, dy = x - centre[0], y - centre[1]
-    norm = float(np.hypot(dx, dy)) or 1.0
-    ux, uy = dx / norm, dy / norm
-    if abs(uy) < 0.3:
-        uy = 1.0 if z % 2 else -1.0
-    uy = math.copysign(max(abs(uy), 0.8), uy)
-    ux = math.copysign(math.sqrt(1 - uy * uy), ux if ux else 1.0)
-    side = 1 if ux >= 0 else -1
-    ex, ey = x + ux * r * 1.18, y + uy * r * 1.18
-    lx, ly = x + ux * r * 2.0, y + uy * r * 2.0
-    ctx.set_source_rgba(*LINE, 1.0)
-    ctx.move_to(ex, ey)
-    ctx.line_to(S(lx), S(ly))
-    ctx.line_to(S(lx + side * 0.085), S(ly))
-    ctx.stroke()
-    anchor = "left" if side > 0 else "right"
-    tx = lx + side * 0.003
-    draw_text(ctx, f"{n}", tx, ly - 0.006, 0.0105, READ, 1, bold=True, anchor=anchor, opaque=True)
-    draw_text(ctx, f"{rho:4.2f}  {fly}", tx, ly + 0.015, 0.0092, LINE, 1, anchor=anchor, opaque=True)
+    b = r * 1.15 * (1 + g["ds"] * g["jit"] * 0.25)
+    _box(ctx, h, x - b, y - b, x + b, y + b)
+    draw_text(ctx, f"zone_{g['label']} {g['conf']:.2f}", x - b, y - b - 0.005, 0.0095, READ, 1, halo=True,
+              opaque=True)
+    draw_text(ctx, f"{n}  {rho:.2f}  {fly}", x - b, y + b + 0.015, 0.0085, DIM_OR, 1, halo=True, opaque=True)
 
 
 def _telemetry(ctx, g):
@@ -182,11 +145,9 @@ def draw_overlay(img: np.ndarray, ops, stats=None) -> np.ndarray:
             _, z, x, y, r, alpha = op
             if hnoise(seed, 77, j, k // 3) < 0.06 and r < 0.2 and alpha >= 0.5:  # spurious detections
                 conf = 0.15 + 0.4 * hnoise(seed, 78, j, k // 3)
-                ctx.set_line_width(1.0 / h)
-                ctx.set_source_rgba(*LINE, 1.0)
-                ctx.rectangle(_snap(x - r, h), _snap(y - r, h), 2 * r, 2 * r)
-                ctx.stroke()
-                _tab(ctx, h, x - r, y - r, f"copy.Z{z} {conf:.2f}", 1.0)
+                _box(ctx, h, x - r, y - r, x + r, y + r)
+                draw_text(ctx, f"copy.Z{z} {conf:.2f}", x - r, y - r - 0.005, 0.0095, DIM_OR, 1, halo=True,
+                          opaque=True)
         copies = next((op[1] for op in ops if op[0] == "@copies"), 0)
         _telemetry(ctx, dict(stats["global"], h=h, copies=copies))
     for op in ops:
