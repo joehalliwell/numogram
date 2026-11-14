@@ -137,23 +137,24 @@ def _reticle(ctx, h, aspect, a, n, rho, fly, centre, g):
     ctx.stroke()
     anchor = "left" if side > 0 else "right"
     tx = lx + side * 0.003
-    draw_text(ctx, f"Z{z}  n {n:,}", tx, ly - 0.006, 0.0105, READ, 1, bold=True, anchor=anchor, opaque=True)
-    draw_text(ctx, f"RHO {rho:4.2f}  FLUX {fly}", tx, ly + 0.015, 0.0092, LINE, 1, anchor=anchor, opaque=True)
+    draw_text(ctx, f"{n}", tx, ly - 0.006, 0.0105, READ, 1, bold=True, anchor=anchor, opaque=True)
+    draw_text(ctx, f"{rho:4.2f}  {fly}", tx, ly + 0.015, 0.0092, LINE, 1, anchor=anchor, opaque=True)
 
 
 def _telemetry(ctx, g):
-    rows = [("SWARM", f"{g['n']:,}"), ("RESOLVED", f"{100 * g['vis'] / g['n']:5.1f}%"),
-            ("IN FLIGHT", f"{g['fly']:,}"), ("PARKED", f"{g['parked']:,}"),
-            ("FLUX", f"{g['flux']:4.1f} px/f")]
+    """Bare readings, keyed by Tic Xenotation row codes rather than words."""
+    from .tx import tx
+    vals = [f"{g['copies']:04d}", f"{g['n']}", f"{100 * g['vis'] / g['n']:4.1f}",
+            f"{g['fly']}", f"{g['flux']:4.1f}"]
     x, y, h = 0.04, 0.86, g["h"]
     ctx.set_line_width(1.0 / h)
     ctx.set_source_rgba(*LINE, 1.0)
     ctx.move_to(_snap(x, h), _snap(y - 0.022, h))
-    ctx.line_to(_snap(x + 0.2, h), _snap(y - 0.022, h))
+    ctx.line_to(_snap(x + 0.16, h), _snap(y - 0.022, h))
     ctx.stroke()
-    for i, (k, v) in enumerate(rows):
-        draw_text(ctx, k, x, y + i * 0.019, 0.0105, LINE, 1, halo=True, opaque=True)
-        draw_text(ctx, v, x + 0.2, y + i * 0.019, 0.0105, READ, 1, bold=True, anchor="right", halo=True,
+    for i, v in enumerate(vals):
+        draw_text(ctx, tx(i + 2), x, y + i * 0.019, 0.0105, DIM_OR, 1, halo=True, opaque=True)
+        draw_text(ctx, v, x + 0.16, y + i * 0.019, 0.0105, READ, 1, bold=True, anchor="right", halo=True,
                   opaque=True)
 
 
@@ -186,9 +187,10 @@ def draw_overlay(img: np.ndarray, ops, stats=None) -> np.ndarray:
                 ctx.rectangle(_snap(x - r, h), _snap(y - r, h), 2 * r, 2 * r)
                 ctx.stroke()
                 _tab(ctx, h, x - r, y - r, f"copy.Z{z} {conf:.2f}", 1.0)
-        _telemetry(ctx, dict(stats["global"], h=h))
+        copies = next((op[1] for op in ops if op[0] == "@copies"), 0)
+        _telemetry(ctx, dict(stats["global"], h=h, copies=copies))
     for op in ops:
-        if op[0] not in ("@zone", "@sprout"):
+        if op[0] not in ("@zone", "@sprout", "@copies"):
             s_, x, y, size, rgb, a, bold, anchor, halo = op
             draw_text(ctx, s_, x, y, size, _RECOLOUR.get(tuple(rgb), LINE), a, bold, anchor, halo, opaque=True)
     surf.flush()

@@ -102,14 +102,15 @@ def test_swarm_scene_routes_text_to_the_overlay():
     from numogram.bloom import Bloom
     packed, ops = Bloom(320, 180, 90, seed=1, finish="swarm").frame(0)
     assert packed.shape == (180, 320, 4)
-    assert any(op[0] == "DECIMAL LABYRINTH" for op in ops)
+    texts = {op[0] for op in ops if not op[0].startswith("@")}
+    assert {str(z) for z in range(10)} <= texts          # zone numerals ride on the overlay
+    assert "45" in texts                                  # and the gate cumulations
 
 
 def test_overlay_text_is_crisp_not_particulate():
     from numogram.bloom import Bloom
     from numogram.swarmrender import draw_overlay
-    _, ops = Bloom(320, 180, 90, seed=1, finish="swarm").frame(0)
-    title = [op for op in ops if op[0] == "DECIMAL LABYRINTH"]
+    title = [("DECIMAL LABYRINTH", 0.04, 0.06, 0.022, (1.0, 0.64, 0.2), 1.0, True, "left", False)]
     out = draw_overlay(np.zeros((360, 640, 3), np.uint8), title)
     region = out[10:60, 10:250]
     lit = region.max(axis=2) > 0
@@ -150,3 +151,11 @@ def test_detector_glitches_more_when_unsettled():
     assert swaps(busy) > swaps(calm)
     assert all(g["label"] in (7, 2) for g in busy)   # only ever mistaken for its syzygetic twin
     assert glitch(1, 7, 10, 500, 50) == glitch(1, 7, 11, 500, 50)  # held across 2 frames
+
+
+def test_overlay_does_not_explain_itself():
+    from numogram.bloom import Bloom
+    _, ops = Bloom(320, 180, 90, seed=1, finish="swarm").frame(0)
+    texts = " ".join(op[0] for op in ops if not op[0].startswith("@"))
+    for word in ("LABYRINTH", "SPROUTS", "DESCENT", "PHASE", "=9"):
+        assert word not in texts

@@ -299,9 +299,7 @@ class Droste:
                     self._rgba(ctx, PALE, alpha * ripple * 0.55 * math.sin(math.pi * f))
                     self._poly(ctx, seg)
                     ctx.stroke()
-            if detail > 0:
-                m = T.pt((a + b) / 2)
-                self._text(ctx, f"{s[0]}+{s[1]}=9", m[0] + 0.03 * min(sigma, 1.5), m[1], 0.011 * min(sigma, 1.5), PALE, alpha * detail * 0.8, anchor="left", halo=True)
+            # (no "x+y=9" label: the pairing is shown, not explained)
 
     def _gates(self, ctx, T, t, alpha, sigma, detail):
         for n, path in self.lay.gates.items():

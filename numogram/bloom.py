@@ -300,12 +300,6 @@ class Bloom:
                 self.d._text(ctx, str(z), zx, zy, st.node_r[z] * r * 1.1, BG, a, bold=True, anchor="centre")
 
     def _hud(self, ctx, t, count, target, g):
-        k = int(t * anim.PHASES) % anim.PHASES
-        tx = self.d._text
-        tx(ctx, "DECIMAL LABYRINTH", 0.04, 0.06, 0.022, AMBER, 0.9, bold=True, halo=True)
-        tx(ctx, "EVERY ZONE SPROUTS THE WHOLE", 0.04, 0.082, 0.010, AMBER, 0.8, halo=True)
-        tx(ctx, f"LIVE COPIES  {count:04d}", 0.04, 0.098, 0.010, PALE, 0.9, halo=True)
-        route = "  >  ".join(f"[{z}]" if z == target else str(z) for z in ROUTE + [ROUTE[0]])
-        tx(ctx, f"DESCENT  {route}   {int(g * 100):3d}%", 0.04, 0.130, 0.010, AMBER, 0.8, halo=True)
-        tx(ctx, f"PHASE {k + 1}/9   CROSSING {self.d.schedule.crossings[k].label}", 0.04, 0.114, 0.010,
-           AMBER, 0.8, halo=True)
+        # Nothing explanatory. In swarm mode the count becomes a bare telemetry reading.
+        if self.d.capture is not None:
+            self.d.capture.append(("@copies", count, 0, 0, 0, 0))
