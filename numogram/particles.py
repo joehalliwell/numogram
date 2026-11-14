@@ -163,7 +163,8 @@ class HilbertSwarm:
         d = dest - self.pos[go]
         dist = np.linalg.norm(d, axis=1)
         moving = dist > 0
-        stride = np.minimum(np.clip(self.ease * dist, self.v_min, self.v_max), dist)
+        ease, vmax = self._per(self.ease, go), self._per(self.v_max, go)  # scalars or per-particle
+        stride = np.minimum(np.clip(ease * dist, self.v_min, vmax), dist)
         u = np.zeros_like(d)
         u[moving] = d[moving] / dist[moving, None]
         # Whorl: bend the heading by up to `whorl` radians, straightening near the target.
@@ -171,6 +172,10 @@ class HilbertSwarm:
         c, s_ = np.cos(bend), np.sin(bend)
         u = np.stack([c * u[:, 0] - s_ * u[:, 1], s_ * u[:, 0] + c * u[:, 1]], 1)
         self.pos[go] += u * stride[:, None]
+
+    @staticmethod
+    def _per(v, idx):
+        return v[idx] if np.ndim(v) else v
 
     def _settled(self):
         dest = np.stack(np.divmod(np.maximum(self.tgt, 0), self.w), axis=1)

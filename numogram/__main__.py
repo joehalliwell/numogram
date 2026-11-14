@@ -145,7 +145,8 @@ def main():
         q.add_argument("--palette", choices=["amber", "bone"], default="amber", help="orbit scene only")
         q.add_argument("--finish", choices=["crt", "dither", "swarm"], default="crt", help="zoom/bloom scenes")
         q.add_argument("--transport", choices=["hilbert", "sliced"], default="hilbert", help="swarm finish only")
-        q.add_argument("--particle-speed", type=float, default=0.4, help="swarm finish: flight speed multiplier")
+        q.add_argument("--particle-speed", default="0.4",
+                       help="swarm finish: flight speed multiplier, or LO:HI for per-particle speeds")
         q.set_defaults(fn=fn)
     r = sub.choices["render"]
     r.add_argument("--codec", choices=["h264", "vp9"], default="h264")

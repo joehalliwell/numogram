@@ -210,3 +210,22 @@ def test_losing_tracking_tears_holes_then_recovers():
     assert len(sw.pos) == 300
     settle(sw, prio, steps=80)
     assert visible(sw) == want                        # reacquired
+
+
+def test_particles_can_each_have_their_own_speed():
+    vmax = np.array([1.0, 6.0] * 50)
+    sw = HilbertSwarm(H, W, n=100, seed=6, v_max=vmax, ease=0.3 * vmax / 6.0, whorl=0.0)
+    sw.step(square(2, 2, 10))
+    before = sw.pos.copy()
+    sw.step(square(35, 50, 10))
+    moved = np.linalg.norm(sw.pos - before, axis=1)
+    assert (moved <= vmax + 1e-6).all()
+    assert moved[1::2].mean() > 3 * moved[0::2].mean()    # the fast half really is faster
+
+
+def test_speed_spec_parses_single_values_and_ranges():
+    from numogram.swarmrender import particle_speeds
+    assert np.allclose(particle_speeds("0.2", 5, seed=0), 0.2)
+    s = particle_speeds("0.1:0.4", 10000, seed=0)
+    assert s.min() >= 0.1 and s.max() <= 0.4
+    assert abs(np.median(s) - 0.2) < 0.01                  # log-uniform: median is the geometric mean

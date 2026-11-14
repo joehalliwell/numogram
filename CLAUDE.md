@@ -8,8 +8,9 @@ A seamless looping wallpaper of the CCRU numogram. `README.md` is the source of 
 - Branch `zoom` holds the current piece (bloom scene + swarm finish + analysis overlay); `main` is
   still the first amber-CRT version, `sketch-3d` the 3D orbit sketch. Nothing is merged; ask Joe
   before merging.
-- `--particle-speed` defaults to 0.4. Joe found that too fast and was looking at 0.1
-  (`out/speed-0.1.mp4`). Confirm the value with him, then make it the default.
+- `--particle-speed` defaults to 0.4, which Joe found too fast. Candidates rendered as 2 s clips:
+  0.1, 0.2, and the per-particle range `0.1:0.4` (`out/speed-compare.mp4`). Confirm his choice,
+  then make it the default.
 - `MESH-nn` numbering uses `mesh = a(a−1)/2 + b`; it matches two remembered anchors but is
   unverified. Check a CCRU source before treating it as lore.
 - `just install-wallpaper` still expects the old amber filename; the swarm movie is

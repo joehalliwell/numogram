@@ -148,7 +148,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   - particles on surviving targets stay put;
   - freed particles are paired with newly needed cells in **Hilbert-curve order**, which
     preserves locality;
-  - they fly with ease-out and a speed limit scaled by `--particle-speed`.
+  - they fly with ease-out and a speed limit scaled by `--particle-speed`: one value for the whole
+    swarm, or `LO:HI` to give each particle its own speed (log-uniform), so slow drift and fast
+    darts mix.
 - **Whorl**: the in-flight heading is rotated by up to ≈60° by a smooth swirl field (a sum of
   sinusoids evolving with loop phase). The rotation fades to zero over the last cells, so particles
   still land exactly.
