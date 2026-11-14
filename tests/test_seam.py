@@ -45,3 +45,22 @@ def test_orbit_scene_loops_and_moves():
     assert np.array_equal(s.frame(0), s.frame(N))
     assert not np.array_equal(s.frame(0), s.frame(N // 4))
     assert s.frame(0).shape == (180, 320, 3)
+
+
+def test_zoom_scene_loops_and_moves():
+    from numogram.droste import Droste
+    s = Droste(width=320, height=180, n_frames=N, seed=7)
+    assert np.array_equal(s.frame(0), s.frame(N))
+    assert not np.array_equal(s.frame(0), s.frame(N // 4))
+
+
+def test_zoom_segments_join_without_a_jump():
+    # Each zoom ends where the next hold begins; compare the step across a boundary
+    # with an ordinary step during a hold.
+    from numogram.droste import Droste
+    n = 270
+    s = Droste(width=320, height=180, n_frames=n, seed=7, noise=False)
+    b = n // 3
+    def d(i, j):
+        return np.abs(s.frame(i).astype(int) - s.frame(j).astype(int)).mean()
+    assert d(b - 1, b) <= 2.5 * d(b + 5, b + 6) + 0.5

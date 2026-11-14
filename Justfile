@@ -44,3 +44,13 @@ orbit-stills palette="amber":
 orbit-preview palette="amber":
     mkdir -p {{out}}
     uv run python -m numogram render --scene orbit --palette {{palette}} --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/orbit-{{palette}}-preview.mp4
+
+# Recursive zoom: stills across one descent (rest, early, mid, late)
+zoom-stills:
+    mkdir -p {{out}}
+    for t in 0.05 0.17 0.24 0.31; do uv run python -m numogram still --scene zoom --t $t --seed {{seed}} --out {{out}}/zoom-$t.png; done
+
+# Recursive zoom low-res preview loop
+zoom-preview:
+    mkdir -p {{out}}
+    uv run python -m numogram render --scene zoom --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/zoom-preview.mp4

@@ -10,6 +10,7 @@ from multiprocessing import Pool
 import numpy as np
 
 from .anim import LOOP_SECONDS
+from .droste import Droste
 from .orbit import Orbit
 from .render import Scene
 
@@ -17,7 +18,11 @@ _scene: Scene | None = None
 
 
 def _make(scene, w, h, n, seed, palette):
-    return Orbit(w, h, n, seed, palette=palette) if scene == "orbit" else Scene(w, h, n, seed)
+    if scene == "orbit":
+        return Orbit(w, h, n, seed, palette=palette)
+    if scene == "zoom":
+        return Droste(w, h, n, seed)
+    return Scene(w, h, n, seed)
 
 
 def _init(*args):
@@ -75,7 +80,7 @@ def main():
         q.add_argument("--seconds", type=int, default=LOOP_SECONDS)
         q.add_argument("--seed", type=int, default=0)
         q.add_argument("--out", required=True)
-        q.add_argument("--scene", choices=["flat", "orbit"], default="flat")
+        q.add_argument("--scene", choices=["flat", "orbit", "zoom"], default="flat")
         q.add_argument("--palette", choices=["amber", "bone"], default="amber", help="orbit scene only")
         q.set_defaults(fn=fn)
     r = sub.choices["render"]
