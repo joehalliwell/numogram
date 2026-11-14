@@ -151,6 +151,11 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   - they fly with ease-out and a speed limit scaled by `--particle-speed`: one value for the whole
     swarm, or `LO:HI` to give each particle its own speed (log-uniform), so slow drift and fast
     darts mix.
+- **Local tracking**: before any long-range pairing, a freed particle claims the nearest free
+  target within 4 cells (visible cells before parking spots) and steps straight there. Lines and
+  rings drifting under the camera stay crisp at any particle speed, so slow flights don't cost
+  structure. Limit: a line sliding *along* its own length frees cells at its tail that are far from
+  the cells needed at its head, so its leading end resolves over several frames.
 - **Whorl**: the in-flight heading is rotated by up to ≈60° by a smooth swirl field (a sum of
   sinusoids evolving with loop phase). The rotation fades to zero over the last cells, so particles
   still land exactly.

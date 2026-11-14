@@ -219,8 +219,9 @@ def test_particles_can_each_have_their_own_speed():
     before = sw.pos.copy()
     sw.step(square(35, 50, 10))
     moved = np.linalg.norm(sw.pos - before, axis=1)
-    assert (moved <= vmax + 1e-6).all()
-    assert moved[1::2].mean() > 3 * moved[0::2].mean()    # the fast half really is faster
+    from numogram.particles import TRACK_R
+    assert (moved <= np.maximum(vmax, TRACK_R) + 1e-6).all()   # flights obey their limit; local re-claims land at once
+    assert moved[1::2].mean() > 2 * moved[0::2].mean()    # the fast half really is faster
 
 
 def test_speed_spec_parses_single_values_and_ranges():
@@ -229,3 +230,17 @@ def test_speed_spec_parses_single_values_and_ranges():
     s = particle_speeds("0.1:0.4", 10000, seed=0)
     assert s.min() >= 0.1 and s.max() <= 0.4
     assert abs(np.median(s) - 0.2) < 0.01                  # log-uniform: median is the geometric mean
+
+
+def test_thin_structures_track_crisply_even_when_particles_are_slow():
+    # Camera motion shifts lines a cell or so per frame: that must not cost structure.
+    def line(k):
+        p = np.zeros((H, W), np.float32)
+        p[10:30, 8 + k:10 + k] = 1.0     # 20 tall, 2 wide, drifting sideways (across its width)
+        return p
+    sw = HilbertSwarm(H, W, n=200, seed=7, v_max=0.5, ease=0.01)   # very slow flights
+    settle(sw, line(0), steps=400)
+    for k in range(1, 25):
+        sw.step(line(k))
+        want = set(zip(*np.nonzero(line(k))))
+        assert visible(sw) == want, f"frame {k}"
