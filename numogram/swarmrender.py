@@ -174,7 +174,7 @@ def frames(packed: Iterable[np.ndarray], n: int, gh: int, gw: int, block: int, p
     speed = (gw / 1280) * (30 / fps)
     # Speed scales flight speed, ease and bursts; the minimum step keeps tracking tight.
     ps = particle_speeds(particle_speed, particles, seed)
-    if transport != "hilbert":
+    if transport == "sliced":
         ps = np.full(particles, float(np.exp(np.log(ps).mean())))  # sliced swarm: one shared speed
         ps_arg = float(ps[0])
     else:

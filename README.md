@@ -151,6 +151,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   - they fly with ease-out and a speed limit scaled by `--particle-speed`: one value for the whole
     swarm, or `LO:HI` to give each particle its own speed (log-uniform), so slow drift and fast
     darts mix.
+- *The following three refinements live in `--transport tracked`, not the default: they buy
+  structure at slow speeds, but their straight snapping moves left rectilinear grey artifacts.*
 - **Local tracking**: before any long-range pairing, a freed particle claims the nearest free
   target within 4 cells (visible cells before parking spots) and steps straight there. Lines and
   rings drifting under the camera stay crisp at any particle speed, so slow flights don't cost

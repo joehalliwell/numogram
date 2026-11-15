@@ -8,9 +8,11 @@ A seamless looping wallpaper of the CCRU numogram. `README.md` is the source of 
 - Branch `zoom` holds the current piece (bloom scene + swarm finish + analysis overlay); `main` is
   still the first amber-CRT version, `sketch-3d` the 3D orbit sketch. Nothing is merged; ask Joe
   before merging.
-- `--particle-speed` defaults to `0.1:0.4` (per-particle, log-uniform). With local tracking this
-  resolves more structure than the first movie (≈49% vs ≈37% at t=0.05) at about a third of the
-  speed (VEL ≈8 vs ≈24 px/frame). Joe may still tune the range.
+- Swarm transport: `hilbert` (default) is the swarm Joe prefers: whorl, tracking losses,
+  per-particle speeds, no local tracking. `tracked` adds local tracking, a capture zone and
+  on-demand eviction (more structure at slow speeds), but its straight snapping moves left
+  rectilinear grey artifacts Joe rejected (movie at 0:34, Nov 2026). Speed default `0.1:0.4`;
+  `0.1:1.0` is the candidate if he wants more structure from fast particles.
 - `MESH-nn` numbering uses `mesh = a(a−1)/2 + b`; it matches two remembered anchors but is
   unverified. Check a CCRU source before treating it as lore.
 - `just install-wallpaper` still expects the old amber filename; the swarm movie is

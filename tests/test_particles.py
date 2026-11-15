@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from numogram.particles import HilbertSwarm, SlicedSwarm, close_targets, hilbert
+from numogram.particles import HilbertSwarm, SlicedSwarm, TrackedSwarm, close_targets, hilbert
 
-BOTH = pytest.mark.parametrize("Swarm", [HilbertSwarm, SlicedSwarm])
+BOTH = pytest.mark.parametrize("Swarm", [HilbertSwarm, TrackedSwarm, SlicedSwarm])
 
 H, W = 48, 64
 
@@ -241,7 +241,7 @@ def test_thin_structures_track_crisply_even_when_particles_are_slow():
         p = np.zeros((H, W), np.float32)
         p[10:30, 8 + k:10 + k] = 1.0     # 20 tall, 2 wide, drifting sideways (across its width)
         return p
-    sw = HilbertSwarm(H, W, n=200, seed=7, v_max=0.5, ease=0.01)   # very slow flights
+    sw = TrackedSwarm(H, W, n=200, seed=7, v_max=0.5, ease=0.01)   # very slow flights
     settle(sw, line(0), steps=400)
     for k in range(1, 25):
         sw.step(line(k))
@@ -254,7 +254,7 @@ def test_slow_particles_catch_a_moving_structure_instead_of_trailing_it():
         p = np.zeros((H, W), np.float32)
         p[20, 10 + 2 * k] = 1.0                      # moves 2 cells a frame
         return p
-    sw = HilbertSwarm(H, W, n=1, seed=8, v_max=0.5, ease=0.01, whorl=0.0)
+    sw = TrackedSwarm(H, W, n=1, seed=8, v_max=0.5, ease=0.01, whorl=0.0)
     sw.pos[:] = [[20.0, 2.0]]                         # starts 8 cells behind, beyond snapping range
     for k in range(12):
         sw.step(dot(k))
