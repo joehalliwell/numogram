@@ -18,6 +18,25 @@ A seamless looping wallpaper of the CCRU numogram. `README.md` is the source of 
 - `just install-wallpaper` still expects the old amber filename; the swarm movie is
   `out/numogram-swarm-1440p-<seed>.mp4`.
 
+## Next up (agreed direction, not started)
+Joe asked how to remove the straight grey streaks of the `tracked` swarm. Recommended and pending
+his go-ahead: **flow advection**.
+- Each frame, the scene maps a coarse grid (≈32×18) of sample points through its previous and
+  current transforms (camera, plus the dive's outer/child maps) and emits the screen displacements.
+- Before matching, the swarm advects every particle by the field interpolated at its position, so
+  particles ride with the structure (smooth arcs under rotation).
+- Matching then handles only real change (sprouts, focus shifts, tracking losses) with slow,
+  whorling flights, so the capture zone, eviction and snapping become unnecessary.
+- Tests first: a ring rotating under the camera stays fully resolved with nothing in flight at
+  very slow speeds; no in-frame path is a straight segment longer than a few cells.
+- The dive's fisheye isn't affine, so sample the true transforms; flow at lens edges will be
+  approximate.
+- Quick alternative if he wants it sooner: curve the capture-zone close-ins and re-pairings
+  (spiral approach via the swirl field and per-particle curl).
+
+Also open: the speed range for the default swarm (clips `out/old-compare.mp4`: 0.1:0.4 vs 0.1:1.0),
+and a lighter re-encode of the movie for wallpaper use (CRF 26 4:4:4, or 4:2:0 for GPU decode).
+
 ## How Joe works on this
 - He judges by eye: **stills first** (`still --scene bloom --finish swarm --t …`, ≈30 s each),
   then **short clips** (`render … --frames 60 --width 960 --height 540`, ≈100 s), and the full
