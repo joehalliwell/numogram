@@ -19,6 +19,12 @@ A seamless looping wallpaper of the CCRU numogram. `README.md` is the source of 
   `out/numogram-swarm-1440p-<seed>.mp4`.
 
 ## Next up
+- Direction (15 Nov 2026): keep prototyping in Python; the eventual target is probably a live web
+  renderer with an adaptive particle count (instead of a 590 MB video). Prefer swarm logic that
+  stays scale-free in the particle budget and parallelises (no long sequential greedy passes).
+- Render speed: the scene workers dominate (≈3.3 worker-s/frame with 20 at once on this 6P+8E
+  laptop CPU); x264 is ≈0.74 core-s/frame; the swarm step ≈90 ms is no longer the bottleneck.
+  Next scene hot spots: `fish` (many small calls), sprout placement, `_poly` line_to loops.
 - Watch the `tracked-curved` movie (`out/numogram-swarm-1440p-0.mp4`, 15 Nov 2026), especially
   the loop seam, which the clips don't exercise.
 - Flow advection was tried and rejected by eye (15 Nov 2026, `out/clip34-compare.mp4`): more
