@@ -156,6 +156,7 @@ class Droste:
         self.dust = (rng.uniform(0, self.aspect, m), rng.uniform(0, 1, m), rng.integers(1, 4, m),
                      rng.random(m), rng.uniform(0.04, 0.2, m))
         self.capsules = {s: self._capsule(s) for s in model.SYZYGIES}
+        self._shapes, self._flow_t, self._flows = {}, None, {}   # geometry caches for _currents
 
     # -- geometry helpers ---------------------------------------------------------
     def _capsule(self, s):
@@ -336,6 +337,39 @@ class Droste:
                 self._text(ctx, str(n * (n + 1) // 2), bx, by, br * 0.95, col, alpha * detail, bold=True,
                            anchor="centre", role="gate")
 
+    def _current_shape(self, s):
+        """A current's band polygon and arrow points in diagram coordinates. They don't depend on
+        the transform or the phase, so they are built once rather than for every copy drawn."""
+        if s not in self._shapes:
+            path, r = self.lay.currents[s], self.r
+            head = min(0.45, r * 0.6 / path.length)
+            ss = np.linspace(0, 1 - head, 50)
+            pts = np.array([path.at(x) for x in ss])
+            tans = np.array([path.tangent(x) for x in ss])
+            nrm = np.stack([-tans[:, 1], tans[:, 0]], 1)
+            wid = (r * (0.5 - 0.2 * ss))[:, None] / 2
+            band = np.vstack([pts + nrm * wid, (pts - nrm * wid)[::-1]])
+            self._shapes[s] = (head, band, path.at(0), path.at(1), path.at(1 - head))
+        return self._shapes[s]
+
+    def _current_flow(self, s, t):
+        """Flow particles riding a current at phase t, in diagram coordinates: the same for every
+        copy in a frame, so computed once per (current, phase)."""
+        key = (s, t)
+        if self._flow_t != t:
+            self._flow_t, self._flows = t, {}
+        if key not in self._flows:
+            path, r = self.lay.currents[s], self.r
+            head = self._current_shape(s)[0]
+            cycles, offs, lats = self.flow[s]
+            ps = travel(t, cycles) + offs
+            ps = (ps % 1.0) * (1 - head)
+            base = np.array([path.at(p) for p in ps])
+            tn = np.array([path.tangent(p) for p in ps])
+            w = (r * (0.5 - 0.2 * ps) / 2)[:, None]
+            self._flows[key] = (ps, base + np.stack([-tn[:, 1], tn[:, 0]], 1) * lats[:, None] * w)
+        return self._flows[key]
+
     def _currents(self, ctx, T, t, alpha, sigma, detail):
         dom = self.schedule.dominant
         r = self.r
@@ -343,14 +377,9 @@ class Droste:
             col = PALE if s == dom else AMBER
             c = model.current(s)
             a = alpha * (0.6 + 0.25 * wave(t, c) + (0.15 if s == dom else 0))
-            head = min(0.45, r * 0.6 / path.length)
-            ss = np.linspace(0, 1 - head, 50)
-            pts = np.array([path.at(x) for x in ss])
-            tans = np.array([path.tangent(x) for x in ss])
-            nrm = np.stack([-tans[:, 1], tans[:, 0]], 1)
-            wid = (r * (0.5 - 0.2 * ss))[:, None] / 2
-            poly = T(np.vstack([pts + nrm * wid, (pts - nrm * wid)[::-1]]))
-            start, tip = T.pt(path.at(0)), T.pt(path.at(1))
+            head, band, at0, at1, at_head = self._current_shape(s)
+            poly = T(band)
+            start, tip = T.pt(at0), T.pt(at1)
             grad = cairo.LinearGradient(*start, *tip)
             grad.add_color_stop_rgba(0, *col, a * 0.03)
             grad.add_color_stop_rgba(0.7, *col, a * 0.45)
@@ -359,15 +388,10 @@ class Droste:
             self._poly(ctx, poly, close=True)
             ctx.fill()
             self._rgba(ctx, col, a * 0.9)
-            self._arrow(ctx, tip, T.pt(path.at(1 - head)), r * 0.6 * sigma, r * 0.42 * sigma)
+            self._arrow(ctx, tip, T.pt(at_head), r * 0.6 * sigma, r * 0.42 * sigma)
             if detail > 0:
-                cycles, offs, lats = self.flow[s]
-                ps = travel(t, cycles) + offs
-                ps = (ps % 1.0) * (1 - head)
-                base = np.array([path.at(p) for p in ps])
-                tn = np.array([path.tangent(p) for p in ps])
-                w = (r * (0.5 - 0.2 * ps) / 2)[:, None]
-                q = T(base + np.stack([-tn[:, 1], tn[:, 0]], 1) * lats[:, None] * w)
+                ps, flow_pts = self._current_flow(s, t)
+                q = T(flow_pts)
                 for (x, y), p in zip(q, ps):
                     fade = min(1.0, p * 6, (1 - head - p) * 10)
                     self._rgba(ctx, PALE, alpha * detail * fade * 0.8)

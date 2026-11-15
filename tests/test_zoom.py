@@ -64,3 +64,15 @@ def test_xf_reports_local_rotation():
     th = 0.7
     rot = Xf(lambda p: p @ np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]]).T)
     assert rot.angle((0.3, 0.4)) == pytest.approx(th)
+
+
+def test_a_frame_does_not_depend_on_the_frames_drawn_before_it():
+    # Geometry is cached across copies and frames; a frame must still be a pure function of its index.
+    from numogram.bloom import Bloom
+    a = Bloom(320, 180, 900, seed=2, finish="swarm")
+    b = Bloom(320, 180, 900, seed=2, finish="swarm")
+    for k in (17, 450, 3):
+        a.frame(k)
+    for k in (450, 17):
+        fa, fb = a.frame(k), b.frame(k)
+        assert np.array_equal(fa[0], fb[0]) and repr(fa[1]) == repr(fb[1])
