@@ -44,11 +44,11 @@ crisp analysis superimposed.** Two layers, never confused:
   device codes (`CPY PTCL RSLV% FLT VEL`) rather than either words or opaque symbols.
 - Readouts such as `PHASE 4/9` and `DESCENT 7 > [5] > 1 > 7  34%` read as the device's state.
 - The detector's mistakes are numogrammatic: a low-confidence zone is misread as its syzygetic
-  twin (`zone_3` shows up as `zone_6`).
+  twin (`z_3` shows up as `z_6`).
 
 ### Not Hollywood
 - No movie-HUD furniture: no reticles, corner brackets, leader lines or filled label plates.
-  Detections are a plain 1px box, a small `zone_7 0.87` label and a line of bare numbers, like a
+  Detections are a plain 1px box, a small `z_7 0.87` label and a line of bare numbers, like a
   computer-vision debug view.
 - A little messiness in the labels is good for verité; overlaps are allowed.
 - **Labels live in the 2D screen plane.** They follow their element's position but never scale

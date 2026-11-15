@@ -108,7 +108,7 @@ def _reticle(ctx, h, aspect, a, n, rho, fly, centre, g):
     y += g["dy"] * g["jit"] * r * 0.3
     b = r * 1.15 * (1 + g["ds"] * g["jit"] * 0.25)
     _box(ctx, h, x - b, y - b, x + b, y + b)
-    draw_text(ctx, f"zone_{g['label']} {g['conf']:.2f}", x - b, y - b - 0.006, T_LABEL, ORANGE, 1, halo=True,
+    draw_text(ctx, f"z_{g['label']} {g['conf']:.2f}", x - b, y - b - 0.006, T_LABEL, ORANGE, 1, halo=True,
               opaque=True)
     draw_text(ctx, f"{n}  {rho:.2f}  {fly}", x - b, y + b + 0.02, T_READ, ORANGE, 1, halo=True, opaque=True)
 
