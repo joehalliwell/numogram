@@ -168,9 +168,38 @@ def draw_overlay(img: np.ndarray, ops, stats=None) -> np.ndarray:
 def frames(packed: Iterable[np.ndarray], n: int, gh: int, gw: int, block: int, particles: int,
            seed: int, warm: int, close: int, fps: int = 30, transport: str = "tracked-curved",
            n_loop: int | None = None, first: int | None = None,
-           particle_speed="0.1:0.4") -> Iterator[np.ndarray]:
+           particle_speed="0.1:0.4", pictures=map) -> Iterator[np.ndarray]:
     """packed: one (gh, gw, 4) uint8 array per index of sequence(n, warm), in order.
-    Yields n output frames (gh*block, gw*block, 3) uint8 BGR."""
+    Returns an iterator over n output frames (gh*block, gw*block, 3) uint8 BGR.
+    The swarm is stepped here, in order; drawing each frame is a pure function of a small job,
+    so `pictures` (e.g. ordered_map over a process pool) can draw them elsewhere."""
+    return pictures(picture, _jobs(packed, n, gh, gw, block, particles, seed, warm, close, fps, transport,
+                                   n_loop, first, particle_speed))
+
+
+def picture(job) -> np.ndarray:
+    """Draw one frame from the swarm's state: particles, measurements, overlay."""
+    gh, gw, block, pos_vis, colour, pos_fly, ops, stats = job
+    anchors = [op for op in ops if op[0] == "@zone"]
+    stats["zones"] = measure(anchors, pos_vis[:, ::-1] / gh, pos_fly[:, ::-1] / gh, gh)
+    cells = np.rint(pos_vis).astype(np.int64)
+    return draw_overlay(_image(gh, gw, block, cells, colour, pos_fly), ops, stats)
+
+
+def ordered_map(pool, fn, items, ahead: int):
+    """pool.imap with backpressure: at most `ahead` results pending, yielded in order."""
+    from collections import deque
+    pending = deque()
+    for it in items:
+        pending.append(pool.apply_async(fn, (it,)))
+        if len(pending) >= ahead:
+            yield pending.popleft().get()
+    while pending:
+        yield pending.popleft().get()
+
+
+def _jobs(packed, n, gh, gw, block, particles, seed, warm, close, fps, transport, n_loop, first,
+          particle_speed):
     speed = (gw / 1280) * (30 / fps)
     # Speed scales flight speed, ease and bursts; the minimum step keeps tracking tight.
     ps = particle_speeds(particle_speed, particles, seed)
@@ -215,24 +244,22 @@ def frames(packed: Iterable[np.ndarray], n: int, gh: int, gw: int, block: int, p
             pos = sw.pos + (matched - sw.pos) * s
             if s >= 0.5:
                 vis, fly, colour = matched_look
-        cells = np.rint(pos[vis]).astype(np.int64)
         moved = speed
-        anchors = [op for op in ops if op[0] == "@zone"]
-        stats = dict(
-            zones=measure(anchors, pos[vis][:, ::-1] / gh, pos[fly][:, ::-1] / gh, gh), k=k, seed=seed)
+        stats = dict(k=k, seed=seed)
         stats["global"] = dict(n=len(pos), vis=int(vis.sum()), fly=int(fly.sum()),
                                parked=int(len(pos) - vis.sum() - fly.sum()),
                                flux=float(moved[moved > 0].mean() * block) if (moved > 0).any() else 0.0)
-        yield draw_overlay(_image(gh, gw, block, cells, colour[vis], pos[fly]), ops, stats)
+        yield gh, gw, block, pos[vis], colour[vis], pos[fly], ops, stats
 
 
 def render_loop(make_packed: Callable[[int], np.ndarray], n: int, gh: int, gw: int, block: int,
                 particles: int | None = None, seed: int = 0, warm: int | None = None,
                 close: int | None = None, fps: int = 30, mapper=map,
-                transport: str = "tracked-curved", particle_speed="0.1:0.4") -> Iterator[np.ndarray]:
+                transport: str = "tracked-curved", particle_speed="0.1:0.4",
+                pictures=map) -> Iterator[np.ndarray]:
     warm = n // 6 if warm is None else warm
     close = max(4, fps // 2) if close is None else close
     particles = default_particles(gw, gh) if particles is None else particles
     packed = mapper(make_packed, sequence(n, warm))
     return frames(packed, n, gh, gw, block, particles, seed, warm, close, fps, transport,
-                  particle_speed=particle_speed)
+                  particle_speed=particle_speed, pictures=pictures)

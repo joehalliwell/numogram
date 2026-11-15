@@ -278,3 +278,21 @@ def test_capture_close_ins_arc_in_when_curved_and_still_land(curved):
     off_line = np.abs((path - a) @ np.array([-d[1], d[0]])).max()
     assert np.array_equal(path[-1], [28.0, 29.0])
     assert (off_line > 0.5) if curved else (off_line < 1e-6)
+
+
+def test_pictures_made_in_a_pool_match_the_sequential_ones():
+    # The main process only steps the swarm; drawing (image, measurements, overlay) can run
+    # elsewhere without changing a single byte.
+    from multiprocessing import Pool
+    from numogram.bloom import Bloom
+    from numogram.swarmrender import frames, ordered_map
+    n, gw, gh = 30, 160, 90
+    s = Bloom(gw, gh, n, seed=1, finish="swarm")
+    packed = [s.frame(i) for i in range(n)]
+    args = (n, gh, gw, 2, 2000, 1, 6, 4, 30)
+    seq = list(frames(iter(packed[-6:] + packed), *args))
+    with Pool(2) as pool:
+        par = list(frames(iter(packed[-6:] + packed), *args,
+                          pictures=lambda f, jobs: ordered_map(pool, f, jobs, ahead=3)))
+    assert len(par) == len(seq) == n
+    assert all(np.array_equal(a, b) for a, b in zip(seq, par))

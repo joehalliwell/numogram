@@ -55,23 +55,29 @@ def _ffmpeg(a, codec):
     )
 
 
+PICTURE_JOBS = 4  # processes drawing frames (image + overlay) while the main process steps the swarm
+
+
 def render_swarm(a, codec):
-    from .swarmrender import render_loop
+    from .swarmrender import ordered_map, render_loop
     n = a.fps * a.seconds
     block, gw, gh = _swarm_grid(a)
     ff = _ffmpeg(a, codec)
     t0 = time.time()
-    with Pool(a.jobs, initializer=_init, initargs=(a.scene, gw, gh, n, a.seed, a.palette, "swarm")) as pool:
+    with Pool(a.jobs, initializer=_init, initargs=(a.scene, gw, gh, n, a.seed, a.palette, "swarm")) as pool, \
+            Pool(PICTURE_JOBS) as draw:
+        def pictures(f, jobs):
+            return ordered_map(draw, f, jobs, ahead=2 * PICTURE_JOBS)
         if a.start is not None:   # a clip from mid-loop: simulate 3 s before it, no loop closure
             from .swarmrender import default_particles, frames
             k0, warm, m = round(a.start * a.fps) % n, 3 * a.fps, a.frames or a.fps * 2
             seq = [(k0 - warm + i) % n for i in range(warm + m)]
             out = frames(pool.imap(_packed, seq, chunksize=2), m, gh, gw, block, default_particles(gw, gh),
                          a.seed, warm, 0, a.fps, a.transport, n_loop=n, first=k0 - warm,
-                         particle_speed=a.particle_speed)
+                         particle_speed=a.particle_speed, pictures=pictures)
         else:
             out = render_loop(None, n, gh, gw, block, seed=a.seed, fps=a.fps, transport=a.transport,
-                              particle_speed=a.particle_speed,
+                              particle_speed=a.particle_speed, pictures=pictures,
                               mapper=lambda _f, seq: pool.imap(_packed, seq, chunksize=2))
         for i, img in enumerate(out):
             if a.frames and i >= a.frames:
