@@ -71,6 +71,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   `--finish crt`.
 - **Flat 1-bit dither**: the right idea (opacity as density) but no conservation, and too costly
   to compress. Kept as `--finish dither`.
+- **Flow advection** (particles riding the scene's motion field): more particles in flight and a
+  grey haze; thin lines rasterise to a screen-fixed pattern that rigidly carried particles drift
+  out of step with. Parked on branch `flow-advection`.
 - **Sliced optimal transport** for the swarm: theoretically tidier, visually a white dust storm.
   Kept as `--transport sliced`.
 - **Labels scaled with the zoom** (text "in 3D"), **two-tone overlays**, **explanatory copy**.
@@ -162,7 +165,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   frame, so slow particles can't trail a line moving under the camera (which piled them into grey
   bands). Far reservations on visible cells are given up only when a nearby particle claims the
   cell, so flights keep their destinations and the swarm doesn't drift into a low-structure
-  steady state over long runs.
+  steady state over long runs. In `--transport tracked-curved` the close-ins arc in on the swirl
+  (fading to straight within the local-tracking radius), which removes the straight grey streaks
+  and leaves an organic mess around the structure instead.
 - **Whorl**: the in-flight heading is rotated by up to ≈60° by a smooth swirl field (a sum of
   sinusoids evolving with loop phase) plus a small fixed per-particle bias, so neighbouring paths fan
   out into flowing streams instead of stacking into ridges. The rotation fades to zero over the last cells, so particles

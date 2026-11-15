@@ -5,41 +5,35 @@ A seamless looping wallpaper of the CCRU numogram. `README.md` is the source of 
 §2 before touching zoom, bloom, swarm or overlay code.
 
 ## Where things stand
-- Branch `zoom` holds the current piece (bloom scene + swarm finish + analysis overlay); `main` is
-  still the first amber-CRT version, `sketch-3d` the 3D orbit sketch. Nothing is merged; ask Joe
-  before merging.
-- Swarm transport: `hilbert` (default) is the swarm Joe prefers: whorl, tracking losses,
-  per-particle speeds, no local tracking. `tracked` adds local tracking, a capture zone and
-  on-demand eviction (more structure at slow speeds), but its straight snapping moves left
-  rectilinear grey artifacts Joe rejected (movie at 0:34, Nov 2026). Speed default `0.1:0.4`;
-  `0.1:1.0` is the candidate if he wants more structure from fast particles.
+- `main` holds the current piece (bloom scene + swarm finish + analysis overlay); `sketch-3d` is
+  the 3D orbit sketch, and `flow-advection` the shelved flow-field swarm (see below).
+- Swarm transport: `hilbert` (default) has the most purposeful motion: whorl, tracking losses,
+  per-particle speeds, no local tracking. `tracked` has the best structure (local tracking, capture
+  zone, eviction), but its straight capture-zone close-ins left rectilinear grey streaks.
+  `tracked-curved` arcs those close-ins in on the swirl; Joe: its "organic mess has exactly the
+  vibe" (15 Nov 2026, `out/clip34-tracked-variants.mp4`, bottom left). Not yet the default, and
+  seen only at 0:34. Speed default `0.1:0.4`; `0.1:1.0` is the candidate for more structure from
+  fast particles.
 - `MESH-nn` numbering uses `mesh = a(a−1)/2 + b`; it matches two remembered anchors but is
   unverified. Check a CCRU source before treating it as lore.
 - `just install-wallpaper` still expects the old amber filename; the swarm movie is
   `out/numogram-swarm-1440p-<seed>.mp4`.
 
-## Next up (agreed direction, not started)
-Joe asked how to remove the straight grey streaks of the `tracked` swarm. Recommended and pending
-his go-ahead: **flow advection**.
-- Each frame, the scene maps a coarse grid (≈32×18) of sample points through its previous and
-  current transforms (camera, plus the dive's outer/child maps) and emits the screen displacements.
-- Before matching, the swarm advects every particle by the field interpolated at its position, so
-  particles ride with the structure (smooth arcs under rotation).
-- Matching then handles only real change (sprouts, focus shifts, tracking losses) with slow,
-  whorling flights, so the capture zone, eviction and snapping become unnecessary.
-- Tests first: a ring rotating under the camera stays fully resolved with nothing in flight at
-  very slow speeds; no in-frame path is a straight segment longer than a few cells.
-- The dive's fisheye isn't affine, so sample the true transforms; flow at lens edges will be
-  approximate.
-- Quick alternative if he wants it sooner: curve the capture-zone close-ins and re-pairings
-  (spiral approach via the swirl field and per-particle curl).
+## Next up
+- Check `tracked-curved` at other moments (mid-dive, segment seams, a tracking loss) with
+  `just clip START tracked-curved`, then decide whether it becomes the default and gets a movie.
+- Flow advection was tried and rejected by eye (15 Nov 2026, `out/clip34-compare.mp4`): more
+  particles in flight, grey haze. Thin lines rasterise to a screen-fixed pattern that rigidly
+  advected particles drift out of step with, so ±1-cell corrections churn every frame. Code
+  (camera-only `Bloom.motion`, rider re-matching) is on `flow-advection`; don't revive it without
+  a new idea for that churn.
 
 Also open: the speed range for the default swarm (clips `out/old-compare.mp4`: 0.1:0.4 vs 0.1:1.0),
 and a lighter re-encode of the movie for wallpaper use (CRF 26 4:4:4, or 4:2:0 for GPU decode).
 
 ## How Joe works on this
 - He judges by eye: **stills first** (`still --scene bloom --finish swarm --t …`, ≈30 s each),
-  then **short clips** (`render … --frames 60 --width 960 --height 540`, ≈100 s), and the full
+  then **short clips** (`just clip START TRANSPORT`, 60 frames from any moment, ≈15 s), and the full
   `just movie` (≈17 min) only when he asks for a movie.
 - He refines in small notes, often mid-turn. Fold each note into the work in progress, show a
   still, and commit each accepted step on its own.
