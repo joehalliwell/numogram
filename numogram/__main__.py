@@ -62,9 +62,17 @@ def render_swarm(a, codec):
     ff = _ffmpeg(a, codec)
     t0 = time.time()
     with Pool(a.jobs, initializer=_init, initargs=(a.scene, gw, gh, n, a.seed, a.palette, "swarm")) as pool:
-        out = render_loop(None, n, gh, gw, block, seed=a.seed, fps=a.fps, transport=a.transport,
-                          particle_speed=a.particle_speed,
-                          mapper=lambda _f, seq: pool.imap(_packed, seq, chunksize=2))
+        if a.start is not None:   # a clip from mid-loop: simulate 3 s before it, no loop closure
+            from .swarmrender import default_particles, frames
+            k0, warm, m = round(a.start * a.fps) % n, 3 * a.fps, a.frames or a.fps * 2
+            seq = [(k0 - warm + i) % n for i in range(warm + m)]
+            out = frames(pool.imap(_packed, seq, chunksize=2), m, gh, gw, block, default_particles(gw, gh),
+                         a.seed, warm, 0, a.fps, a.transport, n_loop=n, first=k0 - warm,
+                         particle_speed=a.particle_speed)
+        else:
+            out = render_loop(None, n, gh, gw, block, seed=a.seed, fps=a.fps, transport=a.transport,
+                              particle_speed=a.particle_speed,
+                              mapper=lambda _f, seq: pool.imap(_packed, seq, chunksize=2))
         for i, img in enumerate(out):
             if a.frames and i >= a.frames:
                 break
@@ -152,6 +160,8 @@ def main():
     r.add_argument("--codec", choices=["h264", "vp9"], default="h264")
     r.add_argument("--crf", type=int, default=20)
     r.add_argument("--frames", type=int, default=0, help="stop after this many frames (quick tests)")
+    r.add_argument("--start", type=float, default=None,
+                   help="swarm finish: render a clip starting at this many seconds into the loop")
     r.add_argument("--chroma", choices=["420", "444"], default=None,
                    help="444 keeps the overlay's colour edges crisp; default 444 for the swarm finish")
     r.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))

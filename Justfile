@@ -87,3 +87,8 @@ swarm-preview transport="hilbert":
 movie width="2560" height="1440":
     mkdir -p {{out}}
     uv run python -m numogram render --scene bloom --finish swarm --width {{width}} --height {{height}} --fps 30 --seed {{seed}} --out {{out}}/numogram-swarm-{{height}}p-{{seed}}.mp4
+
+# Short swarm clip from mid-loop for A/B by eye (simulates 3 s of run-up; no loop closure)
+clip start="34" transport="hilbert" frames="60":
+    mkdir -p {{out}}
+    uv run python -m numogram render --scene bloom --finish swarm --transport {{transport}} --start {{start}} --frames {{frames}} --width 960 --height 540 --seed {{seed}} --out {{out}}/clip{{start}}-{{transport}}.mp4

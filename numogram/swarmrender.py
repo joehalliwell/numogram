@@ -194,7 +194,7 @@ def frames(packed: Iterable[np.ndarray], n: int, gh: int, gw: int, block: int, p
         kk = (first + j) % n_loop  # true position in the loop (stills simulate only a slice)
         if hasattr(sw, "maybe_lose"):
             sw.maybe_lose(kk, fps)
-        sw.step(prio, t=kk / n)
+        sw.step(prio, t=kk / n_loop)
         speed = np.linalg.norm(sw.pos - before, axis=1)
         if k < 0:
             continue
