@@ -8,6 +8,7 @@ zero-priority cells are invisible: idle budget waiting to be recruited.
 """
 
 import math
+from functools import partial
 
 import numpy as np
 
@@ -219,7 +220,9 @@ class TrackedSwarm:
     the last cells so particles still land exactly. Patches can lose tracking: their
     particles let go, spin outward, and are re-acquired when the event ends."""
 
-    def __init__(self, h, w, n, seed=0, v_max=24.0, v_min=1.0, ease=0.3, jitter=0.25, whorl=1.1):
+    def __init__(self, h, w, n, seed=0, v_max=24.0, v_min=1.0, ease=0.3, jitter=0.25, whorl=1.1,
+                 capture_whorl=False):
+        self.capture_whorl = capture_whorl   # close-ins arc in on the swirl instead of snapping straight
         self.h, self.w, self.n = h, w, n
         self.v_max, self.v_min, self.ease, self.jitter, self.whorl = v_max, v_min, ease, jitter, whorl
         self.seed = seed
@@ -403,7 +406,11 @@ class TrackedSwarm:
         # Whorl: bend the heading by up to `whorl` radians, straightening near the target.
         swirl = np.tanh(np.arctanh(np.clip(self._swirl(self.pos[go]), -0.999, 0.999)) + self.curl[go])
         bend = self.whorl * np.clip((dist - 2.0) / 20.0, 0.0, 1.0) * swirl
-        bend[tracking | capture] = 0.0
+        if self.capture_whorl:   # arc in: full swirl at the zone's edge, straight only in the last cells
+            bend[capture] = self.whorl * swirl[capture] * np.clip((dist[capture] - TRACK_R) / CAPTURE_R, 0, 1)
+            bend[tracking] = 0.0
+        else:
+            bend[tracking | capture] = 0.0
         c, s_ = np.cos(bend), np.sin(bend)
         u = np.stack([c * u[:, 0] - s_ * u[:, 1], s_ * u[:, 0] + c * u[:, 1]], 1)
         self.pos[go] += u * stride[:, None]
@@ -599,5 +606,6 @@ def close_targets(now: np.ndarray, start: np.ndarray) -> np.ndarray:
     return start[close_index(now, start)]
 
 
-TRANSPORTS = {"hilbert": HilbertSwarm, "tracked": TrackedSwarm, "sliced": SlicedSwarm}
+TRANSPORTS = {"hilbert": HilbertSwarm, "tracked": TrackedSwarm, "sliced": SlicedSwarm,
+              "tracked-curved": partial(TrackedSwarm, capture_whorl=True)}
 Swarm = HilbertSwarm  # the default: the one that looked spectacular

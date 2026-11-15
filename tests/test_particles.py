@@ -259,3 +259,22 @@ def test_slow_particles_catch_a_moving_structure_instead_of_trailing_it():
     for k in range(12):
         sw.step(dot(k))
     assert visible(sw) == {(20, 10 + 2 * 11)}         # caught and resolved, not trailing
+
+
+@pytest.mark.parametrize("curved", [False, True])
+def test_capture_close_ins_arc_in_when_curved_and_still_land(curved):
+    # The tracked swarm's straight capture-zone close-ins left rectilinear grey streaks;
+    # with capture_whorl they arc in on the swirl, and still land exactly.
+    sw = TrackedSwarm(H, W, n=1, seed=0, whorl=1.2, capture_whorl=curved)
+    sw.pos[:] = [[20.0, 20.0]]
+    target = square(28, 29, 1)                     # ~12 cells away: inside the capture zone
+    path = [sw.pos[0].copy()]
+    for _ in range(20):
+        sw.step(target, t=0.3)
+        path.append(sw.pos[0].copy())
+    path = np.array(path)
+    a, b = path[0], path[-1]
+    d = (b - a) / np.linalg.norm(b - a)
+    off_line = np.abs((path - a) @ np.array([-d[1], d[0]])).max()
+    assert np.array_equal(path[-1], [28.0, 29.0])
+    assert (off_line > 0.5) if curved else (off_line < 1e-6)
