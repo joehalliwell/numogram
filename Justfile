@@ -75,11 +75,11 @@ dither-preview:
     uv run python -m numogram render --scene bloom --finish dither --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/dither-preview.mp4
 
 # Bloom with the particle-swarm finish: stills and preview
-swarm-stills transport="hilbert":
+swarm-stills transport="tracked-curved":
     mkdir -p {{out}}
     for t in 0.05 0.2 0.28; do uv run python -m numogram still --scene bloom --finish swarm --transport {{transport}} --t $t --seed {{seed}} --out {{out}}/swarm-{{transport}}-$t.png; done
 
-swarm-preview transport="hilbert":
+swarm-preview transport="tracked-curved":
     mkdir -p {{out}}
     uv run python -m numogram render --scene bloom --finish swarm --transport {{transport}} --width 960 --height 540 --fps 15 --seed {{seed}} --out {{out}}/swarm-{{transport}}-preview.mp4
 
@@ -89,6 +89,6 @@ movie width="2560" height="1440":
     uv run python -m numogram render --scene bloom --finish swarm --width {{width}} --height {{height}} --fps 30 --seed {{seed}} --out {{out}}/numogram-swarm-{{height}}p-{{seed}}.mp4
 
 # Short swarm clip from mid-loop for A/B by eye (simulates 3 s of run-up; no loop closure)
-clip start="34" transport="hilbert" frames="60":
+clip start="34" transport="tracked-curved" frames="60":
     mkdir -p {{out}}
     uv run python -m numogram render --scene bloom --finish swarm --transport {{transport}} --start {{start}} --frames {{frames}} --width 960 --height 540 --seed {{seed}} --out {{out}}/clip{{start}}-{{transport}}.mp4

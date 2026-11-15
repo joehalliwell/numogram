@@ -147,15 +147,17 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Targets**: each frame, the N highest-priority cells; priority is brightness plus a fixed
   per-cell noise, so dim regions take a stable dithered subset. Bright structure always fills
   first; the remainder dissolves into glow. Spare particles park invisibly.
-- **Transport** (Hilbert, the default):
+- **Transport** (Hilbert pairing, shared by every transport):
   - particles on surviving targets stay put;
   - freed particles are paired with newly needed cells in **Hilbert-curve order**, which
     preserves locality;
   - they fly with ease-out and a speed limit scaled by `--particle-speed`: one value for the whole
     swarm, or `LO:HI` to give each particle its own speed (log-uniform), so slow drift and fast
     darts mix.
-- *The following three refinements live in `--transport tracked`, not the default: they buy
-  structure at slow speeds, but their straight snapping moves left rectilinear grey artifacts.*
+- *The following three refinements make up `--transport tracked`; the default, `tracked-curved`,
+  adds curved close-ins (below). They buy structure at slow speeds; plain `tracked`'s straight
+  close-ins left rectilinear grey artifacts. `--transport hilbert` is the swarm without them:
+  the most purposeful motion, but the haziest structure.*
 - **Local tracking**: before any long-range pairing, a freed particle claims the nearest free
   target within 4 cells (visible cells before parking spots) and steps straight there. Lines and
   rings drifting under the camera stay crisp at any particle speed, so slow flights don't cost
@@ -165,7 +167,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   frame, so slow particles can't trail a line moving under the camera (which piled them into grey
   bands). Far reservations on visible cells are given up only when a nearby particle claims the
   cell, so flights keep their destinations and the swarm doesn't drift into a low-structure
-  steady state over long runs. In `--transport tracked-curved` the close-ins arc in on the swirl
+  steady state over long runs. In `tracked-curved` (the default) the close-ins arc in on the swirl
   (fading to straight within the local-tracking radius), which removes the straight grey streaks
   and leaves an organic mess around the structure instead.
 - **Whorl**: the in-flight heading is rotated by up to ≈60° by a smooth swirl field (a sum of

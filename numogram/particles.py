@@ -608,4 +608,4 @@ def close_targets(now: np.ndarray, start: np.ndarray) -> np.ndarray:
 
 TRANSPORTS = {"hilbert": HilbertSwarm, "tracked": TrackedSwarm, "sliced": SlicedSwarm,
               "tracked-curved": partial(TrackedSwarm, capture_whorl=True)}
-Swarm = HilbertSwarm  # the default: the one that looked spectacular
+Swarm = TRANSPORTS["tracked-curved"]  # the default: tracked structure, curved close-ins

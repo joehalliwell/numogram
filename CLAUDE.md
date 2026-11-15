@@ -7,21 +7,20 @@ A seamless looping wallpaper of the CCRU numogram. `README.md` is the source of 
 ## Where things stand
 - `main` holds the current piece (bloom scene + swarm finish + analysis overlay); `sketch-3d` is
   the 3D orbit sketch, and `flow-advection` the shelved flow-field swarm (see below).
-- Swarm transport: `hilbert` (default) has the most purposeful motion: whorl, tracking losses,
-  per-particle speeds, no local tracking. `tracked` has the best structure (local tracking, capture
-  zone, eviction), but its straight capture-zone close-ins left rectilinear grey streaks.
-  `tracked-curved` arcs those close-ins in on the swirl; Joe: its "organic mess has exactly the
-  vibe" (15 Nov 2026, `out/clip34-tracked-variants.mp4`, bottom left). Not yet the default, and
-  seen only at 0:34. Speed default `0.1:0.4`; `0.1:1.0` is the candidate for more structure from
-  fast particles.
+- Swarm transport: `tracked-curved` is the default (15 Nov 2026): `tracked`'s structure (local
+  tracking, capture zone, eviction) with capture-zone close-ins that arc in on the swirl. Joe: its
+  "organic mess has exactly the vibe"; checked by eye at 0:17, 0:29.5, 0:34 and 1:12
+  (`out/clips-curved-check.mp4`). `hilbert` has the most purposeful motion but hazy structure;
+  plain `tracked` left straight grey streaks. Speed default `0.1:0.4`; `0.1:1.0` is the candidate
+  for more structure from fast particles.
 - `MESH-nn` numbering uses `mesh = a(a−1)/2 + b`; it matches two remembered anchors but is
   unverified. Check a CCRU source before treating it as lore.
 - `just install-wallpaper` still expects the old amber filename; the swarm movie is
   `out/numogram-swarm-1440p-<seed>.mp4`.
 
 ## Next up
-- Check `tracked-curved` at other moments (mid-dive, segment seams, a tracking loss) with
-  `just clip START tracked-curved`, then decide whether it becomes the default and gets a movie.
+- Watch the `tracked-curved` movie (`out/numogram-swarm-1440p-0.mp4`, 15 Nov 2026), especially
+  the loop seam, which the clips don't exercise.
 - Flow advection was tried and rejected by eye (15 Nov 2026, `out/clip34-compare.mp4`): more
   particles in flight, grey haze. Thin lines rasterise to a screen-fixed pattern that rigidly
   advected particles drift out of step with, so ±1-cell corrections churn every frame. Code

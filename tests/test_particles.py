@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from numogram.particles import HilbertSwarm, SlicedSwarm, TrackedSwarm, close_targets, hilbert
+from numogram.particles import TRANSPORTS, HilbertSwarm, SlicedSwarm, TrackedSwarm, close_targets, hilbert
 
-BOTH = pytest.mark.parametrize("Swarm", [HilbertSwarm, TrackedSwarm, SlicedSwarm])
+BOTH = pytest.mark.parametrize("Swarm", [HilbertSwarm, TrackedSwarm, TRANSPORTS["tracked-curved"], SlicedSwarm])
 
 H, W = 48, 64
 

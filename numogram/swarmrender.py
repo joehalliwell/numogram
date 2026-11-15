@@ -166,7 +166,7 @@ def draw_overlay(img: np.ndarray, ops, stats=None) -> np.ndarray:
 
 
 def frames(packed: Iterable[np.ndarray], n: int, gh: int, gw: int, block: int, particles: int,
-           seed: int, warm: int, close: int, fps: int = 30, transport: str = "hilbert",
+           seed: int, warm: int, close: int, fps: int = 30, transport: str = "tracked-curved",
            n_loop: int | None = None, first: int | None = None,
            particle_speed="0.1:0.4") -> Iterator[np.ndarray]:
     """packed: one (gh, gw, 4) uint8 array per index of sequence(n, warm), in order.
@@ -229,7 +229,7 @@ def frames(packed: Iterable[np.ndarray], n: int, gh: int, gw: int, block: int, p
 def render_loop(make_packed: Callable[[int], np.ndarray], n: int, gh: int, gw: int, block: int,
                 particles: int | None = None, seed: int = 0, warm: int | None = None,
                 close: int | None = None, fps: int = 30, mapper=map,
-                transport: str = "hilbert", particle_speed="0.1:0.4") -> Iterator[np.ndarray]:
+                transport: str = "tracked-curved", particle_speed="0.1:0.4") -> Iterator[np.ndarray]:
     warm = n // 6 if warm is None else warm
     close = max(4, fps // 2) if close is None else close
     particles = default_particles(gw, gh) if particles is None else particles
