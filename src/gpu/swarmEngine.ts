@@ -532,7 +532,6 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       bootReveal?: number;
       targetPull?: TargetPull | null;
       wormhole?: WormholeFlow | null;
-      flyBoost?: number;
       fountain?: readonly [number, number] | null;
       cameraInv?: AffineOp;
       closeBlend?: number;
@@ -711,7 +710,6 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     f32[30] = wh ? toGridY(wh.prevY) : 0.0;
     f32[31] = wh ? toGridX(wh.prevX) : 0.0;
     u32[32] = wh && wh.kind === "carry" ? 1 : 0;
-    f32[33] = options?.flyBoost ?? 1.0;
     const fountain = options?.fountain ?? null;
     u32[34] = fountain ? 1 : 0;
     f32[35] = fountain ? toGridY(fountain[1]) : 0.0;

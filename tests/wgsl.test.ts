@@ -117,8 +117,6 @@ describe("WGSL static hygiene", () => {
     expect(stepWgsl).toMatch(/let\s+coreR\s*=/);
     expect(stepWgsl).toMatch(/remDur\s*=\s*max\(remDur/);
     expect(stepWgsl).toMatch(/u\.wormholeZoom\s*>\s*1\.0001/);
-    // Post-landing flight boost scales each particle's max stride
-    expect(stepWgsl).toMatch(/pm\.x\s*\*\s*u\.flyBoost/);
     // Post-landing fountain: idle (un-aimed, not lost) particles wait at the singularity to launch
     expect(stepWgsl).toMatch(/u\.fountainOn\s*==\s*1u/);
     expect(stepWgsl).toMatch(/lostState\[i\]\s*=\s*vec4<f32>/);

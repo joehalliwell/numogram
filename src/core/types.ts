@@ -151,8 +151,6 @@ export interface SceneFrame {
     readonly formed: number;
     readonly soft: number;
   } | null;
-  /** Flight speed multiplier for recruited particles (post-landing acquisition boost; 1 at rest). */
-  readonly flyBoost: number;
   /** While tracking is acquired after landing: idle particles wait here (chamber space) to fountain out. */
   readonly fountain: Vec2 | null;
   /** On the landing frame: where the live Kalman tracker re-seeds (chamber centre). */

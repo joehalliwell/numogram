@@ -1249,7 +1249,7 @@ describe("bloom garden and scene", () => {
       expect(at(EXPAND_BEATS + 0.05).wholes[0].sigma).toBeGreaterThan(0.95);
     }
   });
-  it("brings particles in fast after landing so the whole diagram is seen in every segment", () => {
+  it("fountains particles from the singularity so the whole diagram is seen in every segment", () => {
     const A = 16 / 9;
     const N = 1440;
     const scene = new BloomScene(0);
@@ -1259,21 +1259,12 @@ describe("bloom garden and scene", () => {
         const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
         return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
       };
-      // Flight boost: strong while acquiring, back to exactly 1 well before the crisis, never jumping
-      expect(at(1.5).flyBoost).toBeGreaterThan(2);
-      expect(at(12).flyBoost).toBe(1);
       // Recruits fountain out of the singularity (the remerged zone) while tracking is acquired
       const fa = at(1.5);
       expect(fa.fountain).not.toBeNull();
       expect(fa.fountain![0]).toBeCloseTo(fa.acquire!.x, 9);
       expect(fa.fountain![1]).toBeCloseTo(fa.acquire!.y, 9);
       expect(at(12).fountain).toBeNull();
-      let prev = at(0.05).flyBoost;
-      for (let b = 0.1; b < 12; b += 0.05) {
-        const fb = at(b).flyBoost;
-        expect(Math.abs(fb - prev)).toBeLessThan(0.1);
-        prev = fb;
-      }
       // A clear window (>= 4 beats) where the whole diagram is acquired, every reticle is up and the
       // crisis has not started draining
       let run = 0;

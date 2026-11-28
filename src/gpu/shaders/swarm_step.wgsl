@@ -35,7 +35,7 @@ struct StepUniforms {
   wormholePrevY: f32,
   wormholePrevX: f32,
   wormholeMode: u32, // 0 = dive (pinch / punch-through), 1 = carry (rigid, with the unfurling geometry)
-  flyBoost: f32,     // post-landing flight speed multiplier for recruited particles
+  _padM: u32,
   fountainOn: u32,   // 1 while tracking is acquired after landing
   fountainY: f32,
   fountainX: f32,
@@ -376,9 +376,8 @@ fn step_and_scatter(
         let dist = length(d);
         if (dist > 0.0 || resSpd > 0.0) {
           let pm = params[i]; // x=vMax, y=ease, z=curl
-          let vMaxB = pm.x * u.flyBoost;
-          let minStep = min(u.vMin, vMaxB);
-          var stride = select(0.0, min(clamp(pm.y * dist, minStep, vMaxB), dist), dist > 0.0);
+          let minStep = min(u.vMin, pm.x);
+          var stride = select(0.0, min(clamp(pm.y * dist, minStep, pm.x), dist), dist > 0.0);
           let hasMomentum = resSpd > 0.6;
           let tracking = u.useTracked == 1u && !hasMomentum && dist <= TRACK_R;
           let capture = u.useTracked == 1u && !hasMomentum && dist > TRACK_R && dist <= CAPTURE_R;

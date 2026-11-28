@@ -139,9 +139,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   the remerged zone; priority, and so particles, exist only inside it. Zone reticles follow a lagged
   `formed` radius (`FORM_LAG = 0.75` beats), so each appears once its form has taken shape, outward from
   the remerged zone, never all at once. While acquiring, idle particles wait at the singularity
-  (`frame.fountain`) and fountain out as they are recruited, flying `FLY_BOOST = 3`× faster (easing back
-  to 1× over the next 2 beats), so every segment has a clear window where the whole diagram is formed
-  before the crisis drains it. The camera hands back from the zone to
+  (`frame.fountain`) and fountain out as they are recruited, so every segment has a clear window where
+  the whole diagram is formed before the crisis drains it. The camera hands back from the zone to
   whole-diagram tracking in step, with the Kalman held (predict only) until acquisition completes.
 - **Current fade-up**: the thick current arrows (bands, heads, flow dots) scale by
   `currentFade = ramp(u, 0, hold)^1.5`, rising from `0` at landing to full by launch. Miniatures and the
