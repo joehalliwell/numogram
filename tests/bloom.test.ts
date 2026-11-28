@@ -3,9 +3,11 @@ import { LOOP_SECONDS } from "../src/core/anim";
 import {
   BloomScene,
   CHAMBER_OVERSCAN,
+  ACQUIRE_BEATS,
   DIVE_IMPACT_VEL,
   EXPAND_FROM,
   Garden,
+  acquireMask,
   KalmanTracker2D,
   LOOP_BEATS,
   SEG_BOUNDS,
@@ -719,7 +721,7 @@ describe("bloom garden and scene", () => {
     const angles: number[] = [];
 
     for (let seg = 0; seg < SEG_HOLDS.length; seg++) {
-      const tHold = SEG_BOUNDS[seg] + 2.8 / LOOP_BEATS; // after the post-landing bloom-out
+      const tHold = SEG_BOUNDS[seg] + 4.2 / LOOP_BEATS; // resting: after bloom-out + acquisition
       const f = scene.buildFrame(tHold, Math.round(tHold * totalFrames), 16 / 9, 1, false);
       const z0 = f.zoneAnchors.find((a) => a.zone === 0)!;
       const z6 = f.zoneAnchors.find((a) => a.zone === 6)!;
@@ -1041,24 +1043,18 @@ describe("bloom garden and scene", () => {
     }
   });
   it("expands the tracked diagram out of the singularity during the post-landing ramp", () => {
-    // At landing the particle mass sits concentrated at the singularity (screen centre). The fresh
-    // diagram grows out of that point over Beats 1-2 and is at exact full scale from Beat 3.
+    // At landing the particle mass sits concentrated at the singularity, remerged onto the zone we
+    // passed through. The fresh diagram grows out of it over Beats 1-2 and is full scale from Beat 3.
     const A = 16 / 9;
     const N = 1440;
     const scene = new BloomScene(0);
+    // Diagram size (translation-invariant: the camera also hands back from the remerged zone meanwhile)
     const spread = (t: number) => {
       const f = scene.buildFrame(t, Math.round(t * N), A, 1, false);
-      const ci = f.cameraInv;
-      const det = ci.m00 * ci.m11 - ci.m01 * ci.m10;
+      const pts = f.zoneAnchors.filter((a) => a.chamberX !== undefined);
       let m = 0;
-      for (const a of f.zoneAnchors) {
-        if (a.chamberX === undefined) continue;
-        const dx = a.chamberX - ci.tx;
-        const dy = a.chamberY! - ci.ty;
-        // chamber -> screen, measured from the screen centre (the singularity)
-        const sx = (ci.m11 * dx - ci.m01 * dy) / det - 0.5 * A;
-        const sy = (-ci.m10 * dx + ci.m00 * dy) / det - 0.5;
-        m = Math.max(m, Math.hypot(sx, sy));
+      for (const a of pts) {
+        for (const b of pts) m = Math.max(m, Math.hypot(a.chamberX! - b.chamberX!, a.chamberY! - b.chamberY!));
       }
       return m;
     };
@@ -1074,6 +1070,79 @@ describe("bloom garden and scene", () => {
         prev = sp;
       }
       expect(spread(at(2.05))).toBeGreaterThan(0.95 * full);
+    }
+  });
+  it("remerges centred on the zone it passed through, then acquires tracking outward from it", () => {
+    // The reverse of the crisis: tracking starts locked on the zone we came through (at screen centre)
+    // and an acquisition front spreads out from it until the whole diagram is tracked by Bar 2.
+    expect(acquireMask(0, 0.3, 0.05)).toBe(1);
+    expect(acquireMask(0.3, 0.3, 0.05)).toBe(0);
+    expect(acquireMask(0.27, 0.3, 0.05)).toBeGreaterThan(0);
+    expect(acquireMask(0.27, 0.3, 0.05)).toBeLessThan(1);
+
+    const A = 16 / 9;
+    const N = 1440;
+    const lay = new Layout(A);
+    const scene = new BloomScene(0);
+    const toScreen = (f: ReturnType<BloomScene["buildFrame"]>, p: readonly [number, number]) => {
+      const ci = f.cameraInv;
+      const det = ci.m00 * ci.m11 - ci.m01 * ci.m10;
+      const dx = p[0] - ci.tx;
+      const dy = p[1] - ci.ty;
+      return [(ci.m11 * dx - ci.m01 * dy) / det - 0.5 * A, (-ci.m10 * dx + ci.m00 * dy) / det - 0.5];
+    };
+    const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
+      ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
+
+    for (const seg of [1, 2]) {
+      const zone = ROUTE[seg - 1]; // the zone the previous dive passed through
+      const kLand = Math.ceil(SEG_BOUNDS[seg] * N - 1e-9);
+      const prev = scene.buildFrame((kLand - 1) / N, kLand - 1, A, 1, false);
+      const land = scene.buildFrame(kLand / N, kLand, A, 1, false);
+      // Landing frame: carry the particle mass from the singularity onto the zone, and re-seed the camera there
+      expect(prev.wormhole).not.toBeNull();
+      expect(land.kalmanReset).not.toBeNull();
+      expect(land.wormhole).not.toBeNull();
+      expect(land.wormhole!.zoomRatio).toBe(1);
+      expect(land.wormhole!.prevX).toBeCloseTo(prev.wormhole!.x, 6);
+      expect(land.wormhole!.prevY).toBeCloseTo(prev.wormhole!.y, 6);
+      const zc = mapWhole(land.wholes[0].ops, lay.pos[zone]);
+      expect(Math.hypot(zc[0] - land.wormhole!.x, zc[1] - land.wormhole!.y)).toBeLessThan(1e-6);
+      expect(land.kalmanReset![0]).toBeCloseTo(lay.centre[0], 6);
+      expect(land.kalmanReset![1]).toBeCloseTo(lay.centre[1], 6);
+
+      const at = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+      };
+      // The zone sits at screen centre while the diagram blooms out of it
+      for (const b of [0.05, 0.15, 0.3]) {
+        const f = at(b);
+        const s = toScreen(f, mapWhole(f.wholes[0].ops, lay.pos[zone]));
+        expect(Math.hypot(s[0], s[1])).toBeLessThan(0.01);
+      }
+      // Acquisition front: centred on the zone, growing, switched off once Bar 1 completes
+      let prevR = 0;
+      for (let b = 0.1; b < ACQUIRE_BEATS; b += 0.3) {
+        const f = at(b);
+        expect(f.acquire).not.toBeNull();
+        const zc2 = mapWhole(f.wholes[0].ops, lay.pos[zone]);
+        expect(Math.hypot(f.acquire!.x - zc2[0], f.acquire!.y - zc2[1])).toBeLessThan(1e-6);
+        expect(f.acquire!.r).toBeGreaterThan(prevR);
+        prevR = f.acquire!.r;
+      }
+      expect(at(ACQUIRE_BEATS + 0.1).acquire).toBeNull();
+      // Reticles: the remerged zone is tracked early while the far side is still dark...
+      const early = at(2.2);
+      const own = early.zoneAnchors.find((a) => a.zone === zone)!;
+      expect(own.alpha).toBeGreaterThanOrEqual(0.35);
+      const far = early.zoneAnchors
+        .filter((a) => a.chamberX !== undefined)
+        .reduce((m, a) => (Math.hypot(a.chamberX! - own.chamberX!, a.chamberY! - own.chamberY!) >
+          Math.hypot(m.chamberX! - own.chamberX!, m.chamberY! - own.chamberY!) ? a : m));
+      expect(far.alpha).toBeLessThan(0.35);
+      // ...and every zone is tracked once the front has passed
+      for (const a of at(ACQUIRE_BEATS + 0.2).zoneAnchors) expect(a.alpha).toBeGreaterThanOrEqual(0.35);
     }
   });
 });

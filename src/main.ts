@@ -189,7 +189,7 @@ async function main(): Promise<void> {
     0.14,
   );
   let lastCentroidSeq = -1;
-  let wasInDive = false;
+  let acquiring = false;
 
   const panel = new DebugPanel(
     {
@@ -426,6 +426,10 @@ async function main(): Promise<void> {
     if (measured) {
       if (paused) {
         trackedCentroid = liveKalman.position;
+      } else if (acquiring) {
+        // Hold the camera's tracker while tracking re-acquires outward from the remerged zone
+        lastCentroidSeq = seq;
+        trackedCentroid = liveKalman.predict(1 / TARGET_FPS);
       } else if (seq !== lastCentroidSeq) {
         lastCentroidSeq = seq;
         trackedCentroid = liveKalman.update(measured[0], measured[1], 1 / TARGET_FPS);
@@ -459,12 +463,11 @@ async function main(): Promise<void> {
         relockNonce,
         trackedCentroid,
       );
-      const inDive = lastFrame.wormhole !== null;
-      if (wasInDive && !inDive) {
-        // Fresh world landed: recenter Kalman state cleanly so there's zero whip-back post-dive
-        liveKalman.reset(0.5 * aspect, 0.5);
+      if (lastFrame.kalmanReset) {
+        // Fresh world landed: re-seed the tracker cleanly, zero whip-back post-dive
+        liveKalman.reset(lastFrame.kalmanReset[0], lastFrame.kalmanReset[1]);
       }
-      wasInDive = inDive;
+      acquiring = lastFrame.acquire !== null;
       const isLast = s === steps - 1;
       sceneRenderer.encode(enc, scene, lastFrame);
       swarm.encodeStep(enc, t, k, TARGET_FPS, lastFrame.zoneAnchors, {

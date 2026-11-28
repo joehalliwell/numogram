@@ -46,6 +46,8 @@ import type {
 export const HOLD = 0.15;
 export const CHAMBER_OVERSCAN = 1.72;
 export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
+export const ACQUIRE_BEATS = 3.5; // post-landing tracking acquisition spreads from the remerged zone (Bar 1)
+export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_BEATS = 2.0;   // post-landing bloom-out of the diagram from the singularity (to Beat 3)
 export const EXPAND_FROM = 0.04;   // diagram scale at the instant of landing
 export const DIVE_LAUNCH_VEL = 0.25; // log-depth velocity leaving the Bar 8 coil (beats^-1)
@@ -123,6 +125,11 @@ export function diveCurve(u: number, hold: number): number {
  * u(0) = 0, u'(0) = 1) catching the dive's impact velocity at g = 1 with C1 velocity continuity:
  * u(b) = exp(-zeta * omega_n * b) * sin(omega_d * b) / omega_d, tapered cleanly to 0 by beat 2.6.
  */
+/** Acquisition front: 1 well inside radius r, fading to 0 at r over `soft` (reverse of crisis drain). */
+export function acquireMask(d: number, r: number, soft: number): number {
+  return 1.0 - ramp(d, r - soft, r);
+}
+
 export function landingBounce(beatsSinceLand: number): number {
   if (beatsSinceLand <= 0.0 || beatsSinceLand >= 2.6) return 0.0;
   const wd = SPRING_OMEGA_N * Math.sqrt(1.0 - SPRING_ZETA * SPRING_ZETA);
@@ -649,6 +656,29 @@ export class BloomScene implements Scene {
   }
 
   /** Instantaneous intensity-weighted (prio^2) chamber-space particle center of mass. */
+  /** The zone each segment remerges on: the one the previous dive passed through. */
+  private remergeZone(seg: number): number {
+    const n = STAGE_ANGLES.length;
+    return ROUTE[((seg + n - 1) % n) % ROUTE.length];
+  }
+
+  /**
+   * Post-landing acquisition front in layout units around the remerged zone, or null once the whole
+   * diagram is tracked (or with no landing, i.e. cold boot).
+   */
+  private acquireFront(seg: number, u: number, g: number, landed: boolean): { zone: number; r: number; soft: number } | null {
+    const b = u * SEG_BEATS[seg];
+    if (!landed || g > 0.0 || b >= ACQUIRE_BEATS) return null;
+    const zone = this.remergeZone(seg);
+    const p0 = this.lay.pos[zone];
+    let reach = 0;
+    for (const p of this.lay.pos) reach = Math.max(reach, Math.hypot(p[0] - p0[0], p[1] - p0[1]));
+    // Starts just around the remerged zone's capsule, ends beyond every zone + its sprout crown
+    const r0 = this.lay.r * 1.3;
+    const r1 = reach + this.lay.r * 3.0 + ACQUIRE_SOFT;
+    return { zone, r: r0 + (r1 - r0) * ramp(b, 0.0, ACQUIRE_BEATS), soft: ACQUIRE_SOFT };
+  }
+
   private measureMassCentroid(t: number): Vec2 {
     const { seg, target, g, pre } = this.descent(t);
     const stage = this.stagePose(seg, g);
@@ -714,11 +744,14 @@ export class BloomScene implements Scene {
     for (let i = 0; i < N; i++) {
       raw[i] = this.measureMassCentroid(i / N);
     }
-    // Mirror the live loop (main.ts): the tracker recentres cleanly when each dive lands.
+    // Mirror the live loop (main.ts): the tracker re-seeds at centre when each dive lands and holds
+    // (predict only) while tracking is re-acquired outward from the remerged zone.
     const landsAt = (i: number) =>
       this.descent(((i - 1 + N) % N) / N).g > 0.0 && this.descent(i / N).g <= 0.0;
     const step = (i: number): Vec2 => {
       if (landsAt(i)) kf.reset(cx, cy);
+      const d = this.descent(i / N);
+      if (this.acquireFront(d.seg, d.u, d.g, true)) return kf.predict(dt);
       return kf.update(raw[i][0], raw[i][1], dt);
     };
     // 2 warm-up laps so steady-state velocity & position close seamlessly across t=0 / t=1
@@ -913,9 +946,14 @@ export class BloomScene implements Scene {
       const aimBlend = 0.65 * camCoil * camCoil;
       const px = kfPt[0] + (tgtWorld[0] - kfPt[0]) * aimBlend;
       const py = kfPt[1] + (tgtWorld[1] - kfPt[1]) * aimBlend;
-      panOffX = (px - cx) * landTrackBlend;
-      panOffY = (py - cy) * landTrackBlend;
-      focusPull = Math.min(1.0, Math.hypot(panOffX, panOffY) / 0.28 + 0.25 * pre);
+      // Real landings remerge centred on the zone we passed through (also the bloom-out pivot), then
+      // pull back to whole-diagram tracking in step with the acquisition front; cold boot settles from centre.
+      const [ex, ey] = allowBounce ? stageXf.pt(this.lay.pos[prevTarget]) : [cx, cy];
+      const handBack = allowBounce ? ramp(beatsSinceLand, 0.0, ACQUIRE_BEATS) : landTrackBlend;
+      panOffX = ex - cx + (px - ex) * handBack;
+      panOffY = ey - cy + (py - ey) * handBack;
+      // Only the tracking component of the pan pulls focus (not the remerge offset)
+      focusPull = Math.min(1.0, (Math.hypot(px - cx, py - cy) * handBack) / 0.28 + 0.25 * pre);
     }
 
     const size0 = this.zoom.k * this.zoom.lamRest * Math.tanh(this.zoom.R / this.zoom.lamRest);
@@ -1054,6 +1092,21 @@ export class BloomScene implements Scene {
     // Phase B (g > 0.48): camera punches THROUGH the singularity (zoomRatio 1.08..1.38) whipping outer
     // singularity streaks radially past the lens while keeping the dense inner core well inside the frame.
     let wormhole: WormholeFlow | null = null;
+    let kalmanReset: Vec2 | null = null;
+    const oneFrameBeats = LOOP_BEATS / (LOOP_SECONDS * 30);
+    const front = this.acquireFront(seg, u, g, allowBounce);
+    const remergeChamber = zoomStageXf.pt(this.lay.pos[this.remergeZone(seg)]);
+    if (allowBounce && g <= 0.0 && u * SEG_BEATS[seg] < oneFrameBeats) {
+      // Landing frame: carry the particle mass from the singularity onto the remerged zone
+      const tPrevL = (((t - 1 / (LOOP_SECONDS * 30)) % 1) + 1) % 1;
+      const [px0, py0] = this.diveCentre(tPrevL, frameIdx - 1, trackedCentroid);
+      wormhole = { x: remergeChamber[0], y: remergeChamber[1], prevX: px0, prevY: py0, zoomRatio: 1, rotDelta: 0 };
+      kalmanReset = [this.lay.centre[0], this.lay.centre[1]];
+    }
+    const acquireScale = front ? zoomStageXf.scale(this.lay.pos[front.zone]) : 1;
+    const acquire = front
+      ? { x: remergeChamber[0], y: remergeChamber[1], r: front.r * acquireScale, soft: front.soft * acquireScale }
+      : null;
     if (g > 0.0 && g < 1.0) {
       const dtStep = 1 / (LOOP_SECONDS * 30);
       const tPrev = (((t - dtStep) % 1) + 1) % 1;
@@ -1303,8 +1356,11 @@ export class BloomScene implements Scene {
             : undefined;
         if (depth === 0 && (isDiveTarget || (sigma > 0.3 && alpha > 0.3))) {
           // Attenuate drained non-active zones during crisis so their reticles & numerals drop out cleanly at low local gain
+          const acqVis = acquire
+            ? acquireMask(Math.hypot(chX - acquire.x, chY - acquire.y), acquire.r, acquire.soft)
+            : 1.0;
           const zoneVisAlpha =
-            isDiveTarget || isFlareTarget ? 1.0 : alpha * (1.0 - 0.88 * flareEnv);
+            (isDiveTarget || isFlareTarget ? 1.0 : alpha * (1.0 - 0.88 * flareEnv)) * acqVis;
           zoneAnchors.push({
             zone: z,
             x,
@@ -1639,6 +1695,8 @@ export class BloomScene implements Scene {
       inBoot,
       targetPull,
       wormhole,
+      acquire,
+      kalmanReset,
       cameraOp,
       cameraInv,
       copies,

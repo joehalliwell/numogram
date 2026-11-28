@@ -7,7 +7,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Where things stand
 - The project is a standalone **TypeScript + WebGPU** web app (Vite + Vitest + `@webgpu/types` +
   `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
-- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (109 Vitest unit +
+- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (110 Vitest unit +
   WGSL static hygiene tests); production check: `just build` (`tsc --noEmit && vite build`).
 - Loop & pacing: `48 s` = `112 beats` at `140 BPM` (`1440` exact frames at `30 fps`), 3 dives
   closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1 stiff
@@ -66,4 +66,6 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - **Tracking velocity ceiling (`TRACK_R = 4.0`):** any rapid crisis pull-in or geometry shift must
   stay `< ~2 cells/frame` so settled particles ride smoothly without eviction/re-matching jerk.
 - **Async Kalman updates:** `pollTelemetryAsync` resolves asynchronously; call `liveKalman.update`
-  only when `telemetry.seq` increments and `liveKalman.predict` on in-between ticks.
+  only when `telemetry.seq` increments and `liveKalman.predict` on in-between ticks. Re-seed from
+  `frame.kalmanReset` on landing and only `predict` while `frame.acquire` is set; `buildKalmanTrack`
+  mirrors both so offline/export cameras match live.

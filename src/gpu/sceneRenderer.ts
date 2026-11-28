@@ -218,7 +218,7 @@ export class WebGpuSceneRenderer {
     });
 
     this.frameUniformBuf = device.createBuffer({
-      size: 16,
+      size: 32,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.wholeXfBuf = device.createBuffer({
@@ -529,7 +529,17 @@ export class WebGpuSceneRenderer {
     this.device.queue.writeBuffer(
       this.frameUniformBuf,
       0,
-      new Float32Array([frame.aspect, frame.t, travel(frame.t, 56), this.gridHeight]),
+      new Float32Array([
+        frame.aspect,
+        frame.t,
+        travel(frame.t, 56),
+        this.gridHeight,
+        // Post-landing acquisition front (chamber space); radius 1e6 = whole diagram tracked
+        frame.acquire?.x ?? 0,
+        frame.acquire?.y ?? 0,
+        frame.acquire?.r ?? 1e6,
+        frame.acquire?.soft ?? 1,
+      ]),
     );
     this.packWholeXfs(frame);
     const sproutCount = this.packSprouts(frame);

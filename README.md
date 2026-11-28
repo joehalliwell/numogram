@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 109 Vitest unit + WGSL hygiene tests
+just test      # 110 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -126,9 +126,14 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   4-generation trees (`Gen 1 → Gen 2 → Gen 3 → Gen 4`) branching from peripheral stamp vertices.
   Across Bar 8 (`beatsBeforeLaunch: 4 → 0`) the entire 4-generation crown smoothly coils inward
   below `TRACK_R` before the 1-beat dive launches out of it.
-- **Post-landing bloom-out**: `sceneZoom` is multiplied by `EXPAND_FROM → 1` (cubic ease-out over
-  `EXPAND_BEATS = 2`), so the fresh diagram grows out of the singularity at screen centre, where the
-  particle mass sits after the punch-through, and is exactly full scale from Beat 3.
+- **Remerge + post-landing bloom-out**: on the landing frame a one-frame flow carries the particle mass
+  from the singularity onto the zone the dive passed through, which sits at screen centre and is the
+  zoom pivot. `sceneZoom` is multiplied by `EXPAND_FROM → 1` (cubic ease-out over `EXPAND_BEATS = 2`),
+  so the fresh diagram grows out of that zone and is exactly full scale from Beat 3.
+- **Tracking acquisition (the reverse of crisis loss)**: through Bar 1 (`ACQUIRE_BEATS = 3.5`) a radial
+  front (`frame.acquire`, masked per fragment in `scene.wgsl`) spreads from the remerged zone; priority,
+  and so particles and zone reticles, exist only inside it. The camera hands back from the zone to
+  whole-diagram tracking in step, with the Kalman held (predict only) until acquisition completes.
 - **Current fade-up**: the thick current arrows (bands, heads, flow dots) scale by
   `currentFade = ramp(u, 0, hold)^1.5`, rising from `0` at landing to full by launch. Miniatures and the
   dive child carry `0`, so each world arrives with its currents already at zero.
