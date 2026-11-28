@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 110 Vitest unit + WGSL hygiene tests
+just test      # 112 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -130,7 +130,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   from the singularity onto the zone the dive passed through, which sits at screen centre and is the
   zoom pivot. `sceneZoom` is multiplied by `EXPAND_FROM → 1` (cubic ease-out over `EXPAND_BEATS = 2`),
   so the fresh diagram grows out of that zone and is exactly full scale from Beat 3.
-- **Tracking acquisition (the reverse of crisis loss)**: through Bar 1 (`ACQUIRE_BEATS = 3.5`) a radial
+- **Tracking acquisition (the reverse of crisis loss)**: over `ACQUIRE_BEATS = 5` a radial
   front (`frame.acquire`, masked per fragment in `scene.wgsl`) spreads from the remerged zone; priority,
   and so particles and zone reticles, exist only inside it. The camera hands back from the zone to
   whole-diagram tracking in step, with the Kalman held (predict only) until acquisition completes.
@@ -142,7 +142,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   crawl) into `g = 1` at a steep `DIVE_IMPACT_VEL = 1.8 / beat`; the spring's overshoot peaks inside
   the black quench.
   `landingBounce(b)` is the exact unit-impulse response of a stiff damped harmonic oscillator
-  (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.30`), matched $C^1$ in log-scale and twist
+  (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.75`, ringing out inside the black quench), matched $C^1$ in log-scale and twist
   velocity across the landing and returning to exact `0` at `b = 0` for seam closure.
 - **Heavy 2D Kalman camera**: `swarm_step.wgsl` reduces the live intensity-weighted ($\text{prio}^2$)
   center of mass of active particles in chamber space (`1.72×` overscanned chamber). A constant-velocity

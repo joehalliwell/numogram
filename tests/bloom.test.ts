@@ -126,19 +126,15 @@ describe("bloom garden and scene", () => {
     expect(precursorEnv(SEG_HOLDS[1], SEG_HOLDS[1], 0.0, 32)).toBeCloseTo(1.0, 5);
     expect(precursorEnv(1.0, SEG_HOLDS[1], 1.0, 32)).toBe(0);
 
-    // Stiff physical damped spring catch: u(0)=0, exact unit initial slope u'(0)=1 (for C1 velocity match),
-    // heavy stiff ringing (half-period ~0.39 beats), geometric exponential decay, exact 0 by beat 2.6
+    // Damped physical spring catch: u(0)=0, exact unit initial slope u'(0)=1 (for C1 velocity match),
+    // a single firm kick that rings out inside the 0.75-beat black quench, exact 0 by beat 2.6
     expect(landingBounce(0)).toBe(0);
     const slope0 = (landingBounce(1e-4) - landingBounce(0)) / 1e-4;
     expect(slope0).toBeCloseTo(1.0, 2);
-    const peak1 = Math.max(...Array.from({ length: 24 }, (_, i) => landingBounce(i * 0.015)));
-    const trough1 = Math.min(...Array.from({ length: 24 }, (_, i) => landingBounce(0.38 + i * 0.015)));
-    const peak2 = Math.max(...Array.from({ length: 24 }, (_, i) => landingBounce(0.76 + i * 0.015)));
-    expect(peak1).toBeGreaterThan(0.06);
-    expect(trough1).toBeLessThan(-0.02);
-    expect(peak2).toBeGreaterThan(0.007);
-    expect(Math.abs(trough1)).toBeLessThan(peak1 * 0.55);
-    expect(peak2).toBeLessThan(Math.abs(trough1) * 0.55);
+    const peak1 = Math.max(...Array.from({ length: 40 }, (_, i) => landingBounce(i * 0.015)));
+    expect(peak1).toBeGreaterThan(0.03);
+    const afterQuench = Math.max(...Array.from({ length: 120 }, (_, i) => Math.abs(landingBounce(0.75 + i * 0.015))));
+    expect(afterQuench).toBeLessThan(0.05 * peak1);
     expect(landingBounce(2.6)).toBe(0);
 
     // KalmanTracker2D: heavy inertial 2nd-order tracking + predict() coasting between async GPU packets
@@ -1144,5 +1140,38 @@ describe("bloom garden and scene", () => {
       // ...and every zone is tracked once the front has passed
       for (const a of at(ACQUIRE_BEATS + 0.2).zoneAnchors) expect(a.alpha).toBeGreaterThanOrEqual(0.35);
     }
+  });
+  it("re-emerges with a smooth camera: no visible spring ringing, one clean hand-back sweep", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const lay = new Layout(A);
+    const scene = new BloomScene(0);
+    for (const seg of [1, 2]) {
+      const zone = ROUTE[seg - 1];
+      const k0 = Math.ceil(SEG_BOUNDS[seg] * N - 1e-9);
+      const kEnd = Math.floor((SEG_BOUNDS[seg] + ACQUIRE_BEATS / LOOP_BEATS) * N);
+      const speeds: number[] = [];
+      let prev: number[] | null = null;
+      for (let k = k0; k <= kEnd; k++) {
+        const f = scene.buildFrame(k / N, k, A, 1, false);
+        const c = f.cameraOp;
+        const zc = f.wholes[0].ops.reduce<[number, number]>(
+          (q, op) => applyXfOp(op, q[0], q[1]),
+          [lay.pos[zone][0], lay.pos[zone][1]],
+        );
+        const sp = [c.m00 * zc[0] + c.m01 * zc[1] + c.tx, c.m10 * zc[0] + c.m11 * zc[1] + c.ty];
+        if (f.signalGain > 0.05) {
+          // Landing spring has rung out inside the black quench before the picture returns
+          expect(Math.abs(Math.hypot(c.m00, c.m10) - 1)).toBeLessThan(0.01);
+          if (prev) speeds.push(Math.hypot(sp[0] - prev[0], sp[1] - prev[1]));
+        }
+        prev = sp;
+      }
+      // Hand-back speed rises then falls once: a single sweep, no lurches
+      const peak = speeds.indexOf(Math.max(...speeds));
+      for (let i = 1; i <= peak; i++) expect(speeds[i]).toBeGreaterThanOrEqual(speeds[i - 1] - 1e-4);
+      for (let i = peak + 1; i < speeds.length; i++) expect(speeds[i]).toBeLessThanOrEqual(speeds[i - 1] + 1e-4);
+    }
+    expect(ACQUIRE_BEATS).toBeGreaterThanOrEqual(5);
   });
 });

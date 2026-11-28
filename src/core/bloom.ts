@@ -46,13 +46,13 @@ import type {
 export const HOLD = 0.15;
 export const CHAMBER_OVERSCAN = 1.72;
 export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
-export const ACQUIRE_BEATS = 3.5; // post-landing tracking acquisition spreads from the remerged zone (Bar 1)
+export const ACQUIRE_BEATS = 5.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1 + Beat 1)
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_BEATS = 2.0;   // post-landing bloom-out of the diagram from the singularity (to Beat 3)
 export const EXPAND_FROM = 0.04;   // diagram scale at the instant of landing
 export const DIVE_LAUNCH_VEL = 0.25; // log-depth velocity leaving the Bar 8 coil (beats^-1)
 export const SPRING_OMEGA_N = 8.4;   // heavy stiff damped detent natural frequency (rad / beat, ~3.1 Hz)
-export const SPRING_ZETA = 0.30;     // underdamped mechanical spring ratio
+export const SPRING_ZETA = 0.75;     // damped so the catch rings out inside the black quench
 export const PHRASE_BEATS = 32; // 8-bar 140 BPM macro cycle (~13.71 s)
 export const SWOOP_BEATS = 1;   // Bar 8 Beat 4: snappy 1-beat wormhole dive (~0.43 s)
 export const LOOP_BEATS = 112;  // 48.0 s = 1440 exact frames at 30 fps
