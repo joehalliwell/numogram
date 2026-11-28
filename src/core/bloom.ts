@@ -45,6 +45,8 @@ import type {
 
 export const HOLD = 0.15;
 export const CHAMBER_OVERSCAN = 1.72;
+export const CAMERA_Q_ACC = 0.28;  // camera tracker process noise: lower = heavier, more inertial...
+export const CAMERA_R_MEAS = 0.2;  // ...measurement noise: higher = trusts each centroid less (t50 ~1.6 s)
 export const PHASE_SPLIT = 0.2;    // dive depth g where the pinch (Phase A) hands over to the punch-through (B)
 export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
 export const ACQUIRE_START = 1.0; // the front starts spreading once the unfurled diagram is in view...
@@ -810,7 +812,7 @@ export class BloomScene implements Scene {
     const N = 224; // 2 samples per beat
     const dt = LOOP_SECONDS / N;
     const [cx, cy] = this.lay.centre;
-    const kf = new KalmanTracker2D(cx, cy, 0.42, 0.12);
+    const kf = new KalmanTracker2D(cx, cy, CAMERA_Q_ACC, CAMERA_R_MEAS); // same tracker as the live camera
     const raw: Vec2[] = new Array(N);
     for (let i = 0; i < N; i++) {
       raw[i] = this.measureMassCentroid(i / N);
@@ -939,7 +941,7 @@ export class BloomScene implements Scene {
   cameraAngle(t: number): number {
     if (t <= 0.0 || t >= 1.0) return 0.0;
     // Slow whole-cycle camera twist even at rest (zero at t=0/t=1 loop seam, zero judder)
-    const restTwist = 0.068 * osc(t, 2) + 0.028 * osc(t, 3);
+    const restTwist = 0.085 * osc(t, 2) + 0.035 * osc(t, 3);
     const d = this.descent(t);
     if (d.g <= 0.0 || d.g >= 1.0) return restTwist;
     // Slight plunge torque aligned with the dive's twist, rebounding cleanly back to restTwist at landing

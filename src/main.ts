@@ -1,7 +1,14 @@
 import "./style.css";
 import { TechnoEngine } from "./audio/technoEngine";
 import { LOOP_SECONDS } from "./core/anim";
-import { BOOT_SECONDS, BloomScene, CHAMBER_OVERSCAN, KalmanTracker2D } from "./core/bloom";
+import {
+  BOOT_SECONDS,
+  BloomScene,
+  CAMERA_Q_ACC,
+  CAMERA_R_MEAS,
+  CHAMBER_OVERSCAN,
+  KalmanTracker2D,
+} from "./core/bloom";
 import { defaultParticles } from "./core/cpuSwarm";
 import type { ShadeMode, SwarmConfig, TransportKind } from "./core/types";
 import { exportStillPng, exportVideoMp4 } from "./export/exporter";
@@ -185,8 +192,8 @@ async function main(): Promise<void> {
   const liveKalman = new KalmanTracker2D(
     0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)),
     0.5,
-    0.38,
-    0.14,
+    CAMERA_Q_ACC,
+    CAMERA_R_MEAS,
   );
   let lastCentroidSeq = -1;
 

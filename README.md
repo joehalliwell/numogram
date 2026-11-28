@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 123 Vitest unit + WGSL hygiene tests
+just test      # 124 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -161,7 +161,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   flow carries the mass, and the bloom-out pivot) and simply follows the swarm from there. The offline
   track (`buildKalmanTrack`, used by tests/export) mirrors this with an acquisition- and crisis-weighted
   centroid, sampled by a C1 Catmull-Rom spline that never interpolates across a re-seed. Focus-pull zoom
-  engages only after emergence (`FOCUS_ENGAGE_BEATS`). Post-swarm camera projection runs in
+  engages only after emergence (`FOCUS_ENGAGE_BEATS`). Live and offline share one tuning,
+  `CAMERA_Q_ACC = 0.28` / `CAMERA_R_MEAS = 0.2` (half-covers a step in ~1.6 s, no overshoot); the slow
+  whole-loop rest twist peaks just under ±7°. Post-swarm camera projection runs in
   `swarm_display.wgsl`, so camera pan/zoom/twist/bounce causes zero swarm raster churn.
 - **Crisis follows the active zone**: the crisis (zone flare, drain of the rest, suction `targetPull`,
   crisis sprouts and branching, flaring current) runs on per-zone weights. The exit zone hosts it from

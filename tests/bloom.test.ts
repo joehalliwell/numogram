@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { LOOP_SECONDS } from "../src/core/anim";
 import {
   BloomScene,
+  CAMERA_Q_ACC,
+  CAMERA_R_MEAS,
   CHAMBER_OVERSCAN,
   ACQUIRE_BEATS,
   ACTIVE_HANDOVER,
@@ -1495,5 +1497,24 @@ describe("bloom garden and scene", () => {
       expect(ci.m00 * sx + ci.m01 * sy + ci.tx).toBeCloseTo(tracked[0], 6);
       expect(ci.m10 * sx + ci.m11 * sy + ci.ty).toBeCloseTo(tracked[1], 6);
     }
+  });
+  it("drives a heavy, inertial camera with a gentle rotational drift", () => {
+    // Heavy: a sudden shift in the swarm's mass takes >= 1.5 s to half-cover, with no overshoot
+    const kf = new KalmanTracker2D(0, 0, CAMERA_Q_ACC, CAMERA_R_MEAS);
+    let t50 = -1;
+    let peak = 0;
+    for (let i = 1; i <= 300; i++) {
+      const [x] = kf.update(1, 0, 1 / 30);
+      peak = Math.max(peak, x);
+      if (t50 < 0 && x >= 0.5) t50 = i / 30;
+    }
+    expect(t50).toBeGreaterThanOrEqual(1.5);
+    expect(peak).toBeLessThanOrEqual(1.01);
+    // Drift: the slow whole-loop twist reaches beyond 6.3 degrees, and is exactly 0 at the seam
+    const scene = new BloomScene(0);
+    let maxTwist = 0;
+    for (let k = 0; k < 1440; k += 3) maxTwist = Math.max(maxTwist, Math.abs(scene.cameraAngle(k / 1440)));
+    expect(maxTwist).toBeGreaterThan((6.3 * Math.PI) / 180);
+    expect(scene.cameraAngle(0)).toBe(0);
   });
 });
