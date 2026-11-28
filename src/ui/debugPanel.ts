@@ -136,10 +136,10 @@ export class DebugPanel {
       <div class="dbg-row">
         <label>OUT RES</label>
         <select id="dbg-res">
+          <option value="viewport">VIEWPORT</option>
           <option value="1440p">2560x1440</option>
           <option value="1080p">1920x1080</option>
           <option value="720p">1280x720</option>
-          <option value="viewport">VIEWPORT</option>
         </select>
       </div>
       <div class="dbg-actions">

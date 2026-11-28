@@ -202,7 +202,7 @@ async function main(): Promise<void> {
       densityScale,
       gainFlicker,
       whiteFlash,
-      exportRes: "1440p",
+      exportRes: "viewport",
     },
     {
       onTogglePause: () => {
