@@ -67,7 +67,7 @@ export function computeReticle(
   aspect: number,
   g: GlitchState,
 ): ReticleLayout | null {
-  const isActive = Boolean(a.diveTarget || (a.activeLevel ?? 0) > 0.05);
+  const isActive = Boolean(a.active || a.diveTarget || (a.activeLevel ?? 0) > 0.05);
   const maxR = isActive ? 0.95 : 0.46;
   if (
     a.r > maxR ||
@@ -77,15 +77,17 @@ export function computeReticle(
   ) {
     return null;
   }
-  const jitR = isActive ? Math.min(a.r, 0.14) : a.r;
+  // The active zone keeps a legible box & numeral even while its geometry is tiny (e.g. just landed)
+  const r = a.active ? Math.max(a.r, ACTIVE_MIN_R) : a.r;
+  const jitR = isActive ? Math.min(r, 0.14) : r;
   const cx = a.x + g.dx * g.jit * jitR * 0.3;
   const cy = a.y + g.dy * g.jit * jitR * 0.3;
-  const halfBox = a.r * 1.15 * (1 + g.ds * g.jit * (isActive ? 0.08 : 0.25));
+  const halfBox = r * 1.15 * (1 + g.ds * g.jit * (isActive ? 0.08 : 0.25));
 
-  const rawSize = a.r * 0.9;
+  const rawSize = r * 0.9;
   const numeralA = isActive
-    ? a.alpha * ramp(a.r, 0.004, 0.012)
-    : a.alpha * (1 - ramp(a.r, 0.14, 0.34)) * ramp(a.r, 0.004, 0.012);
+    ? a.alpha * ramp(r, 0.004, 0.012)
+    : a.alpha * (1 - ramp(r, 0.14, 0.34)) * ramp(r, 0.004, 0.012);
   const showZone = rawSize >= ROLE_MIN.zone && numeralA >= 0.35;
   const lockLevel = Math.max(0, Math.min(1, a.lockLevel ?? 0));
   // Snappy targeting bracket: snaps in wide (3.2x) and slams shut onto the rim (*bam*)
@@ -108,6 +110,8 @@ export function computeReticle(
 }
 
 export const MIN_OVERLAY_GAIN = 0.68;
+/** Minimum radius (viewport heights) of the always-visible active zone's reticle. */
+export const ACTIVE_MIN_R = 0.035;
 
 /**
  * Whether the analysis overlay holds lock this frame. Lost below MIN_OVERLAY_GAIN, at preamp
@@ -130,14 +134,15 @@ export function resolveReticles(
   seed: number,
   k: number,
   signalGain = 1.0,
+  locked = true,
 ): ResolvedReticle[] {
-  if (signalGain < MIN_OVERLAY_GAIN || signalGain >= 2.0) {
-    return [];
-  }
+  // With the overlay unlocked (low/saturated gain, punch-through) only the active zone stays on screen
+  const overlayOn = locked && signalGain >= MIN_OVERLAY_GAIN && signalGain < 2.0;
   const candidates: ResolvedReticle[] = [];
   const takenOver = new Set<number>();
 
   for (const zm of zones) {
+    if (!overlayOn && !zm.anchor.active) continue;
     const rawG = computeGlitch(seed, zm.anchor.zone, k, zm.resolved, zm.flying);
     const L = Math.max(0, Math.min(1, zm.anchor.lockLevel ?? 0));
     const A = Math.max(0, Math.min(1, zm.anchor.activeLevel ?? 0));
@@ -149,8 +154,9 @@ export function resolveReticles(
         ? Math.min(1, A * 4.0)
         : 0;
     const stab = Math.max(L, activeStab);
-    const g: GlitchState =
-      stab > 0.02
+    const g: GlitchState = zm.anchor.active
+      ? { ...rawG, conf: Math.max(rawG.conf, 0.9), dropped: false, label: zm.anchor.zone, jit: 0 }
+      : stab > 0.02
         ? {
             ...rawG,
             conf: Math.min(

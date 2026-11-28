@@ -5,7 +5,6 @@ import {
   CHAMBER_OVERSCAN,
   ACQUIRE_BEATS,
   FORM_LAG,
-  TRACK_RAMP_START,
   DIVE_IMPACT_VEL,
   EXPAND_BEATS,
   EXPAND_FROM,
@@ -638,11 +637,13 @@ describe("bloom garden and scene", () => {
     const sampleZones = scene
       .buildFrame(0.05, 72, 16 / 9, 1, false)
       .zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 }));
-    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.0)).toHaveLength(0);
-    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.4)).toHaveLength(0);
-    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.65)).toHaveLength(0);
-    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 2.5)).toHaveLength(0);
-    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.85).length).toBeGreaterThan(0);
+    // ...except the active zone, whose reticle is always shown
+    for (const gain of [0.0, 0.4, 0.65, 2.5]) {
+      const lowGain = resolveReticles(sampleZones, 16 / 9, 0, 72, gain);
+      expect(lowGain.length).toBeGreaterThan(0);
+      expect(lowGain.every((r) => r.anchor.active)).toBe(true);
+    }
+    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.85).some((r) => !r.anchor.active)).toBe(true);
 
     // During the crescendo (Bar 6 & early Bar 8, before final-beat lock), incoming sucked particles spike `flying`
     // around the active zone: the active zone's reticle & numeral must remain rock-solid while distant zones drop out.
@@ -1285,7 +1286,6 @@ describe("bloom garden and scene", () => {
     const N = 1440;
     const scene = new BloomScene(0);
     for (const seg of [1, 2]) {
-      const zone = ROUTE[seg - 1];
       const at = (beat: number) => {
         const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
         return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
@@ -1300,11 +1300,6 @@ describe("bloom garden and scene", () => {
         const gn = at(b).acquire!.gain;
         expect(gn).toBeGreaterThanOrEqual(prev);
         prev = gn;
-      }
-      // Even the remerged zone's own reticle waits for its form to fade in
-      for (let b = 0.1; b < TRACK_RAMP_START + FORM_LAG + 0.3; b += 0.1) {
-        const own = at(b).zoneAnchors.find((a) => a.zone === zone);
-        if (own) expect(own.alpha).toBeLessThan(0.35);
       }
     }
   });
@@ -1328,5 +1323,34 @@ describe("bloom garden and scene", () => {
       expect(punch).toBeGreaterThanOrEqual(pinch);
       for (let i = zr.length - punch + 1; i < zr.length; i++) expect(zr[i]).toBeGreaterThan(zr[i - 1]);
     }
+  });
+  it("always has an active zone whose reticle is visible, except at startup", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    const segOf = (t: number) => (t < SEG_BOUNDS[1] ? 0 : t < SEG_BOUNDS[2] ? 1 : 2);
+    for (let k = 0; k < N; k++) {
+      const t = k / N;
+      const f = scene.buildFrame(t, k, A, 1, false);
+      const act = f.zoneAnchors.filter((a) => a.active);
+      expect(act.length).toBeGreaterThan(0);
+      expect(new Set(act.map((a) => a.zone)).size).toBe(1);
+      // Worst-case telemetry (nothing settled yet) and whatever state the overlay is in
+      const zones = f.zoneAnchors.map((anchor) => ({ anchor, resolved: 0, coverage: 0, flying: 0 }));
+      const shown = resolveReticles(zones, A, 0, k, f.signalGain, overlayLocked(f));
+      expect(shown.some((r) => r.anchor.active && r.reticle.zoneLabel !== null)).toBe(true);
+      // While the overlay is unlocked (quench, gain ramp, punch-through) only the active zone shows
+      if (!overlayLocked(f)) expect(shown.every((r) => r.anchor.active)).toBe(true);
+      // Which zone: the dive target while diving, the zone we came through after landing, then the new target
+      const seg = segOf(t);
+      const b = (t - SEG_BOUNDS[seg]) * LOOP_BEATS;
+      if (f.wormhole?.kind === "dive") expect(act[0].zone).toBe(ROUTE[seg]);
+      else if (b < 4.0) expect(act[0].zone).toBe(ROUTE[(seg + 2) % 3]);
+      else if (f.wholes[0].flareEnv > 0.01) expect(act[0].zone).toBe(ROUTE[seg]); // once its crisis begins
+    }
+    // Startup: no active zone while the rig is still locking on
+    const boot = scene.buildFrame(1.0 / LOOP_SECONDS, 30, A, 0, true);
+    expect(boot.inBoot).toBe(true);
+    expect(boot.zoneAnchors.some((a) => a.active)).toBe(false);
   });
 });

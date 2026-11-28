@@ -7,9 +7,10 @@ import type {
   SwarmTelemetry,
   TextAnchor,
   TextOp,
+  ZoneMeasurement,
 } from "../core/types";
 import { TEXT_MEDIUM } from "../core/droste";
-import { computeGlitch, overlayLocked, resolveReticles } from "./glitch";
+import { type ResolvedReticle, computeGlitch, overlayLocked, resolveReticles } from "./glitch";
 import { layoutHershey } from "./hersheyText";
 
 const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
@@ -156,6 +157,35 @@ function drawGraphEdge(
   ctx.setLineDash([]);
 }
 
+/** Current-frame anchors joined with the (async, possibly older) live telemetry counts. */
+function currentZones(frame: SceneFrame, telemetry: SwarmTelemetry | null): ZoneMeasurement[] {
+  const key = (a: { zone: number; diveTarget?: boolean }) => `${a.zone}:${a.diveTarget ? 1 : 0}`;
+  const counts = new Map<string, ZoneMeasurement>();
+  for (const zm of telemetry?.zones ?? []) counts.set(key(zm.anchor), zm);
+  return frame.zoneAnchors.map((anchor) => {
+    const zm = counts.get(key(anchor));
+    return { anchor, resolved: zm?.resolved ?? 0, coverage: zm?.coverage ?? 0, flying: zm?.flying ?? 0 };
+  });
+}
+
+function drawReticle(ctx: CanvasRenderingContext2D, h: number, item: ResolvedReticle, readouts: boolean): void {
+  const { measurement: zm, anchor: a, glitch: g, reticle: ret } = item;
+  const { cx, cy, halfBox: b } = ret;
+  drawBox(ctx, h, cx - b, cy - b, cx + b, cy + b);
+  if (ret.targetBracketHalf !== null) {
+    drawTargetBrackets(ctx, h, cx, cy, ret.targetBracketHalf);
+  }
+  if (ret.zoneLabel !== null) {
+    drawText(ctx, h, ret.zoneLabel, cx, cy, ret.zoneLabelSize, ret.zoneLabelAlpha, "centre", true);
+  }
+  if (!readouts) return;
+  const lx = a.diveTarget ? Math.max(0.015, cx - b) : cx - b;
+  const topY = a.diveTarget ? Math.max(0.024, cy - b - 0.006) : cy - b - 0.006;
+  const botY = a.diveTarget ? Math.min(0.985, cy + b + 0.02) : cy + b + 0.02;
+  drawText(ctx, h, `z_${g.label} ${g.conf.toFixed(2)}`, lx, topY, T_LABEL, 1, "left", true);
+  drawText(ctx, h, `${zm.resolved}  ${zm.coverage.toFixed(2)}  ${zm.flying}`, lx, botY, T_READ, 1, "left", true);
+}
+
 export function renderOverlay(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -168,12 +198,20 @@ export function renderOverlay(
   if (clear) {
     ctx.clearRect(0, 0, width, height);
   }
-  if (!overlayLocked(frame)) {
-    return;
-  }
   const h = height;
   const aspect = width / height;
   const k = frame.frameIdx;
+  const zonesNow = currentZones(frame, telemetry);
+
+  if (!overlayLocked(frame)) {
+    // Overlay has lost lock (quench, gain ramp, punch-through): the active zone alone stays on screen
+    if (!frame.inBoot) {
+      for (const item of resolveReticles(zonesNow, aspect, seed, k, frame.signalGain, false)) {
+        drawReticle(ctx, h, item, false);
+      }
+    }
+    return;
+  }
 
   if (telemetry) {
     const lockedZones = new Set<number>();
@@ -199,52 +237,8 @@ export function renderOverlay(
       }
     }
 
-    const activeReticles = resolveReticles(telemetry.zones, aspect, seed, k, frame.signalGain);
-    for (const item of activeReticles) {
-      const { measurement: zm, anchor: a, glitch: g, reticle: ret } = item;
-      const { cx, cy, halfBox: b } = ret;
-      drawBox(ctx, h, cx - b, cy - b, cx + b, cy + b);
-      if (ret.targetBracketHalf !== null) {
-        drawTargetBrackets(ctx, h, cx, cy, ret.targetBracketHalf);
-      }
-      if (ret.zoneLabel !== null) {
-        drawText(
-          ctx,
-          h,
-          ret.zoneLabel,
-          cx,
-          cy,
-          ret.zoneLabelSize,
-          ret.zoneLabelAlpha,
-          "centre",
-          true,
-        );
-      }
-      const lx = a.diveTarget ? Math.max(0.015, cx - b) : cx - b;
-      const topY = a.diveTarget ? Math.max(0.024, cy - b - 0.006) : cy - b - 0.006;
-      const botY = a.diveTarget ? Math.min(0.985, cy + b + 0.02) : cy + b + 0.02;
-      drawText(
-        ctx,
-        h,
-        `z_${g.label} ${g.conf.toFixed(2)}`,
-        lx,
-        topY,
-        T_LABEL,
-        1,
-        "left",
-        true,
-      );
-      drawText(
-        ctx,
-        h,
-        `${zm.resolved}  ${zm.coverage.toFixed(2)}  ${zm.flying}`,
-        lx,
-        botY,
-        T_READ,
-        1,
-        "left",
-        true,
-      );
+    for (const item of resolveReticles(zonesNow, aspect, seed, k, frame.signalGain)) {
+      drawReticle(ctx, h, item, true);
     }
 
     // Spurious sprout detections

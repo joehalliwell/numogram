@@ -7,7 +7,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Where things stand
 - The project is a standalone **TypeScript + WebGPU** web app (Vite + Vitest + `@webgpu/types` +
   `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
-- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (117 Vitest unit +
+- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (118 Vitest unit +
   WGSL static hygiene tests); production check: `just build` (`tsc --noEmit && vite build`).
 - Loop & pacing: `48 s` = `112 beats` at `140 BPM` (`1440` exact frames at `30 fps`), 3 dives
   closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1 stiff
@@ -25,6 +25,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   ~580 viewport vertical cells).
 - Audio (`140 BPM` Web Audio synth), mid-loop gain flicker (`FLICKER`) and white flashes (`FLASH`,
   `?flash=1`) all default **OFF** and live inside the `Tab` debug pane.
+- **Active zone:** outside startup exactly one zone anchor is `active` every frame and its reticle is
+  always shown (even with the overlay unlocked); a full-loop test enforces it.
 - **Photosensitivity:** `FLASH` (`BloomScene.whiteFlash`) gates every 1-frame white frame (cold boot,
   shock relock, dive landing). With it off, `signalGain` must never reach the `2.0` white rail, even
   with `FLICKER` on; a test sweeps the whole loop to enforce it. Keep any new bright effect under it.

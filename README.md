@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 117 Vitest unit + WGSL hygiene tests
+just test      # 118 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -179,7 +179,12 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 ### Overlay (`src/overlay/glitch.ts`, `src/overlay/overlayRenderer.ts`)
 - Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane Hershey Simplex stroke text (`hershey.ts`, laid out by `hersheyText.ts`, stroked 2px, no bold; two sizes only: `TEXT_LARGE` zone numerals, `TEXT_MEDIUM` everything else) on a
   separate Canvas 2D layer driven by live GPU zone telemetry (confidence = `resolved / (resolved + flying)`).
-- `overlayLocked(frame)` gates the whole layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),
+- **Active zone** (`ZoneAnchor.active`): outside startup there is always exactly one: the dive target
+  while diving (outer box, then its inset via the zero-gap handoff), after landing the zone we came
+  through until the new target's crisis begins, then the new target. Its reticle is always drawn, even
+  while the rest of the overlay has lost lock, never drops out, and keeps a legible minimum size
+  (`ACTIVE_MIN_R`).
+- `overlayLocked(frame)` gates the rest of the layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),
   and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, from `g > PHASE_SPLIT = 0.2`).
 
 ### Export (`src/export/exporter.ts`)

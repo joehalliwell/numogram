@@ -1260,7 +1260,19 @@ export class BloomScene implements Scene {
     };
 
     const flareCurIdx = SYZYGIES.findIndex((s) => current(s) === target);
+    // The active zone (none during startup): the dive target while diving; after a landing, the zone
+    // we came through until the new target's crisis begins; then the new target.
+    const activeZone: number | null = inBoot
+      ? null
+      : g > 0.0
+        ? target
+        : allowBounce && pre <= 0.0
+          ? this.remergeZone(seg)
+          : target;
 
+    // During a dive the outer dive-target box carries the active reticle until it outgrows the screen
+    // or the inset (same zone, next world) becomes legible: the usual zero-gap handoff.
+    let outerDiveR: number | null = null;
     const emitWhole = (
       T: Xf,
       alpha: number,
@@ -1405,13 +1417,22 @@ export class BloomScene implements Scene {
           : isFlareTarget && lock > 0.01
             ? lock
             : undefined;
-        if (depth === 0 && (isDiveTarget || (sigma > 0.3 && alpha > 0.3))) {
+        const isInset = g > 0.0 && flareTarget === null;
+        const isActiveZ =
+          activeZone !== null &&
+          depth === 0 &&
+          z === activeZone &&
+          (g > 0.0 || flareTarget !== null) &&
+          (!isInset || outerDiveR === null || outerDiveR > 0.95 || rs >= 0.022);
+        if (isDiveTarget) outerDiveR = rs;
+        if (depth === 0 && (isDiveTarget || isActiveZ || (sigma > 0.3 && alpha > 0.3))) {
           // Attenuate drained non-active zones during crisis so their reticles & numerals drop out cleanly at low local gain
           const acqVis = acquire
             ? acquire.formedGain * acquireMask(Math.hypot(chX - acquire.x, chY - acquire.y), acquire.formed, acquire.soft)
             : 1.0;
-          const zoneVisAlpha =
-            (isDiveTarget || isFlareTarget ? 1.0 : alpha * (1.0 - 0.88 * flareEnv)) * acqVis;
+          const zoneVisAlpha = isActiveZ
+            ? 1.0
+            : (isDiveTarget || isFlareTarget ? 1.0 : alpha * (1.0 - 0.88 * flareEnv)) * acqVis;
           zoneAnchors.push({
             zone: z,
             x,
@@ -1422,6 +1443,7 @@ export class BloomScene implements Scene {
             chamberY: chY,
             chamberR: chR,
             ...(isDiveTarget ? { diveTarget: true } : {}),
+            ...(isActiveZ ? { active: true } : {}),
             ...(lockLevel !== undefined ? { lockLevel } : {}),
             ...(isFlareTarget ? { activeLevel: flareEnv } : {}),
           });

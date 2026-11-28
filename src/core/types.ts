@@ -44,6 +44,8 @@ export interface ZoneAnchor {
   readonly r: number;
   readonly alpha: number;
   readonly diveTarget?: boolean;
+  /** The one active zone (outside startup): its reticle is always shown, whatever the overlay's state. */
+  readonly active?: boolean;
   readonly lockLevel?: number;
   readonly activeLevel?: number;
   readonly chamberX?: number;
