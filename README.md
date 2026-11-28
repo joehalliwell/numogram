@@ -148,8 +148,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   dive child carry `0`, so each world arrives with its currents already at zero.
 - **Plunge dive + stiff spring catch**: `diveCurve` is a cubic Hermite in log-depth `g` leaving the
   coil at `DIVE_LAUNCH_VEL = 0.25 / beat` and accelerating all the way down (`g'' > 0`, no braking
-  crawl) into `g = 1` at a steep `DIVE_IMPACT_VEL = 1.8 / beat`. Landing is black for exactly one frame
-  (the landing frame), then the picture ramps straight back.
+  crawl) into `g = 1` at a steep `DIVE_IMPACT_VEL = 1.8 / beat`. Landing never goes black: display gain dips
+  to `LAND_GAIN_FLOOR = 0.15` and stabilizes straight back up, and tracking keeps `TRACK_FLOOR = 0.05`
+  so the strongest structure at the singularity stays drawn through the landing frame.
   `landingBounce(b)` is the exact unit-impulse response of a stiff damped harmonic oscillator
   (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.75`, a single damped catch shown at `LANDING_KICK = 0.5` of the impact), matched $C^1$ in log-scale and twist
   velocity across the landing and returning to exact `0` at `b = 0` for seam closure.

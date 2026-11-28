@@ -14,6 +14,7 @@ import {
   Garden,
   acquireMask,
   KalmanTracker2D,
+  LAND_GAIN_FLOOR,
   LOOP_BEATS,
   SEG_BOUNDS,
   SEG_HOLDS,
@@ -154,26 +155,29 @@ describe("bloom garden and scene", () => {
     expect(cur[0]).toBeGreaterThan(0.95);
     expect(cur[1]).toBeCloseTo(0.5, 4);
 
-    // Climax gain curve: sharp Bar 8 & dive overdrive (< 2.0) -> 1 perfect white frame (3.0) on Beat 1 ->
-    // black quench (0.0) -> 2-bar gain stabilization ramp (0 -> 1, matching boot/shock stabilization)
+    // Climax gain curve: sharp Bar 8 & dive overdrive (< 2.0) -> (optional white frame) -> stabilization
+    // ramp from a non-black floor straight up to full on Beat 3: the dive never passes through black
     expect(climaxGain(10.0, 10.0, 0.0)).toBe(1.0);
     expect(climaxGain(0.0, 31.0, 0.0)).toBeCloseTo(climaxGain(0.0, 31.0, 1e-6), 2);
     expect(climaxGain(0.0, 31.99, 0.99)).toBeGreaterThan(1.9);
     expect(climaxGain(0.0, 31.99, 0.99)).toBeLessThan(2.0);
-    // Landing white flash is optional and off by default: Beat 1 drops straight into the quench
-    expect(climaxGain(31.0, 0.0, 0.0)).toBe(0.0);
+    // Landing white flash is optional and off by default; without it the landing frame is dim, not black
+    expect(climaxGain(31.0, 0.0, 0.0)).toBeGreaterThanOrEqual(LAND_GAIN_FLOOR);
+    expect(LAND_GAIN_FLOOR).toBeGreaterThan(0.05);
     expect(climaxGain(31.0, 0.0, 0.0, true, 0, false, true)).toBeGreaterThanOrEqual(3.0);
-    expect(climaxGain(30.6, 0.4, 0.0)).toBeGreaterThan(0.0); // black for the landing frame only
-    // Bar 1 Beat 2 opens below MIN_OVERLAY_GAIN (0.68) while concentrated particles unfurl
-    expect(climaxGain(30.0, 1.0, 0.0)).toBeGreaterThan(0.15);
-    expect(climaxGain(30.0, 1.0, 0.0)).toBeLessThan(0.68);
-    // ...crosses MIN_OVERLAY_GAIN late in Beat 2 and hits full intensity on Bar 1 Beat 3 (beat 2.0)
+    // Monotonic stabilization through Beats 1-2, passing MIN_OVERLAY_GAIN (0.68) on the way
+    let prevLand = 0;
+    for (let lb = 0.0; lb < 2.0; lb += 0.05) {
+      const gl = climaxGain(31.0 - lb, lb, 0.0);
+      expect(gl).toBeGreaterThanOrEqual(prevLand);
+      prevLand = gl;
+    }
     expect(climaxGain(29.4, 1.6, 0.0)).toBeGreaterThan(0.68);
-    expect(climaxGain(29.4, 1.6, 0.0)).toBeLessThan(0.95);
+    expect(climaxGain(29.4, 1.6, 0.0)).toBeLessThan(1.0);
     expect(climaxGain(30.0 - 1e-9, 2.0, 0.0)).toBe(1.0);
     // With stutter=true (gainFlicker), runs the 140 BPM AGC hunting stabilization ramp
     const stutterSamples = Array.from({ length: 40 }, (_, i) =>
-      climaxGain(30.0 - i * 0.15, 0.8 + i * 0.15, 0.0, true, 0, true),
+      climaxGain(30.8 - i * 0.05, 0.1 + i * 0.05, 0.0, true, 0, true),
     );
     expect(stutterSamples.some((v, i) => i > 0 && v < stutterSamples[i - 1] - 0.05)).toBe(true);
 
@@ -182,7 +186,7 @@ describe("bloom garden and scene", () => {
 
     // Bar 1 (beats 0..2): 1 perfect white frame on Beat 1 -> black quench -> gain stabilization ramp -> full 1.0 on Beat 3
     const fLand0 = scene.buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
-    expect(fLand0.signalGain).toBe(0); // default: no white flash, straight into the quench
+    expect(fLand0.signalGain).toBeGreaterThanOrEqual(LAND_GAIN_FLOOR - 1e-6); // dim, never black
     const fLand0Flash = new BloomScene(0, false, true).buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     expect(fLand0Flash.signalGain).toBeGreaterThanOrEqual(3.0); // opt-in: 1 perfect white frame on Beat 1
     const fLandQuench = scene.buildFrame((baseBeat + 0.25) / LOOP_BEATS, Math.round(((baseBeat + 0.25) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
@@ -336,7 +340,7 @@ describe("bloom garden and scene", () => {
     const fNextBeat1 = scene.buildFrame(tNextBeat1, Math.round(tNextBeat1 * totalFrames), 16 / 9, 1, false);
     expect(fNextBeat1.turbulence).toBe(0);
     expect(fNextBeat1.wholes[0].flareEnv).toBe(0);
-    expect(fNextBeat1.signalGain).toBe(0); // white flash off by default
+    expect(fNextBeat1.signalGain).toBeGreaterThanOrEqual(LAND_GAIN_FLOOR - 1e-6); // dim, never black
     const tNextQuench = (baseBeat + 32.25) / LOOP_BEATS;
     const fNextQuench = scene.buildFrame(tNextQuench, Math.round(tNextQuench * totalFrames), 16 / 9, 1, false);
     expect(fNextQuench.signalGain).toBeGreaterThan(0); // black for the landing frame only
@@ -1399,7 +1403,7 @@ describe("bloom garden and scene", () => {
       for (let i = 1; i < steps.length; i++) expect(Math.abs(steps[i] - steps[i - 1])).toBeLessThan(0.0015);
     }
   });
-  it("goes black for at most one frame at each landing", () => {
+  it("never goes black at a landing", () => {
     // Black = no display gain, or tracking too weak for even full-priority structure to clear the
     // swarm's VISIBLE (0.02) threshold, so nothing is drawn.
     const A = 16 / 9;
@@ -1413,7 +1417,7 @@ describe("bloom garden and scene", () => {
         const tracking = f.acquire ? f.acquire.gain : 1;
         if (f.signalGain <= 0 || tracking < 0.02) black++;
       }
-      expect(black).toBeLessThanOrEqual(1);
+      expect(black).toBe(0);
     }
   });
   it("marks the active zone with a double box, every other reticle single", () => {

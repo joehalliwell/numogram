@@ -14,7 +14,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   spring settle + gain ramp to full on Beat 3 + whole-system sprouting → Bars 2–7 atrophy elsewhere
   + open 4-generation crisis recursion on the active node + early peripheral tracking loss/suction →
   Bar 8 gravitational singularity collapse + lock → Bar 8 Beat 4 two-phase singularity pass-through
-  dive → Beat 1 single black frame (a white one only with `FLASH` on), picture ramps straight back.
+  dive → Beat 1 dims (never black; a white frame only with `FLASH` on) and the picture ramps straight back.
 - Camera: heavy constant-velocity `KalmanTracker2D` tracks the live GPU intensity-weighted
   (`prio²`) particle center of mass 1:1 inside a `1.72×` overscanned chamber (predict every tick,
   update only on fresh async telemetry packets). `sceneZoom` runs pre-swarm in chamber space so

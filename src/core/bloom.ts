@@ -51,7 +51,9 @@ export const ACQUIRE_START = 1.0; // the front starts spreading once the unfurle
 export const FORM_LAG = 0.75;     // ...and a zone's reticle appears this long after the front reaches it
 export const ACQUIRE_BEATS = 4.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1)
 export const TRACK_RAMP_START = 0.0;  // tracking fades in from the landing frame (eased out, so the
-export const TRACK_RAMP_BEATS = 2.0;  // strongest structure shows at once and the rest fills in over 2 beats)
+export const TRACK_RAMP_BEATS = 2.0;
+export const TRACK_FLOOR = 0.05;      // tracking strength at the instant of landing (strongest structure stays drawn)
+export const LAND_GAIN_FLOOR = 0.15;  // display gain dips only to this through a landing: never black  // strongest structure shows at once and the rest fills in over 2 beats)
 export const ACTIVE_HANDOVER = 0.5; // fraction of a segment at which the crisis hands over to the new target
 export const HANDOVER_BEATS = 2.0;
 export const ACTIVE_VISIBLE = 0.2; // the active reticle follows once the new target's crisis level is visible // crisis crossfade from the exit zone to the new target at ACTIVE_HANDOVER
@@ -139,7 +141,8 @@ export function diveCurve(u: number, hold: number): number {
 /** Post-landing tracking strength: ease-out 0 -> 1 over TRACK_RAMP_BEATS from TRACK_RAMP_START. */
 function trackRamp(b: number): number {
   const u = Math.min(1.0, Math.max(0.0, (b - TRACK_RAMP_START) / TRACK_RAMP_BEATS));
-  return 1.0 - (1.0 - u) * (1.0 - u);
+  // Floor keeps the strongest structure at the singularity drawn through the landing (never black)
+  return TRACK_FLOOR + (1.0 - TRACK_FLOOR) * (1.0 - (1.0 - u) * (1.0 - u));
 }
 
 /** Acquisition front: 1 well inside radius r, fading to 0 at r over `soft` (reverse of crisis drain). */
@@ -279,14 +282,13 @@ export function climaxGain(
     return 1.78 + 0.2 * Math.pow(Math.min(1.0, g), 1.3);
   }
   const oneFrameBeats = LOOP_BEATS / (LOOP_SECONDS * 30); // exact 1 frame at 30 Hz (0.07778 beats)
-  const quenchBeats = oneFrameBeats; // just the landing frame: the picture starts returning on the next
   const stabilizeEndBeats = 2.0; // full intensity on Bar 1 Beat 3 (~0.54s ramp)
   if (allowRecovery && beatsSinceLand < stabilizeEndBeats) {
-    if (beatsSinceLand < oneFrameBeats) return whiteFlash ? 3.0 : 0.0; // optional 1 solid white frame on Beat 1
-    if (beatsSinceLand < quenchBeats) return 0.0;   // immediate black quench
-    const r = (beatsSinceLand - quenchBeats) / (stabilizeEndBeats - quenchBeats);
+    if (whiteFlash && beatsSinceLand < oneFrameBeats) return 3.0; // optional 1 solid white frame on Beat 1
+    // No black: the signal dips to a dim floor through the landing and stabilizes straight back up
+    const r = beatsSinceLand / stabilizeEndBeats;
     const sec = 0.65 + Math.min(1.0, Math.max(0.0, r)) * (BOOT_SECONDS - 0.65);
-    return stutterRamp(sec, seed, stutter);
+    return LAND_GAIN_FLOOR + (1.0 - LAND_GAIN_FLOOR) * stutterRamp(sec, seed, stutter);
   }
   if (beatsBeforeLaunch < 3.5) {
     const c = Math.pow(Math.min(1.0, Math.max(0.0, (3.5 - beatsBeforeLaunch) / 3.5)), 2.0);
