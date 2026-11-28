@@ -182,7 +182,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   separate Canvas 2D layer driven by live GPU zone telemetry (confidence = `resolved / (resolved + flying)`).
 - **Active zone** (`ZoneAnchor.active`): outside startup there is always exactly one: the dive target
   while diving (outer box, then its inset via the zero-gap handoff), after landing the zone we came
-  through until the new target's crisis begins, then the new target. Its reticle is always drawn, even
+  through until halfway through the segment (`ACTIVE_HANDOVER = 0.5`), then the new target. Its reticle is always drawn, even
   while the rest of the overlay has lost lock, never drops out, keeps a legible minimum size
   (`ACTIVE_MIN_R`), and is drawn as a double box (second box 4px outside the first).
 - `overlayLocked(frame)` gates the rest of the layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),

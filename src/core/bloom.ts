@@ -52,6 +52,7 @@ export const FORM_LAG = 0.75;     // ...and a zone's reticle appears this long a
 export const ACQUIRE_BEATS = 4.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1)
 export const TRACK_RAMP_START = 0.0;  // tracking fades in from the landing frame (eased out, so the
 export const TRACK_RAMP_BEATS = 2.0;  // strongest structure shows at once and the rest fills in over 2 beats)
+export const ACTIVE_HANDOVER = 0.5; // fraction of a segment after which the new target becomes active
 export const HANDBACK_BEATS = 2.5; // camera sweep from the exit zone back to the whole, once acquired
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_START = 0.5;   // unfurl begins as the black quench lifts...
@@ -1273,12 +1274,12 @@ export class BloomScene implements Scene {
 
     const flareCurIdx = SYZYGIES.findIndex((s) => current(s) === target);
     // The active zone (none during startup): the dive target while diving; after a landing, the zone
-    // we came through until the new target's crisis begins; then the new target.
+    // we came through until halfway through the segment; then the new target.
     const activeZone: number | null = inBoot
       ? null
       : g > 0.0
         ? target
-        : allowBounce && pre <= 0.0
+        : allowBounce && u * SEG_BEATS[seg] < ACTIVE_HANDOVER * SEG_BEATS[seg]
           ? this.remergeZone(seg)
           : target;
 

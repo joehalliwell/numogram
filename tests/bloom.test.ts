@@ -4,6 +4,7 @@ import {
   BloomScene,
   CHAMBER_OVERSCAN,
   ACQUIRE_BEATS,
+  ACTIVE_HANDOVER,
   FORM_LAG,
   DIVE_IMPACT_VEL,
   EXPAND_BEATS,
@@ -1353,8 +1354,13 @@ describe("bloom garden and scene", () => {
       const seg = segOf(t);
       const b = (t - SEG_BOUNDS[seg]) * LOOP_BEATS;
       if (f.wormhole?.kind === "dive") expect(act[0].zone).toBe(ROUTE[seg]);
-      else if (b < 4.0) expect(act[0].zone).toBe(ROUTE[(seg + 2) % 3]);
-      else if (f.wholes[0].flareEnv > 0.01) expect(act[0].zone).toBe(ROUTE[seg]); // once its crisis begins
+      else {
+        // Hands over from the zone we came through to the new target halfway through the segment
+        const half = ACTIVE_HANDOVER * (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+        expect(Number.isFinite(half)).toBe(true);
+        if (b < half - 0.1) expect(act[0].zone).toBe(ROUTE[(seg + 2) % 3]);
+        else if (b > half + 0.1) expect(act[0].zone).toBe(ROUTE[seg]);
+      }
     }
     // Startup: no active zone while the rig is still locking on
     const boot = scene.buildFrame(1.0 / LOOP_SECONDS, 30, A, 0, true);
