@@ -36,7 +36,7 @@ function drawText(
   const { strokes } = layoutHershey(text, px, anchor);
   const x = Math.round(xNorm * h);
   const y = Math.round(yNorm * h);
-  const lw = bold ? 2 : 1;
+  const lw = bold ? 3 : 2;
   // Odd widths sit on pixel centres, even widths on pixel edges, so strokes stay crisp.
   const half = lw % 2 === 1 ? 0.5 : 0;
   const path = new Path2D();

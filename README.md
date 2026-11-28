@@ -159,7 +159,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
     centroid, and diagnostic invariants (`VIS / FLY / PRK`, `NEG / LST / OOB / DRK`).
 
 ### Overlay (`src/overlay/glitch.ts`, `src/overlay/overlayRenderer.ts`)
-- Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane Hershey Simplex stroke text (`hershey.ts`, laid out by `hersheyText.ts`) on a
+- Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane Hershey Simplex stroke text (`hershey.ts`, laid out by `hersheyText.ts`, stroked 2px; bold 3px) on a
   separate Canvas 2D layer driven by live GPU zone telemetry (confidence = `resolved / (resolved + flying)`).
 - `overlayLocked(frame)` gates the whole layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),
   and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`).
