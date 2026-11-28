@@ -7,7 +7,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Where things stand
 - The project is a standalone **TypeScript + WebGPU** web app (Vite + Vitest + `@webgpu/types` +
   `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
-- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (108 Vitest unit +
+- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (109 Vitest unit +
   WGSL static hygiene tests); production check: `just build` (`tsc --noEmit && vite build`).
 - Loop & pacing: `48 s` = `112 beats` at `140 BPM` (`1440` exact frames at `30 fps`), 3 dives
   closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1 stiff
@@ -45,7 +45,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Decide what recursive scenes draw from **screen-space size** (lens radius, label size), never
   recursion depth.
 - Keep `landingBounce(0) === 0` and `landTrackBlend(0) === 0` so `t = 0` and `t = 1` match
-  continuously across the loop seam.
+  continuously across the loop seam. The one deliberate break: every landing (the seam included)
+  collapses the diagram to `EXPAND_FROM` about the singularity and blooms it out over `EXPAND_BEATS`
+  (inside the black quench); the seam test checks `t = 0` is the `t = 1` world scaled, same orientation.
 - Keep chamber-space geometry (`WholeDraw.ops`) free of camera jitter; apply camera pan, zoom,
   twist, judder, and landing bounce post-swarm via `cameraInv` in `swarm_display.wgsl`.
 - Every invariant has a test in `tests/` (`bloom.test.ts`, `zoom.test.ts`, `layout.test.ts`,

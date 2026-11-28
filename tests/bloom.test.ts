@@ -4,6 +4,7 @@ import {
   BloomScene,
   CHAMBER_OVERSCAN,
   DIVE_IMPACT_VEL,
+  EXPAND_FROM,
   Garden,
   KalmanTracker2D,
   LOOP_BEATS,
@@ -17,8 +18,9 @@ import {
   shockGain,
   sproutVisibility,
 } from "../src/core/bloom";
-import { ROUTE } from "../src/core/droste";
+import { ROUTE, applyXfOp } from "../src/core/droste";
 import { Layout } from "../src/core/layout";
+import type { XfOp } from "../src/core/types";
 import { SYZYGIES, ZONES, current } from "../src/core/model";
 import { computeReticle, overlayLocked, resolveReticles } from "../src/overlay/glitch";
 
@@ -507,9 +509,11 @@ describe("bloom garden and scene", () => {
     // By 8.0s: sprouts have erupted abundantly (before crisis drain peaks)
     const fBloom = scene.buildFrame(8.0 / LOOP_SECONDS, 240, 16 / 9, 0, true);
     expect(fBloom.sprouts.length).toBeGreaterThan(100);
-
-    // Loop export mode (coldBoot = false) starts at full strength with sprouts & graph edges immediately
-    const fLoop = scene.buildFrame(0, 0, 16 / 9, 2, false);
+    // Loop export mode (coldBoot = false) skips the boot; t = 0 is a landing, so the diagram blooms out of
+    // the singularity and is at full strength with sprouts & graph edges from Beat 3
+    const tFull = 3 / LOOP_BEATS;
+    expect(scene.buildFrame(0, 0, 16 / 9, 2, false).bootReveal).toBe(1);
+    const fLoop = scene.buildFrame(tFull, Math.round(tFull * 1440), 16 / 9, 2, false);
     expect(fLoop.flicker).toBeGreaterThan(0.95);
     expect(fLoop.bootReveal).toBe(1);
     expect(fLoop.sprouts.length).toBeGreaterThan(100);
@@ -715,7 +719,7 @@ describe("bloom garden and scene", () => {
     const angles: number[] = [];
 
     for (let seg = 0; seg < SEG_HOLDS.length; seg++) {
-      const tHold = SEG_BOUNDS[seg] + 0.01;
+      const tHold = SEG_BOUNDS[seg] + 2.8 / LOOP_BEATS; // after the post-landing bloom-out
       const f = scene.buildFrame(tHold, Math.round(tHold * totalFrames), 16 / 9, 1, false);
       const z0 = f.zoneAnchors.find((a) => a.zone === 0)!;
       const z6 = f.zoneAnchors.find((a) => a.zone === 6)!;
@@ -740,13 +744,22 @@ describe("bloom garden and scene", () => {
     expect(angDiff(angles[1], angles[2])).toBeGreaterThan(0.3);
     expect(angDiff(angles[2], angles[0])).toBeGreaterThan(0.3);
 
-    // Exact loop seam: t = 0 and t = 1 - eps land on the same canonical orientation
+    // Exact loop seam: t = 0 is the t = 1 - eps world (same canonical orientation & layout) collapsed
+    // uniformly into the singularity by EXPAND_FROM, ready to bloom out.
     const fStart = scene.buildFrame(0, 0, 16 / 9, 2, false);
     const fEnd = scene.buildFrame(1 - 1e-6, totalFrames - 1, 16 / 9, 2, false);
-    const s0 = fStart.zoneAnchors.find((a) => a.zone === 7)!;
-    const e0 = fEnd.zoneAnchors.find((a) => a.zone === 7)!;
-    expect(e0.x).toBeCloseTo(s0.x, 2);
-    expect(e0.y).toBeCloseTo(s0.y, 2);
+    const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
+      ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
+    const seamLay = new Layout(16 / 9);
+    const vec = (ops: readonly XfOp[]) => {
+      const c = mapWhole(ops, seamLay.centre);
+      const z = mapWhole(ops, seamLay.pos[7]);
+      return [z[0] - c[0], z[1] - c[1]];
+    };
+    const vs = vec(fStart.wholes[0].ops);
+    const ve = vec(fEnd.wholes[0].ops);
+    expect(Math.atan2(vs[1], vs[0])).toBeCloseTo(Math.atan2(ve[1], ve[0]), 3);
+    expect(Math.hypot(vs[0], vs[1]) / Math.hypot(ve[0], ve[1])).toBeCloseTo(EXPAND_FROM, 2);
 
     // Every dive keeps GPU WholeXf ops <= 4 and applies a crisp slight wormhole twist (not a wild spin)
     for (let seg = 0; seg < SEG_HOLDS.length; seg++) {
@@ -1025,6 +1038,42 @@ describe("bloom garden and scene", () => {
         peak = Math.max(peak, scene.buildFrame(0.5, 720 + i, A, 2, true, sec, 1).signalGain); // shock relock
       }
       expect(peak).toBeLessThan(2.0);
+    }
+  });
+  it("expands the tracked diagram out of the singularity during the post-landing ramp", () => {
+    // At landing the particle mass sits concentrated at the singularity (screen centre). The fresh
+    // diagram grows out of that point over Beats 1-2 and is at exact full scale from Beat 3.
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    const spread = (t: number) => {
+      const f = scene.buildFrame(t, Math.round(t * N), A, 1, false);
+      const ci = f.cameraInv;
+      const det = ci.m00 * ci.m11 - ci.m01 * ci.m10;
+      let m = 0;
+      for (const a of f.zoneAnchors) {
+        if (a.chamberX === undefined) continue;
+        const dx = a.chamberX - ci.tx;
+        const dy = a.chamberY! - ci.ty;
+        // chamber -> screen, measured from the screen centre (the singularity)
+        const sx = (ci.m11 * dx - ci.m01 * dy) / det - 0.5 * A;
+        const sy = (-ci.m10 * dx + ci.m00 * dy) / det - 0.5;
+        m = Math.max(m, Math.hypot(sx, sy));
+      }
+      return m;
+    };
+    for (const seg of [1, 2]) {
+      const land = SEG_BOUNDS[seg];
+      const at = (beat: number) => land + beat / LOOP_BEATS;
+      const full = spread(at(3.0));
+      expect(spread(at(0.05))).toBeLessThan(0.15 * full);
+      let prev = 0;
+      for (let b = 0.1; b <= 2.0; b += 0.1) {
+        const sp = spread(at(b));
+        expect(sp).toBeGreaterThanOrEqual(prev - 0.01 * full); // spring & pan add tiny wobble
+        prev = sp;
+      }
+      expect(spread(at(2.05))).toBeGreaterThan(0.95 * full);
     }
   });
 });

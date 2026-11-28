@@ -46,6 +46,8 @@ import type {
 export const HOLD = 0.15;
 export const CHAMBER_OVERSCAN = 1.72;
 export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
+export const EXPAND_BEATS = 2.0;   // post-landing bloom-out of the diagram from the singularity (to Beat 3)
+export const EXPAND_FROM = 0.04;   // diagram scale at the instant of landing
 export const DIVE_LAUNCH_VEL = 0.25; // log-depth velocity leaving the Bar 8 coil (beats^-1)
 export const SPRING_OMEGA_N = 8.4;   // heavy stiff damped detent natural frequency (rad / beat, ~3.1 Hz)
 export const SPRING_ZETA = 0.30;     // underdamped mechanical spring ratio
@@ -919,8 +921,16 @@ export class BloomScene implements Scene {
     const size0 = this.zoom.k * this.zoom.lamRest * Math.tanh(this.zoom.R / this.zoom.lamRest);
     const logZoomSpan = Math.log(this.zoom.R / size0);
     const springScale = Math.exp(logZoomSpan * DIVE_IMPACT_VEL * bounce);
+    // Post-landing bloom-out: the fresh diagram grows out of the singularity (screen centre / zoom pivot,
+    // where the particle mass sits concentrated after the punch-through), eased out, exact 1 from Beat 3.
+    const expandU = Math.min(1.0, beatsSinceLand / EXPAND_BEATS);
+    const expand =
+      allowBounce && g <= 0.0 && expandU < 1.0
+        ? EXPAND_FROM + (1.0 - EXPAND_FROM) * (1.0 - Math.pow(1.0 - expandU, 3))
+        : 1.0;
     // Chamber-space scene zoom: constant particle size on screen, higher real grid detail on zoom-in!
-    const sceneZoom = restZoom + 0.24 * focusPull + 0.78 * camCoil + 0.06 * lock * lock * (1 - g);
+    const sceneZoom =
+      expand * (restZoom + 0.24 * focusPull + 0.78 * camCoil + 0.06 * lock * lock * (1 - g));
     // Post-swarm camera scale stays strictly 1.0 during rest & zoom-in (only brief spring catch & dive judder)
     const sc = (1.0 + jSc) * springScale;
 
