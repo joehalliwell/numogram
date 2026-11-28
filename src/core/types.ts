@@ -1,0 +1,219 @@
+export type Vec2 = [number, number];
+export type RGB = [number, number, number];
+
+export interface AffineOp {
+  readonly kind: "affine";
+  readonly m00: number;
+  readonly m01: number;
+  readonly m10: number;
+  readonly m11: number;
+  readonly tx: number;
+  readonly ty: number;
+}
+
+export type XfOp =
+  | AffineOp
+  | {
+      readonly kind: "fish";
+      readonly cx: number;
+      readonly cy: number;
+      readonly qx: number;
+      readonly qy: number;
+      readonly s: number;
+      readonly lam: number; // Infinity => linear identity around c
+    };
+
+export type TextAnchor = "left" | "middle" | "centre" | "right";
+export type TextRole = "zone" | "gate" | "demon" | "mesh" | "tiny";
+
+export interface TextOp {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly rgb: RGB;
+  readonly alpha: number;
+  readonly bold: boolean;
+  readonly anchor: TextAnchor;
+  readonly halo: boolean;
+}
+
+export interface ZoneAnchor {
+  readonly zone: number;
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+  readonly alpha: number;
+  readonly diveTarget?: boolean;
+  readonly lockLevel?: number;
+  readonly chamberX?: number;
+  readonly chamberY?: number;
+  readonly chamberR?: number;
+}
+
+export interface SproutAnchor {
+  readonly zone: number;
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+  readonly alpha: number;
+}
+
+export interface WholeDraw {
+  readonly ops: readonly XfOp[];
+  readonly alpha: number;
+  readonly sigma: number;
+  readonly detail: number;
+  readonly suppress: number | null;
+  readonly dominantIdx: number;
+  readonly crossingIdx: number;
+  readonly crossingEnv: number;
+  readonly crossingProg: number;
+  readonly crossingSyzygetic: boolean;
+  readonly crossingPair: readonly [number, number];
+  readonly flareCurrentIdx: number;
+  readonly flareEnv: number;
+  readonly dialSpins: readonly number[];
+  readonly zoneLums: readonly number[];
+  readonly zoneScreenR: readonly number[];
+}
+
+export interface SproutDraw {
+  readonly wholeIndex: number;
+  readonly zone: number;
+  readonly cx: number;
+  readonly cy: number;
+  readonly radius: number;
+  readonly screenR: number;
+  readonly angle: number;
+  readonly alpha: number;
+  readonly pop: number;
+  readonly detail: boolean;
+  readonly stemOriginX: number;
+  readonly stemOriginY: number;
+  readonly stemCtrlX: number;
+  readonly stemCtrlY: number;
+  readonly stemEndX: number;
+  readonly stemEndY: number;
+  readonly stemGrow: number;
+}
+
+export interface DustDot {
+  readonly x: number;
+  readonly y: number;
+  readonly alpha: number;
+}
+
+export interface GraphEdgeOverlay {
+  readonly kind: "syzygy" | "current";
+  readonly zones: readonly number[];
+  readonly pts: readonly Vec2[];
+  readonly alpha: number;
+}
+
+export interface TargetPull {
+  readonly x: number;
+  readonly y: number;
+  readonly strength: number;
+}
+
+export interface WormholeFlow {
+  readonly x: number;
+  readonly y: number;
+  readonly zoomRatio: number;
+  readonly rotDelta: number;
+}
+
+export interface SceneFrame {
+  readonly t: number;
+  readonly frameIdx: number;
+  readonly aspect: number;
+  readonly flicker: number;
+  readonly signalGain: number;
+  readonly bootReveal: number;
+  readonly turbulence: number;
+  readonly inBoot: boolean;
+  readonly targetPull: TargetPull | null;
+  readonly wormhole: WormholeFlow | null;
+  readonly cameraOp: AffineOp;
+  readonly cameraInv: AffineOp;
+  readonly copies: number;
+  readonly dust: readonly DustDot[];
+  readonly wholes: readonly WholeDraw[];
+  readonly sprouts: readonly SproutDraw[];
+  readonly zoneAnchors: readonly ZoneAnchor[];
+  readonly sproutAnchors: readonly SproutAnchor[];
+  readonly graphEdges: readonly GraphEdgeOverlay[];
+  readonly timeloopText: string | null;
+  readonly texts: readonly TextOp[];
+}
+
+export interface Scene {
+  readonly id: string;
+  buildFrame(
+    t: number,
+    frameIdx: number,
+    aspect: number,
+    loopCount?: number,
+    coldBoot?: boolean,
+    relockSec?: number,
+    relockNonce?: number,
+    trackedCentroid?: Vec2,
+  ): SceneFrame;
+}
+
+export type TransportKind = "tracked-curved" | "tracked" | "hilbert";
+export type ShadeMode =
+  | "density"
+  | "density-crisp"
+  | "1bit"
+  | "particle"
+  | "particle-fly"
+  | "1bit-fly"
+  | "mono"
+  | "wide";
+
+export interface SwarmConfig {
+  seed: number;
+  transport: TransportKind;
+  speedSpec: string; // e.g. "0.1:0.4" or "0.2"
+  shadeMode?: ShadeMode;
+  vMax?: number;
+  vMin?: number;
+  ease?: number;
+  jitter?: number;
+  whorl?: number;
+}
+
+export interface ZoneMeasurement {
+  readonly anchor: ZoneAnchor;
+  readonly resolved: number;
+  readonly coverage: number;
+  readonly flying: number;
+}
+
+export interface SwarmTelemetry {
+  readonly total: number;
+  readonly visible: number;
+  readonly flying: number;
+  readonly parked: number;
+  readonly flux: number;
+  readonly zones: readonly ZoneMeasurement[];
+  readonly centroid?: Vec2;
+  readonly seq?: number;
+  readonly diag?: {
+    readonly tgtNeg: number;
+    readonly lost: number;
+    readonly oob: number;
+    readonly darkTgt: number;
+  };
+}
+
+export interface SwarmEngine {
+  readonly backend: "webgpu" | "cpu";
+  readonly gridWidth: number;
+  readonly gridHeight: number;
+  readonly particleCount: number;
+  reset(config: SwarmConfig): void;
+  dispose(): void;
+}

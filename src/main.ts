@@ -1,0 +1,542 @@
+import "./style.css";
+import { TechnoEngine } from "./audio/technoEngine";
+import { LOOP_SECONDS } from "./core/anim";
+import { BOOT_SECONDS, BloomScene, CHAMBER_OVERSCAN, KalmanTracker2D } from "./core/bloom";
+import { defaultParticles } from "./core/cpuSwarm";
+import type { ShadeMode, SwarmConfig, TransportKind } from "./core/types";
+import { exportStillPng, exportVideoMp4 } from "./export/exporter";
+import { type GpuContext, initWebGpu } from "./gpu/context";
+import { WebGpuSceneRenderer } from "./gpu/sceneRenderer";
+import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
+import { renderOverlay } from "./overlay/overlayRenderer";
+import { DebugPanel } from "./ui/debugPanel";
+
+const TARGET_FPS = 30;
+const STEP_MS = 1000 / TARGET_FPS;
+const TOTAL_LOOP_FRAMES = TARGET_FPS * LOOP_SECONDS;
+
+function showFatal(message: string): void {
+  const el = document.createElement("div");
+  el.id = "fatal-banner";
+  el.textContent = message;
+  document.body.appendChild(el);
+}
+
+interface AppRuntime {
+  gpu: GpuContext;
+  scene: BloomScene;
+  sceneRenderer: WebGpuSceneRenderer;
+  swarm: WebGpuSwarmEngine;
+  config: SwarmConfig;
+  densityScale: number;
+  paused: boolean;
+  frameIdx: number;
+  block: number;
+}
+
+declare global {
+  interface Window {
+    __numogram?: {
+      seek(t: number): void;
+      setSeed(seed: number): void;
+      setTransport(transport: TransportKind): void;
+      exportStill(width?: number, height?: number): Promise<Blob>;
+      exportLoop(width?: number, height?: number): Promise<Blob>;
+      shock(normX?: number, normY?: number): void;
+      stats(): unknown;
+    };
+  }
+}
+
+async function main(): Promise<void> {
+  const gpuCanvas = document.getElementById("gpu-canvas") as HTMLCanvasElement;
+  const overlayCanvas = document.getElementById("overlay-canvas") as HTMLCanvasElement;
+  const aboutLink = document.getElementById("about-link") as HTMLAnchorElement | null;
+  const overlayCtx = overlayCanvas.getContext("2d");
+  if (!gpuCanvas || !overlayCanvas || !overlayCtx) {
+    showFatal("NUMOGRAM // CANVAS INIT FAILED");
+    return;
+  }
+
+  let lastGpuErr = "";
+  let lastTelemetry: ReturnType<WebGpuSwarmEngine["pollTelemetryAsync"]> | null = null;
+  let panelRef: DebugPanel | null = null;
+  const gpu = await initWebGpu(gpuCanvas, (msg) => {
+    if (!lastGpuErr) {
+      lastGpuErr = msg;
+      panelRef?.setStatus(`GPU ERR: ${msg.slice(0, 80)}`);
+    }
+  });
+  if (!gpu) {
+    showFatal(
+      "NUMOGRAM // WEBGPU UNAVAILABLE\n\n" +
+        "This renderer requires WebGPU (Chrome/Chromium, Edge, Firefox, or Safari with WebGPU enabled).",
+    );
+    return;
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const initialSeed = Number(params.get("seed") ?? 0) || 0;
+  const initialTransport = (params.get("transport") as TransportKind) || "tracked-curved";
+  const initialShade = (params.get("shade") as ShadeMode) || "density";
+  const initialSpeed = params.get("speed") || "0.1:0.4";
+  const initialDensity = Math.max(
+    0.2,
+    Math.min(1.5, Number(params.get("density") ?? 0.38) || 0.38),
+  );
+  const initialFlicker = params.get("flicker") === "1" || params.get("flicker") === "true";
+
+  const config: SwarmConfig = {
+    seed: initialSeed,
+    transport: initialTransport,
+    shadeMode: initialShade,
+    speedSpec: initialSpeed,
+  };
+
+  let densityScale = initialDensity;
+  let gainFlicker = initialFlicker;
+  let paused = false;
+  let frameIdx = 0;
+  let loopCount = 0;
+  let relockSec: number | undefined = undefined;
+  let relockNonce = 0;
+  let scene = new BloomScene(config.seed, gainFlicker);
+  let sceneRenderer!: WebGpuSceneRenderer;
+  let swarm!: WebGpuSwarmEngine;
+  let block = 2;
+
+  const computeViewportDims = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(320, Math.round(window.innerWidth * dpr));
+    const height = Math.max(240, Math.round(window.innerHeight * dpr));
+    return { width, height };
+  };
+
+  const rebuildPipeline = () => {
+    const { width, height } = computeViewportDims();
+    gpuCanvas.width = width;
+    gpuCanvas.height = height;
+    overlayCanvas.width = width;
+    overlayCanvas.height = height;
+
+    // Constant screen-space particle sharpness regardless of CHAMBER_OVERSCAN or densityScale:
+    // keep ~580 crisp vertical cells across the visible viewport (~940 across the 1.62x chamber),
+    // and let densityScale control particle count rather than enlarging cell size.
+    const gh = Math.max(
+      320,
+      Math.min(height, Math.round(580 * CHAMBER_OVERSCAN)),
+    );
+    const gw = Math.max(160, Math.round((gh * width) / height));
+    block = Math.max(1, (height / gh) * CHAMBER_OVERSCAN);
+    const visGw = Math.round(gw / CHAMBER_OVERSCAN);
+    const visGh = Math.round(gh / CHAMBER_OVERSCAN);
+    const particles = Math.max(
+      2000,
+      Math.floor(defaultParticles(visGw, visGh) * 1.45 * densityScale),
+    );
+
+    sceneRenderer?.dispose();
+    swarm?.dispose();
+    sceneRenderer = new WebGpuSceneRenderer(gpu.device, gw, gh);
+    swarm = new WebGpuSwarmEngine(
+      gpu.device,
+      sceneRenderer.prioBuffer,
+      gw,
+      gh,
+      particles,
+      gpu.format,
+      config,
+    );
+
+    // Pre-settle the swarm onto the current canonical numogram before presenting frame 0
+    // so startup never reveals uniformly distributed plane snow.
+    const kWarm = frameIdx % TOTAL_LOOP_FRAMES;
+    const tWarm = kWarm / TOTAL_LOOP_FRAMES;
+    const warmFrame = scene.buildFrame(tWarm, kWarm, width / height, loopCount, true);
+    for (let w = 0; w < 30; w++) {
+      const enc = gpu.device.createCommandEncoder();
+      if (w === 0) {
+        sceneRenderer.encode(enc, scene, warmFrame);
+      }
+      swarm.encodeStep(enc, tWarm, (kWarm + w) % TOTAL_LOOP_FRAMES, TARGET_FPS, warmFrame.zoneAnchors, {
+        allowLose: false,
+        signalGain: 0,
+        bootReveal: 1,
+        copyTelemetry: false,
+      });
+      gpu.device.queue.submit([enc.finish()]);
+    }
+  };
+
+  rebuildPipeline();
+
+  let exportAbort: AbortController | null = null;
+
+  const currentLoopSec = () =>
+    ((frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES) * LOOP_SECONDS;
+
+  const audio = new TechnoEngine();
+
+  // Heavy 2D Kalman gimbal tracking the GPU intensity-weighted particle center of mass
+  // (predicts every tick; updates only on fresh async telemetry packets to eliminate readback jitter)
+  const liveKalman = new KalmanTracker2D(
+    0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)),
+    0.5,
+    0.38,
+    0.14,
+  );
+  let lastCentroidSeq = -1;
+  let wasInDive = false;
+
+  const panel = new DebugPanel(
+    {
+      paused,
+      t: 0,
+      seed: config.seed,
+      transport: config.transport,
+      shadeMode: config.shadeMode ?? "density",
+      speedSpec: config.speedSpec,
+      densityScale,
+      gainFlicker,
+      exportRes: "1440p",
+    },
+    {
+      onTogglePause: () => {
+        paused = !paused;
+        panel.setPaused(paused);
+      },
+      onToggleAudio: () => audio.toggle(currentLoopSec()),
+      onToggleGainFlicker: () => {
+        gainFlicker = !gainFlicker;
+        scene.gainFlicker = gainFlicker;
+        return gainFlicker;
+      },
+      onSeek: (t) => {
+        frameIdx = Math.floor((((t % 1) + 1) % 1) * TOTAL_LOOP_FRAMES);
+        liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
+      },
+      onConfigChange: (partial) => {
+        let needsRebuild = false;
+        let needsReset = false;
+        if (partial.seed !== undefined && partial.seed !== config.seed) {
+          config.seed = partial.seed;
+          scene = new BloomScene(config.seed, gainFlicker);
+          loopCount = 0;
+          needsRebuild = true;
+        }
+        if (partial.transport !== undefined) {
+          config.transport = partial.transport;
+          needsReset = true;
+        }
+        if (partial.speedSpec !== undefined) {
+          config.speedSpec = partial.speedSpec;
+          needsReset = true;
+        }
+        if (partial.shadeMode !== undefined) {
+          config.shadeMode = partial.shadeMode;
+          swarm.setShadeMode(partial.shadeMode);
+        }
+        if (partial.densityScale !== undefined && partial.densityScale !== densityScale) {
+          densityScale = partial.densityScale;
+          needsRebuild = true;
+        }
+        if (needsRebuild) {
+          rebuildPipeline();
+        } else if (needsReset) {
+          swarm.reset(config);
+        }
+      },
+      onSnap: async (width, height) => {
+        exportAbort = new AbortController();
+        await exportStillPng(gpu.device, {
+          width,
+          height,
+          t: (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES,
+          fps: TARGET_FPS,
+          densityScale,
+          config: { ...config },
+          onProgress: (m) => panel.setStatus(m),
+          signal: exportAbort.signal,
+        });
+      },
+      onRecordClip: async (width, height) => {
+        exportAbort = new AbortController();
+        const startSec = ((frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES) * LOOP_SECONDS;
+        await exportVideoMp4(gpu.device, {
+          width,
+          height,
+          fps: TARGET_FPS,
+          startSec,
+          durationSec: 5,
+          seamlessLoop: false,
+          densityScale,
+          config: { ...config },
+          onProgress: (m) => panel.setStatus(m),
+          signal: exportAbort.signal,
+        });
+      },
+      onRecordLoop: async (width, height) => {
+        exportAbort = new AbortController();
+        await exportVideoMp4(gpu.device, {
+          width,
+          height,
+          fps: TARGET_FPS,
+          seamlessLoop: true,
+          densityScale,
+          config: { ...config },
+          onProgress: (m) => panel.setStatus(m),
+          signal: exportAbort.signal,
+        });
+      },
+      onAbortExport: () => {
+        exportAbort?.abort();
+      },
+      getViewportSize: computeViewportDims,
+    },
+  );
+  panelRef = panel;
+  if (lastGpuErr) panel.setStatus(`GPU ERR: ${lastGpuErr.slice(0, 80)}`);
+
+  const triggerChamberShock = (nx = 0.5, ny = 0.5) => {
+    swarm.triggerShock(ny * swarm.gridHeight, nx * swarm.gridWidth);
+    // Quench rig lock and replay the stuttering startup lock-on alongside particle reacquisition
+    relockSec = 0;
+    relockNonce++;
+  };
+
+  // Scripted automation hooks
+  window.__numogram = {
+    seek(t: number) {
+      frameIdx = Math.floor((((t % 1) + 1) % 1) * TOTAL_LOOP_FRAMES);
+      audio.resyncToLoopSec(currentLoopSec());
+    },
+    setSeed(seed: number) {
+      config.seed = seed;
+      scene = new BloomScene(seed, gainFlicker);
+      rebuildPipeline();
+    },
+    setTransport(transport: TransportKind) {
+      config.transport = transport;
+      swarm.reset(config);
+    },
+    exportStill(width = 2560, height = 1440) {
+      return exportStillPng(gpu.device, {
+        width,
+        height,
+        t: (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES,
+        fps: TARGET_FPS,
+        densityScale,
+        config: { ...config },
+      });
+    },
+    exportLoop(width = 2560, height = 1440) {
+      return exportVideoMp4(gpu.device, {
+        width,
+        height,
+        fps: TARGET_FPS,
+        seamlessLoop: true,
+        densityScale,
+        config: { ...config },
+      });
+    },
+    shock(normX = 0.5, normY = 0.5) {
+      triggerChamberShock(normX, normY);
+    },
+    stats() {
+      return {
+        frameIdx,
+        t: (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES,
+        lastGpuErr,
+        telemetry: lastTelemetry,
+      };
+    },
+  };
+
+  // Click anywhere on the canvas -> mechanical rig shock ("door slam" hitting the isolation chamber)
+  gpuCanvas.addEventListener("pointerdown", (ev) => {
+    const rect = gpuCanvas.getBoundingClientRect();
+    const nx = rect.width > 0 ? (ev.clientX - rect.left) / rect.width : 0.5;
+    const ny = rect.height > 0 ? (ev.clientY - rect.top) / rect.height : 0.5;
+    triggerChamberShock(nx, ny);
+  });
+
+  // Device shake (mobile accelerometer) -> same chamber shock & signal re-lock
+  let lastShakeMs = 0;
+  window.addEventListener("devicemotion", (ev) => {
+    const a = ev.acceleration ?? ev.accelerationIncludingGravity;
+    if (!a) return;
+    const mag = Math.hypot(a.x ?? 0, a.y ?? 0, a.z ?? 0);
+    const thresh = ev.acceleration ? 14 : 24;
+    const nowMs = performance.now();
+    if (mag > thresh && nowMs - lastShakeMs > 1200) {
+      lastShakeMs = nowMs;
+      triggerChamberShock(0.5, 0.5);
+    }
+  });
+
+  // Debounced resize handler
+  let resizeTimer: number | null = null;
+  window.addEventListener("resize", () => {
+    if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      rebuildPipeline();
+      liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
+      resizeTimer = null;
+    }, 150);
+  });
+
+  // Fixed 30 Hz simulation loop
+  let lastNow = performance.now();
+  let accumMs = 0;
+  let smoothFrameMs = 0;
+  let fpsCount = 0;
+  let fpsStart = lastNow;
+  let displayedFps = TARGET_FPS;
+
+  const tick = (now: number) => {
+    requestAnimationFrame(tick);
+    const dt = Math.min(100, now - lastNow);
+    lastNow = now;
+    if (!paused) accumMs += dt;
+
+    if (accumMs < STEP_MS && !paused) return;
+
+    // Never stack >1 GPU simulation step per display frame (prevents catch-up oscillation on iGPUs)
+    const steps = 1;
+    if (!paused) accumMs = Math.min(accumMs - STEP_MS, STEP_MS);
+
+    const tStart = performance.now();
+    const width = gpuCanvas.width;
+    const height = gpuCanvas.height;
+    const aspect = width / height;
+
+    // Async Kalman step: update ONLY when a fresh GPU centroid packet arrives, predict smoothly in between
+    const measured = lastTelemetry?.centroid;
+    const seq = lastTelemetry?.seq ?? -1;
+    let trackedCentroid: [number, number] | undefined = undefined;
+    if (measured) {
+      if (paused) {
+        trackedCentroid = liveKalman.position;
+      } else if (seq !== lastCentroidSeq) {
+        lastCentroidSeq = seq;
+        trackedCentroid = liveKalman.update(measured[0], measured[1], 1 / TARGET_FPS);
+      } else {
+        trackedCentroid = liveKalman.predict(1 / TARGET_FPS);
+      }
+    }
+
+    let lastFrame = scene.buildFrame(
+      (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES,
+      frameIdx % TOTAL_LOOP_FRAMES,
+      aspect,
+      loopCount,
+      true,
+      relockSec,
+      relockNonce,
+      trackedCentroid,
+    );
+
+    const enc = gpu.device.createCommandEncoder();
+    for (let s = 0; s < steps; s++) {
+      const k = frameIdx % TOTAL_LOOP_FRAMES;
+      const t = k / TOTAL_LOOP_FRAMES;
+      lastFrame = scene.buildFrame(
+        t,
+        k,
+        aspect,
+        loopCount,
+        true,
+        relockSec,
+        relockNonce,
+        trackedCentroid,
+      );
+      const inDive = lastFrame.wormhole !== null;
+      if (wasInDive && !inDive) {
+        // Fresh world landed: recenter Kalman state cleanly so there's zero whip-back post-dive
+        liveKalman.reset(0.5 * aspect, 0.5);
+      }
+      wasInDive = inDive;
+      const isLast = s === steps - 1;
+      sceneRenderer.encode(enc, scene, lastFrame);
+      swarm.encodeStep(enc, t, k, TARGET_FPS, lastFrame.zoneAnchors, {
+        allowLose: !paused && !lastFrame.inBoot,
+        // Tighten particle lock as crisis intensifies so recursive branches crystallize sharply instead of blowing into noise
+        loseRateScale: 0.42 * (1.0 - 0.72 * Math.min(1.0, lastFrame.turbulence)),
+        signalGain: lastFrame.signalGain,
+        bootReveal: lastFrame.bootReveal,
+        targetPull: lastFrame.targetPull,
+        wormhole: lastFrame.wormhole,
+        cameraInv: lastFrame.cameraInv,
+        copyTelemetry: isLast,
+        targetView: isLast ? gpu.context.getCurrentTexture().createView() : undefined,
+      });
+      if (!paused) {
+        const next = frameIdx + 1;
+        if (next >= TOTAL_LOOP_FRAMES) {
+          frameIdx = 0;
+          loopCount++;
+        } else {
+          frameIdx = next;
+        }
+        if (relockSec !== undefined) {
+          relockSec += 1 / TARGET_FPS;
+          if (relockSec >= BOOT_SECONDS) {
+            relockSec = undefined;
+          }
+        }
+      }
+    }
+    gpu.device.queue.submit([enc.finish()]);
+
+    const telemetry = swarm.pollTelemetryAsync(lastFrame.zoneAnchors, block);
+    lastTelemetry = telemetry;
+    renderOverlay(overlayCtx, width, height, lastFrame, telemetry, config.seed, true);
+    audio.updateSync(
+      lastFrame.t * LOOP_SECONDS,
+      paused,
+      lastFrame.signalGain,
+      lastFrame.turbulence,
+    );
+    if (aboutLink) {
+      const txt = lastFrame.signalGain >= 0.15 ? lastFrame.timeloopText : null;
+      if (aboutLink.textContent !== (txt ?? "")) {
+        aboutLink.textContent = txt ?? "";
+      }
+      aboutLink.style.pointerEvents = txt ? "auto" : "none";
+    }
+
+    const elapsed = performance.now() - tStart;
+    smoothFrameMs = smoothFrameMs === 0 ? elapsed : smoothFrameMs * 0.9 + elapsed * 0.1;
+
+    fpsCount++;
+    if (now - fpsStart >= 500) {
+      displayedFps = (fpsCount * 1000) / (now - fpsStart);
+      fpsCount = 0;
+      fpsStart = now;
+    }
+
+    panel.updatePerf({
+      t: (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES,
+      fps: displayedFps,
+      frameMs: smoothFrameMs,
+      gw: swarm.gridWidth,
+      gh: swarm.gridHeight,
+      particles: swarm.particleCount,
+      adapter: gpu.adapterInfo,
+      visible: telemetry.visible,
+      flying: telemetry.flying,
+      parked: telemetry.parked,
+      diag: telemetry.diag,
+    });
+  };
+
+  // Prevent unused type warning
+  const _rtCheck: Partial<AppRuntime> = { gpu, block };
+  void _rtCheck;
+
+  requestAnimationFrame(tick);
+}
+
+main().catch((err) => {
+  showFatal(`NUMOGRAM // FATAL\n\n${err instanceof Error ? err.stack ?? err.message : String(err)}`);
+});
