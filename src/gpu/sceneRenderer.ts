@@ -747,6 +747,7 @@ export class WebGpuSceneRenderer {
         const curBaseAlpha = flare > 0.01 ? alpha : calmAlpha;
         const ca =
           curBaseAlpha *
+          w.currentFade *
           Math.min(1.0, 0.6 + 0.25 * wave(frame.t, c) + (isDom ? 0.15 : 0) + 0.65 * flare);
         drawStatic(
           wi,
@@ -756,9 +757,9 @@ export class WebGpuSceneRenderer {
         drawStatic(
           wi,
           wg.currentArrows[si],
-          pushStyle(col[0], col[1], col[2], Math.min(1.0, ca * 0.95 + 0.2 * flare), wi, 0),
+          pushStyle(col[0], col[1], col[2], Math.min(1.0, ca * 0.95 + 0.2 * flare * w.currentFade), wi, 0),
         );
-        if (w.detail > 0 && dyn.vertexCount < MAX_DYNAMIC_VERTS - 800) {
+        if (w.detail > 0 && w.currentFade > 0.01 && dyn.vertexCount < MAX_DYNAMIC_VERTS - 800) {
           const key = syzygyKey(s);
           const path = lay.currents.get(key)!;
           const head = Math.min(0.45, (lay.r * 0.6) / path.length);
@@ -786,7 +787,7 @@ export class WebGpuSceneRenderer {
               PALE[0],
               PALE[1],
               PALE[2],
-              alpha * w.detail * Math.min(1.0, 0.88 + 0.2 * flare),
+              alpha * w.detail * w.currentFade * Math.min(1.0, 0.88 + 0.2 * flare),
               wi,
               0,
             ),

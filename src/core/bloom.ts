@@ -1149,6 +1149,7 @@ export class BloomScene implements Scene {
       suppress: number | null,
       depth: number,
       flareTarget: number | null = null,
+      currentFade = 0.0,
     ) => {
       const TScreen = T.then(cam);
       const sigma = TScreen.scale(this.lay.centre);
@@ -1203,6 +1204,7 @@ export class BloomScene implements Scene {
         crossingPair: crossing.pair,
         flareCurrentIdx: flareTarget !== null ? flareCurIdx : -1,
         flareEnv,
+        currentFade,
         dialSpins,
         zoneLums,
         zoneScreenR,
@@ -1491,12 +1493,14 @@ export class BloomScene implements Scene {
       });
     };
 
+    // Thick current arrows fade up across each segment; a world arrives with them at zero.
+    const currentFade = ramp(u, 0.0, SEG_HOLDS[seg]);
     if (g <= 0.0) {
-      emitWhole(zoomStageXf, 1.0, null, 0, target);
+      emitWhole(zoomStageXf, 1.0, null, 0, target, currentFade);
     } else {
       const outerA = 1.0 - ramp(g, 0.35, 0.8);
       if (outerA > 0.01) {
-        emitWhole(this.zoom.outer(g, target).then(zoomStageXf), outerA, target, 0, target);
+        emitWhole(this.zoom.outer(g, target).then(zoomStageXf), outerA, target, 0, target, currentFade);
       } else if (g < 0.96) {
         // Keep the dive-portal anchor alive past outer fade until the inset matching zone takes over
         const outerChamber = this.zoom.outer(g, target).then(zoomStageXf);

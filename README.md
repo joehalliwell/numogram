@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 101 Vitest unit + WGSL hygiene tests
+just test      # 102 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -126,6 +126,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   4-generation trees (`Gen 1 → Gen 2 → Gen 3 → Gen 4`) branching from peripheral stamp vertices.
   Across Bar 8 (`beatsBeforeLaunch: 4 → 0`) the entire 4-generation crown smoothly coils inward
   below `TRACK_R` before the 1-beat dive launches out of it.
+- **Current fade-up**: the thick current arrows (bands, heads, flow dots) scale by
+  `currentFade = ramp(u, 0, hold)`, rising from `0` at landing to full by launch. Miniatures and the
+  dive child carry `0`, so each world arrives with its currents already at zero.
 - **Plunge dive + stiff spring catch**: `diveCurve` is a cubic Hermite in log-depth `g` leaving the
   coil at `DIVE_LAUNCH_VEL = 0.25 / beat` and accelerating all the way down (`g'' > 0`, no braking
   crawl) into `g = 1` at a steep `DIVE_IMPACT_VEL = 1.8 / beat`; the spring's overshoot peaks inside

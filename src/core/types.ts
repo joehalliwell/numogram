@@ -74,6 +74,8 @@ export interface WholeDraw {
   readonly crossingPair: readonly [number, number];
   readonly flareCurrentIdx: number;
   readonly flareEnv: number;
+  /** Thick current arrows' fade-up over the segment (0 for miniatures and the dive child). */
+  readonly currentFade: number;
   readonly dialSpins: readonly number[];
   readonly zoneLums: readonly number[];
   readonly zoneScreenR: readonly number[];

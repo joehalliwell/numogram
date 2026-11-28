@@ -964,4 +964,37 @@ describe("bloom garden and scene", () => {
     expect(overlayLocked({ ...rest, signalGain: 2.5 })).toBe(false);
     expect(overlayLocked({ ...rest, signalGain: 0.4 })).toBe(false);
   });
+  it("fades the thick current arrows up over each segment, starting every new world at zero", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (let seg = 0; seg < 3; seg++) {
+      const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+      const launchBeat = SEG_HOLDS[seg] * segBeats;
+      const at = (beat: number) => {
+        const t = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(t, Math.round(t * N), A, 1, false);
+      };
+      let prev = -1;
+      for (let beat = 0.25; beat < launchBeat; beat += 0.5) {
+        const f = at(beat);
+        const root = f.wholes[0];
+        expect(root.flareCurrentIdx).toBeGreaterThanOrEqual(0);
+        expect(root.currentFade).toBeGreaterThanOrEqual(prev);
+        prev = root.currentFade;
+        // Miniatures are future worlds: their currents wait until they become the root
+        for (const w of f.wholes.slice(1)) expect(w.currentFade).toBe(0);
+      }
+      expect(at(1.0).wholes[0].currentFade).toBeLessThan(0.05); // subdued at the start
+      const mid = at(launchBeat / 2).wholes[0].currentFade;
+      expect(mid).toBeGreaterThan(0.3);
+      expect(mid).toBeLessThan(0.7);
+      expect(at(launchBeat - 0.05).wholes[0].currentFade).toBeGreaterThan(0.98); // full by the dive
+      // During the dive the child (next root) already carries zero, so landing is continuous
+      const dive = at(launchBeat + 0.5);
+      const children = dive.wholes.filter((w) => w.flareCurrentIdx < 0);
+      expect(children.length).toBeGreaterThan(0);
+      for (const w of children) expect(w.currentFade).toBe(0);
+    }
+  });
 });
