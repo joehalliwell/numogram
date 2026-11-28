@@ -164,8 +164,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   `swarm_display.wgsl`, so camera pan/zoom/twist/bounce causes zero swarm raster churn.
 - **Crisis follows the active zone**: the crisis (zone flare, drain of the rest, suction `targetPull`,
   crisis sprouts and branching, flaring current) runs on per-zone weights. The exit zone hosts it from
-  landing; at `ACTIVE_HANDOVER = 0.75` (Bar 7) it crossfades to the new target over `HANDOVER_BEATS = 2`,
-  the suction centre gliding across so the mass streams to the target before the Bar 8 lock and dive.
+  landing; at `ACTIVE_HANDOVER = 0.5` (mid-segment) it crossfades to the new target over
+  `HANDOVER_BEATS = 2`, the suction centre gliding across so the mass streams to the target.
 - **Pass-through wormhole flow**: during the dive the singularity sweeps tens of cells/frame through
   chamber space (the pan unwinds to centre), far past the tracking ceiling. The flow is therefore the
   exact frame-to-frame map `p' = w + zoomRatio·R·(p − w_prev)`, starting on the first dive frame, so
@@ -187,8 +187,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   separate Canvas 2D layer driven by live GPU zone telemetry (confidence = `resolved / (resolved + flying)`).
 - **Active zone** (`ZoneAnchor.active`): outside startup there is always exactly one: the dive target
   while diving (outer box, then its inset via the zero-gap handoff); otherwise the crisis zone: the zone
-  we came through, then the new target, switching `ACTIVE_LAG_BEATS = 1.5` after the Bar 7 handover
-  crossfade's midpoint, as though the detector were inferring the crisis from the flow. Its reticle is always drawn, even
+  we came through, then the new target once the crisis there has become visible (its level
+  `pre · x` reaches `ACTIVE_VISIBLE = 0.2`), so the reticle trails the handover like a detector
+  catching up with the flow (beat ~17.3 of 32; ~31 in the long first segment). Its reticle is always drawn, even
   while the rest of the overlay has lost lock, never drops out, keeps a legible minimum size
   (`ACTIVE_MIN_R`), and is drawn as a double box (second box 4px outside the first).
 - `overlayLocked(frame)` gates the rest of the layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),

@@ -5,7 +5,7 @@ import {
   CHAMBER_OVERSCAN,
   ACQUIRE_BEATS,
   ACTIVE_HANDOVER,
-  ACTIVE_LAG_BEATS,
+  ACTIVE_VISIBLE,
   HANDOVER_BEATS,
   FORM_LAG,
   DIVE_IMPACT_VEL,
@@ -260,9 +260,9 @@ describe("bloom garden and scene", () => {
     const tCrisis = (baseBeat + 23.0) / LOOP_BEATS;
     const fCrisis = scene.buildFrame(tCrisis, Math.round(tCrisis * totalFrames), 16 / 9, 1, false);
     expect(fCrisis.wholes[0].flareEnv).toBeGreaterThan(0.4);
-    // Before the Bar 7 handover the crisis runs on the exit zone (7), the active zone
-    expect(current(SYZYGIES[fCrisis.wholes[0].flareCurrentIdx])).toBe(7);
-    expect(fCrisis.wholes[0].zoneLums[7]).toBeGreaterThan(1.1);
+    // After the mid-segment handover the crisis runs on the new target (5)
+    expect(current(SYZYGIES[fCrisis.wholes[0].flareCurrentIdx])).toBe(5);
+    expect(fCrisis.wholes[0].zoneLums[5]).toBeGreaterThan(1.1);
     expect(fCrisis.turbulence).toBeGreaterThan(0.2);
     // By Bar 6, peripheral tracking loss + suction is already clearly underway (> 0.35)
     expect(fCrisis.targetPull).not.toBeNull();
@@ -662,7 +662,7 @@ describe("bloom garden and scene", () => {
         flying: 20000, // heavy incoming suction stream around every zone
       }));
       const reticles = resolveReticles(floodZones, 16 / 9, 0, kc, fc.signalGain);
-      const crisisZone = beatOff < 24 ? 7 : 5; // exit zone hosts the crisis until the Bar 7 handover
+      const crisisZone = beatOff < 16 ? 7 : 5; // exit zone hosts the crisis until the mid-segment handover
       const activeHit = reticles.find((r) => r.anchor.zone === crisisZone);
       expect(activeHit).toBeDefined();
       expect(activeHit!.reticle.zoneLabel).toBe(String(crisisZone));
@@ -1355,16 +1355,13 @@ describe("bloom garden and scene", () => {
       if (!overlayLocked(f)) expect(shown.every((r) => r.anchor.active)).toBe(true);
       // Which zone: the dive target while diving, the zone we came through after landing, then the new target
       const seg = segOf(t);
-      const b = (t - SEG_BOUNDS[seg]) * LOOP_BEATS;
       if (f.wormhole?.kind === "dive") expect(act[0].zone).toBe(ROUTE[seg]);
       else {
-        // Hands over from the zone we came through to the new target halfway through the segment
-        // The reticle lags the crisis, as if inferring it from the flow
-        const half =
-          ACTIVE_HANDOVER * (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS + HANDOVER_BEATS / 2 + ACTIVE_LAG_BEATS;
-        expect(Number.isFinite(half)).toBe(true);
-        if (b < half - 0.1) expect(act[0].zone).toBe(ROUTE[(seg + 2) % 3]);
-        else if (b > half + 0.1) expect(act[0].zone).toBe(ROUTE[seg]);
+        // The reticle follows the crisis once it becomes visible on the new target
+        const lvl = f.zoneAnchors.find((a) => a.zone === ROUTE[seg] && !a.diveTarget)?.activeLevel ?? 0;
+        expect(Number.isFinite(ACTIVE_VISIBLE)).toBe(true);
+        if (lvl < ACTIVE_VISIBLE - 0.01) expect(act[0].zone).toBe(ROUTE[(seg + 2) % 3]);
+        else if (lvl > ACTIVE_VISIBLE + 0.01) expect(act[0].zone).toBe(ROUTE[seg]);
       }
     }
     // Startup: no active zone while the rig is still locking on
@@ -1464,10 +1461,10 @@ describe("bloom garden and scene", () => {
       check(10, exit, target);
       check(h0 - 0.5, exit, target);
       check(h0 + HANDOVER_BEATS + 0.25, target, exit);
-      // ...but the active reticle is still analysing the flow: it stays on the exit zone a moment longer
-      const lagged = at(h0 + HANDOVER_BEATS + 0.25);
-      expect(ACTIVE_LAG_BEATS).toBeGreaterThan(0.75);
-      expect(lagged.zoneAnchors.find((a) => a.active)?.zone).toBe(exit);
+      // The reticle trails the handover: still on the exit zone as the crossfade starts...
+      expect(at(h0 + 0.1).zoneAnchors.find((a) => a.active)?.zone).toBe(exit);
+      // ...and on the target once its crisis is visible there
+      expect(at(h0 + HANDOVER_BEATS + 1.0).zoneAnchors.find((a) => a.active)?.zone).toBe(target);
       // Mid-crossfade the suction glides between the two
       const mid = at(h0 + HANDOVER_BEATS / 2);
       const pe = mapWhole(mid.wholes[0].ops, lay.pos[exit]);
