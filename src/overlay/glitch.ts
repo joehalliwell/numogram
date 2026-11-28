@@ -2,7 +2,7 @@
 
 import { hnoise } from "../core/anim";
 import { ROLE_MIN, ROLE_SIZE, ramp } from "../core/droste";
-import type { ZoneAnchor, ZoneMeasurement } from "../core/types";
+import type { SceneFrame, ZoneAnchor, ZoneMeasurement } from "../core/types";
 
 export interface GlitchState {
   readonly conf: number;
@@ -108,6 +108,16 @@ export function computeReticle(
 }
 
 export const MIN_OVERLAY_GAIN = 0.68;
+
+/**
+ * Whether the analysis overlay holds lock this frame. Lost below MIN_OVERLAY_GAIN, at preamp
+ * saturation (>= 2.0), and while the camera punches through the singularity (Phase B,
+ * wormhole zoomRatio > 1): the detector cannot hold a target it is passing through.
+ */
+export function overlayLocked(frame: Pick<SceneFrame, "signalGain" | "wormhole">): boolean {
+  if (frame.signalGain < MIN_OVERLAY_GAIN || frame.signalGain >= 2.0) return false;
+  return !(frame.wormhole && frame.wormhole.zoomRatio > 1.0);
+}
 
 /**
  * Resolves all active reticles for a frame, keeping any active dive-target reticle

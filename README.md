@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 100 Vitest unit + WGSL hygiene tests
+just test      # 101 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -126,8 +126,10 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   4-generation trees (`Gen 1 → Gen 2 → Gen 3 → Gen 4`) branching from peripheral stamp vertices.
   Across Bar 8 (`beatsBeforeLaunch: 4 → 0`) the entire 4-generation crown smoothly coils inward
   below `TRACK_R` before the 1-beat dive launches out of it.
-- **Physical dive + stiff spring catch**: `diveCurve` runs a rapid-accel / rapid-decel transit in
-  log-depth `g` arriving at `g = 1` with nonzero impact velocity `DIVE_IMPACT_VEL = 0.36 / beat`.
+- **Plunge dive + stiff spring catch**: `diveCurve` is a cubic Hermite in log-depth `g` leaving the
+  coil at `DIVE_LAUNCH_VEL = 0.25 / beat` and accelerating all the way down (`g'' > 0`, no braking
+  crawl) into `g = 1` at a steep `DIVE_IMPACT_VEL = 1.8 / beat`; the spring's overshoot peaks inside
+  the black quench.
   `landingBounce(b)` is the exact unit-impulse response of a stiff damped harmonic oscillator
   (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.30`), matched $C^1$ in log-scale and twist
   velocity across the landing and returning to exact `0` at `b = 0` for seam closure.
@@ -156,6 +158,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 ### Overlay (`src/overlay/glitch.ts`, `src/overlay/overlayRenderer.ts`)
 - Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane text on a
   separate Canvas 2D layer driven by live GPU zone telemetry (confidence = `resolved / (resolved + flying)`).
+- `overlayLocked(frame)` gates the whole layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),
+  and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`).
 
 ### Export (`src/export/exporter.ts`)
 - Deterministic offline WebGPU render-and-capture for PNG stills, 5 s clips, and seamless 48 s MP4

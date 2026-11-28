@@ -44,7 +44,8 @@ import type {
 
 export const HOLD = 0.15;
 export const CHAMBER_OVERSCAN = 1.72;
-export const DIVE_IMPACT_VEL = 0.36; // physical log-depth velocity at g = 1 impact (beats^-1)
+export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
+export const DIVE_LAUNCH_VEL = 0.25; // log-depth velocity leaving the Bar 8 coil (beats^-1)
 export const SPRING_OMEGA_N = 8.4;   // heavy stiff damped detent natural frequency (rad / beat, ~3.1 Hz)
 export const SPRING_ZETA = 0.30;     // underdamped mechanical spring ratio
 export const PHRASE_BEATS = 32; // 8-bar 140 BPM macro cycle (~13.71 s)
@@ -101,20 +102,17 @@ export const AMBER: RGB = [1.0, 0.64, 0.2];
 export const PALE: RGB = [1.0, 0.88, 0.68];
 
 /**
- * Physical rapid-accel / rapid-decel dive transit in log-magnification depth g in [0, 1]:
- * fierce initial thrust -> high peak plunge velocity (~2.7 / beat) -> hard braking deceleration
- * arriving at g = 1 with exact residual impact velocity DIVE_IMPACT_VEL into the stiff spring detent.
+ * Plunge transit in log-magnification depth g in [0, 1]: a cubic Hermite leaving the Bar 8 coil at
+ * DIVE_LAUNCH_VEL and accelerating the whole way down (g'' > 0 throughout, no braking crawl), arriving
+ * at g = 1 with steep impact velocity DIVE_IMPACT_VEL into the stiff spring detent.
  */
 export function diveCurve(u: number, hold: number): number {
   if (u <= hold) return 0.0;
   if (u >= 1.0) return 1.0;
   const s = (u - hold) / (1.0 - hold);
-  const k = 5.4;
-  const s0 = 0.34;
-  const t0 = Math.tanh(-s0 * k);
-  const t1 = Math.tanh((1.0 - s0) * k);
-  const sig = (Math.tanh((s - s0) * k) - t0) / (t1 - t0);
-  return 0.825 * sig + 0.175 * s * s;
+  const s2 = s * s;
+  const s3 = s2 * s;
+  return DIVE_LAUNCH_VEL * (s3 - 2 * s2 + s) + (3 * s2 - 2 * s3) + DIVE_IMPACT_VEL * (s3 - s2);
 }
 
 /**
@@ -708,15 +706,20 @@ export class BloomScene implements Scene {
     for (let i = 0; i < N; i++) {
       raw[i] = this.measureMassCentroid(i / N);
     }
+    // Mirror the live loop (main.ts): the tracker recentres cleanly when each dive lands.
+    const landsAt = (i: number) =>
+      this.descent(((i - 1 + N) % N) / N).g > 0.0 && this.descent(i / N).g <= 0.0;
+    const step = (i: number): Vec2 => {
+      if (landsAt(i)) kf.reset(cx, cy);
+      return kf.update(raw[i][0], raw[i][1], dt);
+    };
     // 2 warm-up laps so steady-state velocity & position close seamlessly across t=0 / t=1
     for (let lap = 0; lap < 2; lap++) {
-      for (let i = 0; i < N; i++) {
-        kf.update(raw[i][0], raw[i][1], dt);
-      }
+      for (let i = 0; i < N; i++) step(i);
     }
     const track: Vec2[] = new Array(N);
     for (let i = 0; i < N; i++) {
-      track[i] = kf.update(raw[i][0], raw[i][1], dt);
+      track[i] = step(i);
     }
     this.kalmanTrack = track;
   }

@@ -8,7 +8,7 @@ import type {
   TextAnchor,
   TextOp,
 } from "../core/types";
-import { MIN_OVERLAY_GAIN, computeGlitch, resolveReticles } from "./glitch";
+import { computeGlitch, overlayLocked, resolveReticles } from "./glitch";
 
 const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
 const FONT_FAMILY =
@@ -164,7 +164,7 @@ export function renderOverlay(
   if (clear) {
     ctx.clearRect(0, 0, width, height);
   }
-  if (frame.signalGain < MIN_OVERLAY_GAIN || frame.signalGain >= 2.0) {
+  if (!overlayLocked(frame)) {
     return;
   }
   const h = height;

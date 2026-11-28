@@ -20,7 +20,7 @@ import {
 import { ROUTE } from "../src/core/droste";
 import { Layout } from "../src/core/layout";
 import { SYZYGIES, ZONES, current } from "../src/core/model";
-import { computeReticle, resolveReticles } from "../src/overlay/glitch";
+import { computeReticle, overlayLocked, resolveReticles } from "../src/overlay/glitch";
 
 describe("bloom garden and scene", () => {
   const lay = new Layout(16 / 9);
@@ -309,7 +309,7 @@ describe("bloom garden and scene", () => {
     expect(fEarlyDive.wormhole).not.toBeNull();
     expect(fEarlyDive.wormhole!.zoomRatio).toBeLessThan(0.88);
     expect(fEarlyDive.wormhole!.zoomRatio).toBeGreaterThan(0.72);
-    const tMidDive = (baseBeat + 31.45) / LOOP_BEATS;
+    const tMidDive = (baseBeat + 31.8) / LOOP_BEATS;
     const fMidDive = scene.buildFrame(tMidDive, Math.round(tMidDive * totalFrames), 16 / 9, 1, false);
     expect(fMidDive.wormhole).not.toBeNull();
     expect(fMidDive.wormhole!.zoomRatio).toBeGreaterThan(1.08);
@@ -425,23 +425,25 @@ describe("bloom garden and scene", () => {
       expect(prevDur).toBeGreaterThanOrEqual(curDur - 1e-9);
     }
 
-    // Physical rapid-accel / rapid-decel dive profile arriving at g=1 with exact DIVE_IMPACT_VEL
+    // Plunge profile: accelerates all the way down (no decelerating crawl into the landing)
+    // and arrives at g=1 with a steep DIVE_IMPACT_VEL that the stiff spring catch absorbs.
     expect(diveCurve(0.0, 0.2)).toBe(0);
     expect(diveCurve(0.2, 0.2)).toBe(0);
-    expect(diveCurve(0.6, 0.2)).toBeGreaterThan(0.55);
-    expect(diveCurve(0.88, 0.2)).toBeGreaterThan(0.92);
+    expect(diveCurve(0.6, 0.2)).toBeLessThan(0.4); // back-loaded: under 40% depth at mid-dive
     expect(diveCurve(1.0, 0.2)).toBe(1);
     const impactSlope = (diveCurve(1.0, 0.0) - diveCurve(1.0 - 1e-4, 0.0)) / 1e-4;
     expect(impactSlope).toBeCloseTo(DIVE_IMPACT_VEL, 2);
+    expect(DIVE_IMPACT_VEL).toBeGreaterThan(1.5);
     let prev = 0;
-    let maxSlope = 0;
+    let prevSlope = -Infinity;
     for (let i = 1; i <= 100; i++) {
-      const g = diveCurve(i / 100, 0.15);
+      const g = diveCurve(i / 100, 0.0);
+      const slope = (g - prev) * 100;
       expect(g).toBeGreaterThanOrEqual(prev - 1e-12);
-      maxSlope = Math.max(maxSlope, (g - prev) * 100 * 0.85);
+      expect(slope).toBeGreaterThanOrEqual(prevSlope - 1e-9); // never decelerates
+      prevSlope = slope;
       prev = g;
     }
-    expect(maxSlope).toBeGreaterThan(2.3);
   });
 
   it("flashes on startup with smooth lock-on by default, and adds AGC stutters when gainFlicker is enabled", () => {
@@ -924,5 +926,42 @@ describe("bloom garden and scene", () => {
       const sy = (-ci.m10 * dx + ci.m00 * dy) / det - 0.5;
       expect(Math.hypot(sx, sy)).toBeLessThan(0.02);
     }
+  });
+  it("drops the overlay out as the camera punches through the singularity", () => {
+    // Phase A (pinch) keeps the target locked; Phase B (zoomRatio > 1, punch-through) loses lock
+    // entirely until the post-landing gain ramp brings the overlay back.
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (let seg = 0; seg < 3; seg++) {
+      const target = ROUTE[seg % ROUTE.length];
+      const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
+      const kLaunch = Math.floor((SEG_BOUNDS[seg] + SEG_HOLDS[seg] * span) * N);
+      let pinchLocked = 0;
+      let punchFrames = 0;
+      for (let k = kLaunch; k < Math.round(SEG_BOUNDS[seg + 1] * N); k++) {
+        const f = scene.buildFrame(k / N, k, A, 1, false);
+        if (!f.wormhole) continue;
+        const zones = f.zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 }));
+        const shown = overlayLocked(f)
+          ? resolveReticles(zones, A, 0, k, f.signalGain).filter((r) => r.anchor.zone === target)
+          : [];
+        if (f.wormhole.zoomRatio < 1) {
+          expect(overlayLocked(f)).toBe(true);
+          expect(shown.length).toBeGreaterThan(0);
+          pinchLocked++;
+        } else {
+          expect(overlayLocked(f)).toBe(false);
+          punchFrames++;
+        }
+      }
+      expect(pinchLocked).toBeGreaterThan(0);
+      expect(punchFrames).toBeGreaterThan(0);
+    }
+    // Steady state is locked; saturation and quench are not
+    const rest = scene.buildFrame(0.2, 288, A, 1, false);
+    expect(overlayLocked(rest)).toBe(true);
+    expect(overlayLocked({ ...rest, signalGain: 2.5 })).toBe(false);
+    expect(overlayLocked({ ...rest, signalGain: 0.4 })).toBe(false);
   });
 });

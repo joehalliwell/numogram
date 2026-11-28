@@ -8,6 +8,7 @@ import { exportStillPng, exportVideoMp4 } from "./export/exporter";
 import { type GpuContext, initWebGpu } from "./gpu/context";
 import { WebGpuSceneRenderer } from "./gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
+import { overlayLocked } from "./overlay/glitch";
 import { renderOverlay } from "./overlay/overlayRenderer";
 import { DebugPanel } from "./ui/debugPanel";
 
@@ -498,8 +499,7 @@ async function main(): Promise<void> {
       lastFrame.turbulence,
     );
     if (aboutLink) {
-      const txt =
-        lastFrame.signalGain >= 0.68 && lastFrame.signalGain < 2.0 ? lastFrame.timeloopText : null;
+      const txt = overlayLocked(lastFrame) ? lastFrame.timeloopText : null;
       if (aboutLink.textContent !== (txt ?? "")) {
         aboutLink.textContent = txt ?? "";
       }
