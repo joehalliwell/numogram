@@ -7,7 +7,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Where things stand
 - The project is a standalone **TypeScript + WebGPU** web app (Vite + Vitest + `@webgpu/types` +
   `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
-- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (112 Vitest unit +
+- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (113 Vitest unit +
   WGSL static hygiene tests); production check: `just build` (`tsc --noEmit && vite build`).
 - Loop & pacing: `48 s` = `112 beats` at `140 BPM` (`1440` exact frames at `30 fps`), 3 dives
   closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1 stiff

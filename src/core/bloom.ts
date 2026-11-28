@@ -46,10 +46,12 @@ import type {
 export const HOLD = 0.15;
 export const CHAMBER_OVERSCAN = 1.72;
 export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
+export const ACQUIRE_START = 1.5; // the front starts spreading once the unfurled diagram is in view...
+export const FORM_LAG = 0.75;     // ...and a zone's reticle appears this long after the front reaches it
 export const ACQUIRE_BEATS = 5.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1 + Beat 1)
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_START = 0.5;   // unfurl begins as the black quench lifts...
-export const EXPAND_BEATS = 5.0;   // ...and completes with tracking acquisition (Bar 2 Beat 2)
+export const EXPAND_BEATS = 2.5;   // ...and the forms are fully open by mid Bar 1
 export const EXPAND_FROM = 0.04;   // diagram scale at the instant of landing
 export const DIVE_LAUNCH_VEL = 0.25; // log-depth velocity leaving the Bar 8 coil (beats^-1)
 export const SPRING_OMEGA_N = 8.4;   // heavy stiff damped detent natural frequency (rad / beat, ~3.1 Hz)
@@ -667,9 +669,14 @@ export class BloomScene implements Scene {
    * Post-landing acquisition front in layout units around the remerged zone, or null once the whole
    * diagram is tracked (or with no landing, i.e. cold boot).
    */
-  private acquireFront(seg: number, u: number, g: number, landed: boolean): { zone: number; r: number; soft: number } | null {
+  private acquireFront(
+    seg: number,
+    u: number,
+    g: number,
+    landed: boolean,
+  ): { zone: number; r: number; formed: number; soft: number } | null {
     const b = u * SEG_BEATS[seg];
-    if (!landed || g > 0.0 || b >= ACQUIRE_BEATS) return null;
+    if (!landed || g > 0.0 || b >= ACQUIRE_BEATS + FORM_LAG) return null;
     const zone = this.remergeZone(seg);
     const p0 = this.lay.pos[zone];
     let reach = 0;
@@ -677,7 +684,13 @@ export class BloomScene implements Scene {
     // Starts just around the remerged zone's capsule, ends beyond every zone + its sprout crown
     const r0 = this.lay.r * 1.3;
     const r1 = reach + this.lay.r * 3.0 + ACQUIRE_SOFT;
-    return { zone, r: r0 + (r1 - r0) * ramp(b, 0.0, ACQUIRE_BEATS), soft: ACQUIRE_SOFT };
+    return {
+      zone,
+      r: r0 + (r1 - r0) * ramp(b, ACQUIRE_START, ACQUIRE_BEATS),
+      // Forms take shape behind the front: reticles follow this lagged radius
+      formed: r0 + (r1 - r0) * ramp(b - FORM_LAG, ACQUIRE_START, ACQUIRE_BEATS),
+      soft: ACQUIRE_SOFT,
+    };
   }
 
   private measureMassCentroid(t: number): Vec2 {
@@ -1128,7 +1141,13 @@ export class BloomScene implements Scene {
     }
     const acquireScale = front ? zoomStageXf.scale(this.lay.pos[front.zone]) : 1;
     const acquire = front
-      ? { x: remergeChamber[0], y: remergeChamber[1], r: front.r * acquireScale, soft: front.soft * acquireScale }
+      ? {
+          x: remergeChamber[0],
+          y: remergeChamber[1],
+          r: front.r * acquireScale,
+          formed: front.formed * acquireScale,
+          soft: front.soft * acquireScale,
+        }
       : null;
     if (g > 0.0 && g < 1.0) {
       const dtStep = 1 / (LOOP_SECONDS * 30);
@@ -1381,7 +1400,7 @@ export class BloomScene implements Scene {
         if (depth === 0 && (isDiveTarget || (sigma > 0.3 && alpha > 0.3))) {
           // Attenuate drained non-active zones during crisis so their reticles & numerals drop out cleanly at low local gain
           const acqVis = acquire
-            ? acquireMask(Math.hypot(chX - acquire.x, chY - acquire.y), acquire.r, acquire.soft)
+            ? acquireMask(Math.hypot(chX - acquire.x, chY - acquire.y), acquire.formed, acquire.soft)
             : 1.0;
           const zoneVisAlpha =
             (isDiveTarget || isFlareTarget ? 1.0 : alpha * (1.0 - 0.88 * flareEnv)) * acqVis;

@@ -4,6 +4,7 @@ import {
   BloomScene,
   CHAMBER_OVERSCAN,
   ACQUIRE_BEATS,
+  FORM_LAG,
   DIVE_IMPACT_VEL,
   EXPAND_BEATS,
   EXPAND_FROM,
@@ -1126,26 +1127,35 @@ describe("bloom garden and scene", () => {
       }
       // Acquisition front: centred on the zone, growing, switched off once Bar 1 completes
       let prevR = 0;
-      for (let b = 0.1; b < ACQUIRE_BEATS; b += 0.3) {
+      for (let b = 0.1; b < ACQUIRE_BEATS + FORM_LAG; b += 0.3) {
         const f = at(b);
         expect(f.acquire).not.toBeNull();
         const zc2 = mapWhole(f.wholes[0].ops, lay.pos[zone]);
         expect(Math.hypot(f.acquire!.x - zc2[0], f.acquire!.y - zc2[1])).toBeLessThan(1e-6);
-        expect(f.acquire!.r).toBeGreaterThan(prevR);
+        expect(f.acquire!.r).toBeGreaterThanOrEqual(prevR * 0.99); // chamber scale breathes slightly
+        expect(f.acquire!.formed).toBeLessThanOrEqual(f.acquire!.r + 1e-9); // forms trail the front
         prevR = f.acquire!.r;
       }
-      expect(at(ACQUIRE_BEATS + 0.1).acquire).toBeNull();
-      // Reticles: the remerged zone is tracked early while the far side is still dark...
-      const early = at(3.5); // unfurled enough to emit anchors, front not yet at the far side
-      const own = early.zoneAnchors.find((a) => a.zone === zone)!;
-      expect(own.alpha).toBeGreaterThanOrEqual(0.35);
-      const far = early.zoneAnchors
-        .filter((a) => a.chamberX !== undefined)
-        .reduce((m, a) => (Math.hypot(a.chamberX! - own.chamberX!, a.chamberY! - own.chamberY!) >
-          Math.hypot(m.chamberX! - own.chamberX!, m.chamberY! - own.chamberY!) ? a : m));
-      expect(far.alpha).toBeLessThan(0.35);
-      // ...and every zone is tracked once the front has passed
-      for (const a of at(ACQUIRE_BEATS + 0.2).zoneAnchors) expect(a.alpha).toBeGreaterThanOrEqual(0.35);
+      expect(at(ACQUIRE_BEATS).acquire!.r).toBeGreaterThan(3 * at(0.5).acquire!.r);
+      expect(at(ACQUIRE_BEATS + FORM_LAG + 0.1).acquire).toBeNull();
+      // Reticles appear as each zone's form takes shape: outward from the remerged zone, in order of
+      // distance, spread over time (never all at once), and all present once the window closes.
+      const firstSeen = new Map<number, number>();
+      const windowEnd = ACQUIRE_BEATS + FORM_LAG;
+      for (let b = 0.05; b <= windowEnd + 0.3; b += 0.05) {
+        for (const a of at(b).zoneAnchors) {
+          if (a.alpha >= 0.35 && !firstSeen.has(a.zone)) firstSeen.set(a.zone, b);
+        }
+      }
+      expect(firstSeen.size).toBe(10);
+      const p0 = lay.pos[zone];
+      const order = [...firstSeen.entries()]
+        .map(([z, b]) => ({ z, b, d: Math.hypot(lay.pos[z][0] - p0[0], lay.pos[z][1] - p0[1]) }))
+        .sort((x, y) => x.d - y.d);
+      expect(order[0].z).toBe(zone);
+      for (let i = 1; i < order.length; i++) expect(order[i].b).toBeGreaterThanOrEqual(order[i - 1].b - 0.051);
+      expect(order[order.length - 1].b - order[0].b).toBeGreaterThan(1.0);
+      expect(at(windowEnd + 0.05).acquire).toBeNull();
     }
   });
   it("re-emerges with a smooth camera: no visible spring ringing, one clean hand-back sweep", () => {
@@ -1224,6 +1234,20 @@ describe("bloom garden and scene", () => {
       // Most of the unfurl happens in view, not hidden in the black quench
       expect(sizeAtHalfGain).toBeGreaterThan(0);
       expect(sizeAtHalfGain).toBeLessThan(0.5 * full);
+    }
+  });
+  it("forms the unfurled diagram quickly after the sparse emergence", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (const seg of [1, 2]) {
+      const at = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+      };
+      expect(at(1.0).wholes[0].sigma).toBeLessThan(0.15); // sparse emergence
+      expect(at(2.0).wholes[0].sigma).toBeGreaterThan(0.3); // forms well under way by Beat 3
+      expect(at(EXPAND_BEATS + 0.05).wholes[0].sigma).toBeGreaterThan(0.95);
     }
   });
 });

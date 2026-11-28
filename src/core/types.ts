@@ -143,7 +143,14 @@ export interface SceneFrame {
   readonly targetPull: TargetPull | null;
   readonly wormhole: WormholeFlow | null;
   /** Post-landing tracking acquisition front (chamber space): priority only inside radius r. */
-  readonly acquire: { readonly x: number; readonly y: number; readonly r: number; readonly soft: number } | null;
+  readonly acquire: {
+    readonly x: number;
+    readonly y: number;
+    readonly r: number;
+    /** Lagged radius inside which forms have taken shape: zone reticles appear only within it. */
+    readonly formed: number;
+    readonly soft: number;
+  } | null;
   /** On the landing frame: where the live Kalman tracker re-seeds (chamber centre). */
   readonly kalmanReset: Vec2 | null;
   readonly cameraOp: AffineOp;

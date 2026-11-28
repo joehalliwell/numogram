@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 112 Vitest unit + WGSL hygiene tests
+just test      # 113 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -129,13 +129,16 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Remerge + post-landing bloom-out**: on the landing frame a one-frame flow carries the particle mass
   from the singularity onto the zone the dive passed through, which sits at screen centre and is the
   zoom pivot. The diagram then unfurls out of it in view: `sceneZoom` is multiplied by `EXPAND_FROM → 1`
-  with a log-space smoothstep over beats `EXPAND_START = 0.5` → `EXPAND_BEATS = 5`. Each unfurl frame emits
+  with a log-space smoothstep over beats `EXPAND_START = 0.5` → `EXPAND_BEATS = 2.5` (sparse emergence,
+  forms open by mid Bar 1). Each unfurl frame emits
   a `"carry"` flow, the exact frame-to-frame map `p' = w + (s_k / s_{k-1})·(p − w_prev)`, so the swarm
   is carried open with the geometry instead of flying out to find it (the shader's carry mode keeps
   tracking state; only `"dive"` flows pinch, punch through or drop the overlay).
-- **Tracking acquisition (the reverse of crisis loss)**: over `ACQUIRE_BEATS = 5` a radial
-  front (`frame.acquire`, masked per fragment in `scene.wgsl`) spreads from the remerged zone; priority,
-  and so particles and zone reticles, exist only inside it. The camera hands back from the zone to
+- **Tracking acquisition (the reverse of crisis loss)**: over beats `ACQUIRE_START = 1.5` →
+  `ACQUIRE_BEATS = 5` a radial front (`frame.acquire.r`, masked per fragment in `scene.wgsl`) spreads from
+  the remerged zone; priority, and so particles, exist only inside it. Zone reticles follow a lagged
+  `formed` radius (`FORM_LAG = 0.75` beats), so each appears once its form has taken shape, outward from
+  the remerged zone, never all at once. The camera hands back from the zone to
   whole-diagram tracking in step, with the Kalman held (predict only) until acquisition completes.
 - **Current fade-up**: the thick current arrows (bands, heads, flow dots) scale by
   `currentFade = ramp(u, 0, hold)^1.5`, rising from `0` at landing to full by launch. Miniatures and the
