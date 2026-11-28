@@ -7,7 +7,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Where things stand
 - The project is a standalone **TypeScript + WebGPU** web app (Vite + Vitest + `@webgpu/types` +
   `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
-- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (125 Vitest unit +
+- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (127 Vitest unit +
   WGSL static hygiene tests); production check: `just build` (`tsc --noEmit && vite build`).
 - Loop & pacing: `48 s` = `112 beats` at `140 BPM` (`1440` exact frames at `30 fps`), 3 dives
   closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1 stiff
@@ -17,7 +17,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   dive → Beat 1 carries the overdrive through and eases back to normal (no dip; a white frame only with
   `FLASH` on).
 - Camera: heavy constant-velocity `KalmanTracker2D` tracks the live GPU intensity-weighted
-  (`prio²`) particle center of mass 1:1 inside a `1.72×` overscanned chamber (predict every tick,
+  (`prio²`) particle center of mass 1:1 inside a `2.0×` overscanned chamber (predict every tick,
   update only on fresh async telemetry packets). `sceneZoom` runs pre-swarm in chamber space so
   screen-space particle size stays constant on zoom-in; post-swarm camera projection in
   `swarm_display.wgsl` prevents ±1-cell raster churn.
@@ -69,7 +69,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   in `swarm_claim.wgsl` (`-1` has bit 30 set in two's complement!).
 - **WebGPU storage buffer limit:** keep every compute/render pipeline strictly `<= 7` storage
   buffers (8 is the WebGPU default max).
-- **Grid sharpness vs overscan:** keep `CHAMBER_OVERSCAN` (`1.72`) matched across `src/core/bloom.ts`,
+- **Grid sharpness vs overscan:** keep `CHAMBER_OVERSCAN` (`2.0`, headroom for camera roll) matched across `src/core/bloom.ts`,
   `src/gpu/shaders/scene.wgsl`, and `src/gpu/swarmEngine.ts`, and always scale `gh` by
   `CHAMBER_OVERSCAN` in `src/main.ts` so particles stay sharp regardless of overscan or `densityScale`.
 - **Tracking velocity ceiling (`TRACK_R = 4.0`):** any rapid crisis pull-in or geometry shift must

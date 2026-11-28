@@ -44,9 +44,15 @@ import type {
 } from "./types";
 
 export const HOLD = 0.15;
-export const CHAMBER_OVERSCAN = 1.72;
+export const CHAMBER_OVERSCAN = 2.0; // headroom for camera roll + pan
 export const CAMERA_Q_ACC = 0.28;  // camera tracker process noise: lower = heavier, more inertial...
 export const CAMERA_R_MEAS = 0.2;  // ...measurement noise: higher = trusts each centroid less (t50 ~1.6 s)
+export const ALIGN_STRENGTH = 0.6;   // the late servo squares the camera up this fraction of each world's cant
+export const ROLL_SERVO_FRAC = 0.6;  // servo engages this far through the segment (late), releases for the dive
+export const ALIGN_OMEGA = 0.9;      // servo spring (rad/beat)...
+export const ALIGN_ZETA = 0.75;      // ...and its damping while engaged
+export const ROLL_FRICTION = 0.4;    // free-coast friction (1/beat): dive spin carries a few beats past landing
+export const ROLL_DIVE_TORQUE = 0.19; // sin-shaped torque through the dive (~0.12 rad/beat of carried spin)
 export const CAMERA_WANDER = 0.025; // idle drift amplitude (viewport heights) layered on the tracker
 export const PHASE_SPLIT = 0.2;    // dive depth g where the pinch (Phase A) hands over to the punch-through (B)
 export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
@@ -642,6 +648,7 @@ export class BloomScene implements Scene {
   private dustSpecs: DustSpec[] = [];
   private kalmanTrack: Vec2[] = [];
   private kalmanResets = new Set<number>(); // track samples where the tracker re-seeds (landings)
+  private alignTrack: number[] = []; // per-frame camera roll from the inertial square-up spring
 
   constructor(seed = 0, gainFlicker = false, whiteFlash = false) {
     this.seed = seed;
@@ -686,6 +693,7 @@ export class BloomScene implements Scene {
       alpha: rng.uniform(0.04, 0.2),
     }));
     this.buildKalmanTrack();
+    this.buildAlignTrack();
   }
 
   /** Instantaneous intensity-weighted (prio^2) chamber-space particle center of mass. */
@@ -946,20 +954,72 @@ export class BloomScene implements Scene {
     return { theta, scale, xf: this.stageTransform(theta, scale) };
   }
 
+  /** The roll that squares the camera ALIGN_STRENGTH of the way up to a world (toward a multiple of pi). */
+  alignTarget(seg: number): number {
+    const th = STAGE_ANGLES[seg % STAGE_ANGLES.length];
+    return ALIGN_STRENGTH * (Math.round(th / Math.PI) * Math.PI - th);
+  }
+
+  /**
+   * Precomputes the camera roll as one physical system per frame: the dive pumps angular momentum in
+   * (ROLL_DIVE_TORQUE, in the dive's twist direction), the roll coasts through the landing with light
+   * friction, and late in each segment (ROLL_SERVO_FRAC) a damped spring servos it to the world's
+   * square-up target, releasing again before the next dive. Warm-up laps make it exactly periodic.
+   */
+  private buildAlignTrack(): void {
+    const N = Math.round(LOOP_SECONDS * 30);
+    const dtB = LOOP_BEATS / N;
+    const n = STAGE_ANGLES.length;
+    const twistSign = (seg: number) => {
+      const tw =
+        STAGE_ANGLES[(seg + 1) % n] - STAGE_ANGLES[seg % n] - this.zoom.zoneAngle(ROUTE[seg % ROUTE.length]);
+      return tw >= 0 ? 1 : -1;
+    };
+    const cServo = 2 * ALIGN_ZETA * ALIGN_OMEGA;
+    let a = this.alignTarget(0);
+    let v = 0;
+    const out: number[] = new Array(N);
+    for (let lap = 0; lap < 4; lap++) {
+      for (let i = 0; i < N; i++) {
+        const d = this.descent(i / N);
+        const segBeats = SEG_BEATS[d.seg];
+        const b = d.u * segBeats;
+        const launchB = SEG_HOLDS[d.seg] * segBeats;
+        const s0 = ROLL_SERVO_FRAC * segBeats;
+        // Servo engages late, then releases over the last 1.5 beats so the dive spins freely
+        const servo = d.g > 0.0 ? 0.0 : ramp(b, s0, s0 + 2.0) * (1.0 - ramp(b, launchB - 1.5, launchB));
+        const k = ALIGN_OMEGA * ALIGN_OMEGA * servo;
+        const c = ROLL_FRICTION + (cServo - ROLL_FRICTION) * servo;
+        const tau =
+          d.g > 0.0
+            ? ROLL_DIVE_TORQUE * twistSign(d.seg) * Math.sin(Math.PI * Math.min(1.0, (b - launchB) / SWOOP_BEATS))
+            : 0.0;
+        const acc = k * (this.alignTarget(d.seg) - a) - c * v + tau;
+        v += acc * dtB;
+        a += v * dtB;
+        if (lap === 3) out[i] = a;
+      }
+    }
+    this.alignTrack = out;
+  }
+
+  /** Physical camera roll: dive spin, free coast, late square-up servo (sampled from the periodic track). */
+  cameraAlign(t: number): number {
+    const N = this.alignTrack.length;
+    if (N === 0) return 0;
+    const u = (((t % 1) + 1) % 1) * N;
+    const i0 = Math.floor(u) % N;
+    const f = u - Math.floor(u);
+    return this.alignTrack[i0] + (this.alignTrack[(i0 + 1) % N] - this.alignTrack[i0]) * f;
+  }
+
   cameraAngle(t: number): number {
-    if (t <= 0.0 || t >= 1.0) return 0.0;
+    const align = this.cameraAlign(t);
+    if (t <= 0.0 || t >= 1.0) return align;
     // Slow whole-cycle camera twist even at rest (zero at t=0/t=1 loop seam, zero judder)
     const restTwist = 0.085 * osc(t, 2) + 0.035 * osc(t, 3);
-    const d = this.descent(t);
-    if (d.g <= 0.0 || d.g >= 1.0) return restTwist;
-    // Slight plunge torque aligned with the dive's twist, rebounding cleanly back to restTwist at landing
-    const n = STAGE_ANGLES.length;
-    const twist = STAGE_ANGLES[(d.seg + 1) % n] - STAGE_ANGLES[d.seg % n] - this.zoom.zoneAngle(d.target);
-    const sign = twist >= 0 ? 1 : -1;
-    const env = Math.sin(Math.PI * d.g);
-    const plungeTwist = 0.2 * env * env * (1.0 - 0.55 * d.g);
-    const catchRebound = -0.055 * Math.sin(Math.PI * ramp(d.g, 0.58, 1.0)) * d.g;
-    return restTwist + sign * (plungeTwist + catchRebound);
+    // The dive's spin is physical (pumped into the roll track), so it carries on past the landing
+    return align + restTwist;
   }
 
   private camera(
@@ -1075,7 +1135,7 @@ export class BloomScene implements Scene {
     // Post-swarm camera scale stays strictly 1.0 during rest & zoom-in (only brief spring catch & dive judder)
     const sc = (1.0 + jSc) * springScale;
 
-    // Physical chamber-wall guard only (never fires on 16:9 ROUTE nodes inside 1.72x overscan,
+    // Physical chamber-wall guard only (rarely fires inside the 2.0x overscan, even under roll;
     // guarantees zero black borders on any aspect ratio or extreme shock).
     const halfViewW = (0.5 * this.lay.aspect * Math.abs(Math.cos(rot)) + 0.5 * Math.abs(Math.sin(rot))) / sc;
     const halfViewH = (0.5 * this.lay.aspect * Math.abs(Math.sin(rot)) + 0.5 * Math.abs(Math.cos(rot))) / sc;

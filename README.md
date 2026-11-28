@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 125 Vitest unit + WGSL hygiene tests
+just test      # 127 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -43,7 +43,7 @@ crisp analysis superimposed.** Two layers, never confused:
 | Medium | a fixed GPU swarm of particles | Hershey Simplex stroke text (OpenCV's `FONT_HERSHEY_SIMPLEX`) and 1px lines |
 | Colour | monochrome translucent grey → pale | a single orange (`#ff9424`) |
 | Opacity | optical-depth density capped below white (`0.88`) | fully on or off; no semi-transparency, no antialiasing |
-| Resolution | crisp coarse grid (~580 vertical viewport cells inside a `1.72×` overscanned chamber) | pixel-snapped, extremely crisp |
+| Resolution | crisp coarse grid (~580 vertical viewport cells inside a `2.0×` overscanned chamber) | pixel-snapped, extremely crisp |
 | Behaviour | flows, whorls, locks tightly on crisis, loses tracking on shock | jitters, drops out, misclassifies |
 
 ### Hyperstition: allude, never explain
@@ -156,7 +156,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.75`, a single damped catch shown at `LANDING_KICK = 0.5` of the impact), matched $C^1$ in log-scale and twist
   velocity across the landing and returning to exact `0` at `b = 0` for seam closure.
 - **Heavy 2D Kalman camera**: `swarm_step.wgsl` reduces the live intensity-weighted ($\text{prio}^2$)
-  center of mass of active particles in chamber space (`1.72×` overscanned chamber). A constant-velocity
+  center of mass of active particles in chamber space (`2.0×` overscanned chamber). A constant-velocity
   `KalmanTracker2D` (`predict` every tick, `update` only on fresh async GPU packets) tracks that
   center of mass 1:1, with no forced pans: at landing it is moved onto the exit zone (where the landing
   flow carries the mass, and the bloom-out pivot) keeping its momentum (`moveTo`), and simply follows the
@@ -166,7 +166,13 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   centroid, sampled by a C1 Catmull-Rom spline that never interpolates across a re-seed. Focus-pull zoom
   engages only after emergence (`FOCUS_ENGAGE_BEATS`). Live and offline share one tuning,
   `CAMERA_Q_ACC = 0.28` / `CAMERA_R_MEAS = 0.2` (half-covers a step in ~1.6 s, no overshoot); the slow
-  whole-loop rest twist peaks just under ±7°. Post-swarm camera projection runs in
+  whole-loop rest twist peaks just under ±7°.
+- **Physical camera roll** (`buildAlignTrack`, a periodic per-frame simulation): the dive pumps in angular
+  momentum (`ROLL_DIVE_TORQUE`, in the dive's twist direction) that carries through the landing and
+  coasts with light friction (`ROLL_FRICTION`); late in each segment (`ROLL_SERVO_FRAC = 0.6`) a damped
+  spring servos the roll to square the camera up `ALIGN_STRENGTH = 0.6` of the way to the world's nearest
+  landscape orientation, releasing again before the next dive. The overscan was raised to 2.0 so the
+  rolled viewport still has pan headroom. Post-swarm camera projection runs in
   `swarm_display.wgsl`, so camera pan/zoom/twist/bounce causes zero swarm raster churn.
 - **Crisis follows the active zone**: the crisis (zone flare, drain of the rest, suction `targetPull`,
   crisis sprouts and branching, flaring current) runs on per-zone weights. The exit zone hosts it from

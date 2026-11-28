@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LOOP_SECONDS } from "../src/core/anim";
 import {
+  ALIGN_STRENGTH,
+  ROLL_SERVO_FRAC,
   BloomScene,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
@@ -74,11 +76,10 @@ describe("bloom garden and scene", () => {
 
   it("keeps the stage upright during holds and applies transient plunge torque only during dives", () => {
     const scene = new BloomScene(1);
-    // Exact loop closure & upright canonical orientation at t = 0 and t = 1
-    expect(scene.cameraAngle(0.0)).toBeCloseTo(0.0, 6);
-    expect(scene.cameraAngle(1.0)).toBeCloseTo(0.0, 6);
-    // Slow continuous twist & zoom drift even during resting hold (zero judder, exact loop closure)
-    const holdAngles = [0.04, 0.08, 0.14, 0.22].map((t) => scene.cameraAngle(t));
+    // Exact loop closure: the roll at t = 0 and t = 1 match (it carries the square-up across the seam)
+    expect(scene.cameraAngle(0.0)).toBeCloseTo(scene.cameraAngle(1.0), 4);
+    // Slow continuous twist & zoom drift even during resting hold (on top of the square-up roll)
+    const holdAngles = [0.04, 0.08, 0.14, 0.22].map((t) => scene.cameraAngle(t) - scene.cameraAlign(t));
     expect(Math.max(...holdAngles.map(Math.abs))).toBeGreaterThan(0.02);
     expect(Math.max(...holdAngles.map(Math.abs))).toBeLessThan(0.14);
     // Transient torque twists into the dive and rebounds slightly through 0 (orientation correction) before landing
@@ -760,9 +761,9 @@ describe("bloom garden and scene", () => {
     // All 3 resting segments have genuinely distinct orientations (> 0.3 rad apart mod 2pi)
     const angDiff = (a: number, b: number) =>
       Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-    expect(angDiff(angles[0], angles[1])).toBeGreaterThan(0.3);
-    expect(angDiff(angles[1], angles[2])).toBeGreaterThan(0.3);
-    expect(angDiff(angles[2], angles[0])).toBeGreaterThan(0.3);
+    expect(angDiff(angles[0], angles[1])).toBeGreaterThan(0.1); // still distinct after the camera squares up 60%
+    expect(angDiff(angles[1], angles[2])).toBeGreaterThan(0.1); // still distinct after the camera squares up 60%
+    expect(angDiff(angles[2], angles[0])).toBeGreaterThan(0.1); // still distinct after the camera squares up 60%
 
     // Exact loop seam: t = 0 is the t = 1 - eps world (same canonical orientation & layout) collapsed
     // uniformly into the singularity by EXPAND_FROM, ready to bloom out.
@@ -1517,7 +1518,7 @@ describe("bloom garden and scene", () => {
     let maxTwist = 0;
     for (let k = 0; k < 1440; k += 3) maxTwist = Math.max(maxTwist, Math.abs(scene.cameraAngle(k / 1440)));
     expect(maxTwist).toBeGreaterThan((6.3 * Math.PI) / 180);
-    expect(scene.cameraAngle(0)).toBe(0);
+    expect(scene.cameraAngle(0)).toBeCloseTo(scene.cameraAngle(1 - 1e-9), 6); // seamless at the loop seam
   });
   it("keeps the camera drifting through landings and never collapses the swarm to a point", () => {
     // Moving the tracker onto the landed mass keeps its momentum exactly
@@ -1570,5 +1571,38 @@ describe("bloom garden and scene", () => {
       }
       expect(squeeze).toBeGreaterThan(0.5);
     }
+  });
+  it("rolls physically: the dive pumps in spin that coasts past landing, then a late servo squares up", () => {
+    const scene = new BloomScene(0);
+    const N = 1440;
+    const bpf = LOOP_BEATS / N;
+    expect(ALIGN_STRENGTH).toBeGreaterThan(0.4);
+    expect(ALIGN_STRENGTH).toBeLessThan(0.8);
+    for (let seg = 0; seg < 3; seg++) {
+      const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+      const at = (b: number) => scene.cameraAlign(SEG_BOUNDS[seg] + b / LOOP_BEATS);
+      const vel = (b: number) => (at(b + bpf) - at(b)) / bpf;
+      const launch = SEG_HOLDS[seg] * segBeats;
+      const s0 = ROLL_SERVO_FRAC * segBeats;
+      // The dive pumps in angular momentum, which carries through the landing
+      expect(Math.abs(vel(segBeats - 0.05))).toBeGreaterThan(0.05);
+      expect(Math.abs(vel(0.1))).toBeGreaterThan(0.05);
+      // Free coast until late in the segment: friction only, so the spin just bleeds away
+      let prevSpeed = Infinity;
+      for (let b = 0.3; b < s0 - 0.5; b += 0.25) {
+        const sp = Math.abs(vel(b));
+        expect(sp).toBeLessThanOrEqual(prevSpeed + 1e-9);
+        prevSpeed = sp;
+      }
+      // The late servo has squared the camera up to this world before the next dive
+      expect(Math.abs(at(launch - 0.3) - scene.alignTarget(seg))).toBeLessThan(0.01);
+    }
+    // Smooth torque everywhere (no shoves): bounded angular jerk per frame
+    const r = (k: number) => scene.cameraAlign((((k % N) + N) % N) / N);
+    for (let k = 0; k < N; k++) {
+      expect(Math.abs(r(k + 2) - 3 * r(k + 1) + 3 * r(k) - r(k - 1))).toBeLessThan(5e-4);
+    }
+    // Seamless across the loop seam
+    expect(scene.cameraAlign(0)).toBeCloseTo(scene.cameraAlign(1 - 1e-9), 3);
   });
 });
