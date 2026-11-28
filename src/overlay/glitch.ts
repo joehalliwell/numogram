@@ -23,6 +23,8 @@ export interface ReticleLayout {
   readonly zoneLabelAlpha: number;
   readonly lockLevel: number;
   readonly targetBracketHalf: number | null;
+  /** The active zone is drawn as a double box. */
+  readonly double: boolean;
 }
 
 export function computeGlitch(
@@ -106,6 +108,7 @@ export function computeReticle(
     zoneLabelAlpha: showZone ? 1.0 : 0.0,
     lockLevel,
     targetBracketHalf,
+    double: Boolean(a.active),
   };
 }
 

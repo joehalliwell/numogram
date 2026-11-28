@@ -14,6 +14,7 @@ import { type ResolvedReticle, computeGlitch, overlayLocked, resolveReticles } f
 import { layoutHershey } from "./hersheyText";
 
 const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
+const DOUBLE_GAP_PX = 4; // spacing between the active zone's two boxes
 const T_LABEL = TEXT_MEDIUM;
 const T_READ = TEXT_MEDIUM;
 
@@ -172,6 +173,11 @@ function drawReticle(ctx: CanvasRenderingContext2D, h: number, item: ResolvedRet
   const { measurement: zm, anchor: a, glitch: g, reticle: ret } = item;
   const { cx, cy, halfBox: b } = ret;
   drawBox(ctx, h, cx - b, cy - b, cx + b, cy + b);
+  if (ret.double) {
+    // Active zone: second box a few pixels outside the first
+    const gap = DOUBLE_GAP_PX / h;
+    drawBox(ctx, h, cx - b - gap, cy - b - gap, cx + b + gap, cy + b + gap);
+  }
   if (ret.targetBracketHalf !== null) {
     drawTargetBrackets(ctx, h, cx, cy, ret.targetBracketHalf);
   }

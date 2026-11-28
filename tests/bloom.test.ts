@@ -1398,4 +1398,16 @@ describe("bloom garden and scene", () => {
       expect(black).toBeLessThanOrEqual(1);
     }
   });
+  it("marks the active zone with a double box, every other reticle single", () => {
+    const A = 16 / 9;
+    const scene = new BloomScene(0);
+    for (const t of [0.05, 0.3, 0.6, 0.9]) {
+      const k = Math.round(t * 1440);
+      const f = scene.buildFrame(t, k, A, 1, false);
+      const zones = f.zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 }));
+      const shown = resolveReticles(zones, A, 0, k, f.signalGain, overlayLocked(f));
+      expect(shown.some((r) => r.anchor.active)).toBe(true);
+      for (const r of shown) expect(r.reticle.double).toBe(Boolean(r.anchor.active));
+    }
+  });
 });
