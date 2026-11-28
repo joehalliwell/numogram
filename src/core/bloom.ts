@@ -232,7 +232,8 @@ export function lockEnv(u: number, hold: number, g: number, segBeats = PHRASE_BE
  * - Bars 3 .. 7: clean 1.0
  * - Bar 8 Beats 1-3 (3.5 -> 0 beats before launch): sharp overdrive surge 1.0 -> 1.78 (particles blaze on black)
  * - Bar 8 Beat 4 (1-beat dive, g: 0 -> 1): pushes right to preamp rail edge 1.78 -> 1.98 (strictly < 2.0)
- * - Beat 1 of next segment (beatsSinceLand < 1 frame at 30 Hz = 112/1440 beats): exact 1 perfect white frame (3.0)
+ * - Beat 1 of next segment (beatsSinceLand < 1 frame at 30 Hz = 112/1440 beats): 1 perfect white frame (3.0)
+ *   when `whiteFlash` is on (default off: straight into the quench)
  * - Immediate quench (beatsSinceLand < 0.75 beats, ~0.32s): dead black (0.0)
  * - Gain stabilization ramp (0.75 -> 2.0 beats, Bar 1 Beats 1-2, ~0.54s): runs the exact same `stutterRamp` lock-on curve
  *   as cold boot / chamber shock (smooth u^0.55 ramp by default, or 140 BPM AGC hunting when gainFlicker is on),
@@ -245,6 +246,7 @@ export function climaxGain(
   allowRecovery = true,
   seed = 0,
   stutter = false,
+  whiteFlash = false,
 ): number {
   if (g > 0.0) {
     return 1.78 + 0.2 * Math.pow(Math.min(1.0, g), 1.3);
@@ -253,7 +255,7 @@ export function climaxGain(
   const quenchBeats = 0.75; // ~0.32s black quench matching bootGain
   const stabilizeEndBeats = 2.0; // full intensity on Bar 1 Beat 3 (~0.54s ramp)
   if (allowRecovery && beatsSinceLand < stabilizeEndBeats) {
-    if (beatsSinceLand < oneFrameBeats) return 3.0; // exact 1 solid white frame on Beat 1
+    if (beatsSinceLand < oneFrameBeats) return whiteFlash ? 3.0 : 0.0; // optional 1 solid white frame on Beat 1
     if (beatsSinceLand < quenchBeats) return 0.0;   // immediate black quench
     const r = (beatsSinceLand - quenchBeats) / (stabilizeEndBeats - quenchBeats);
     const sec = 0.65 + Math.min(1.0, Math.max(0.0, r)) * (BOOT_SECONDS - 0.65);
@@ -286,17 +288,17 @@ function stutterRamp(sec: number, seed: number, stutter = true): number {
 }
 
 /** Cold-boot rig lock-on envelope (live web pass 0 only): black -> 1-frame white rail flash -> quench -> ramp. */
-export function bootGain(sec: number, seed: number, stutter = true): number {
+export function bootGain(sec: number, seed: number, stutter = true, whiteFlash = false): number {
   if (sec < 0.3) return 0.0;
-  if (sec < 0.335) return 3.0; // 1-frame full-white preamp rail flash
+  if (sec < 0.335) return whiteFlash ? 3.0 : 0.0; // optional 1-frame full-white preamp rail flash
   if (sec < 0.65) return 0.0;  // immediate quench
   if (sec >= BOOT_SECONDS) return 1.0;
   return stutterRamp(sec, seed, stutter);
 }
 
 /** Chamber shock re-lock envelope: 1-frame full-screen white flash -> immediate quench -> thermal blip -> ramp. */
-export function shockGain(sec: number, seed: number, stutter = true): number {
-  if (sec < 0.033) return 3.0; // exact 1 frame at 30 Hz: full-screen white overload flash
+export function shockGain(sec: number, seed: number, stutter = true, whiteFlash = false): number {
+  if (sec < 0.033) return whiteFlash ? 3.0 : 0.0; // optional 1 frame at 30 Hz: full-screen white overload flash
   if (sec < 0.38) return 0.0;  // immediate quench blackout
   if (sec < 0.65) {
     const p = (sec - 0.38) / 0.27;
@@ -586,6 +588,8 @@ export class BloomScene implements Scene {
   public readonly seed: number;
   public readonly schedule: Schedule;
   public gainFlicker: boolean;
+  /** Photosensitivity gate for every 1-frame white flash (boot, shock relock, dive landing); default off. */
+  public whiteFlash: boolean;
 
   private cachedAspect = -1;
   private lay!: Layout;
@@ -596,9 +600,10 @@ export class BloomScene implements Scene {
   private dustSpecs: DustSpec[] = [];
   private kalmanTrack: Vec2[] = [];
 
-  constructor(seed = 0, gainFlicker = false) {
+  constructor(seed = 0, gainFlicker = false, whiteFlash = false) {
     this.seed = seed;
     this.gainFlicker = gainFlicker;
+    this.whiteFlash = whiteFlash;
     this.schedule = Schedule.fromSeed(seed);
     this.ensureAspect(16 / 9);
   }
@@ -973,9 +978,9 @@ export class BloomScene implements Scene {
     const inRelock = relockSec !== undefined && relockSec < BOOT_SECONDS;
     const inBoot = inColdBoot || inRelock;
     const bootG = inRelock
-      ? shockGain(relockSec, this.seed + relockNonce * 131, this.gainFlicker)
+      ? shockGain(relockSec, this.seed + relockNonce * 131, this.gainFlicker, this.whiteFlash)
       : inColdBoot
-        ? bootGain(elapsedSec, this.seed, this.gainFlicker)
+        ? bootGain(elapsedSec, this.seed, this.gainFlicker, this.whiteFlash)
         : 1.0;
     const textGate =
       inRelock && relockSec < 0.42
@@ -1601,12 +1606,15 @@ export class BloomScene implements Scene {
       allowBounce,
       this.seed + seg * 131,
       this.gainFlicker,
+      this.whiteFlash,
     );
+    // Photosensitivity: without whiteFlash, AGC overshoot may never cross the 2.0 white rail.
+    const agcGained = this.whiteFlash ? climaxG * agc : Math.min(1.98, climaxG * agc);
     const signalGain = inBoot
       ? bootG
       : climaxG >= 3.0 || climaxG <= 0.0
         ? climaxG
-        : climaxG * agc;
+        : agcGained;
     const rawFlicker =
       1.0 +
       0.025 * wave(t, 28) -

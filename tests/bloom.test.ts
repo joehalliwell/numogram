@@ -155,7 +155,9 @@ describe("bloom garden and scene", () => {
     expect(climaxGain(0.0, 31.0, 0.0)).toBeCloseTo(climaxGain(0.0, 31.0, 1e-6), 2);
     expect(climaxGain(0.0, 31.99, 0.99)).toBeGreaterThan(1.9);
     expect(climaxGain(0.0, 31.99, 0.99)).toBeLessThan(2.0);
-    expect(climaxGain(31.0, 0.0, 0.0)).toBeGreaterThanOrEqual(3.0);
+    // Landing white flash is optional and off by default: Beat 1 drops straight into the quench
+    expect(climaxGain(31.0, 0.0, 0.0)).toBe(0.0);
+    expect(climaxGain(31.0, 0.0, 0.0, true, 0, false, true)).toBeGreaterThanOrEqual(3.0);
     expect(climaxGain(30.6, 0.4, 0.0)).toBe(0.0);
     // Bar 1 Beat 2 opens below MIN_OVERLAY_GAIN (0.68) while concentrated particles unfurl
     expect(climaxGain(30.0, 1.0, 0.0)).toBeGreaterThan(0.15);
@@ -175,7 +177,9 @@ describe("bloom garden and scene", () => {
 
     // Bar 1 (beats 0..2): 1 perfect white frame on Beat 1 -> black quench -> gain stabilization ramp -> full 1.0 on Beat 3
     const fLand0 = scene.buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
-    expect(fLand0.signalGain).toBeGreaterThanOrEqual(3.0); // 1 perfect white frame on Beat 1
+    expect(fLand0.signalGain).toBe(0); // default: no white flash, straight into the quench
+    const fLand0Flash = new BloomScene(0, false, true).buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
+    expect(fLand0Flash.signalGain).toBeGreaterThanOrEqual(3.0); // opt-in: 1 perfect white frame on Beat 1
     const fLandQuench = scene.buildFrame((baseBeat + 0.25) / LOOP_BEATS, Math.round(((baseBeat + 0.25) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     expect(fLandQuench.signalGain).toBe(0); // immediate black quench
     let prevStabilizeGain = 0;
@@ -320,7 +324,7 @@ describe("bloom garden and scene", () => {
     const fNextBeat1 = scene.buildFrame(tNextBeat1, Math.round(tNextBeat1 * totalFrames), 16 / 9, 1, false);
     expect(fNextBeat1.turbulence).toBe(0);
     expect(fNextBeat1.wholes[0].flareEnv).toBe(0);
-    expect(fNextBeat1.signalGain).toBeGreaterThanOrEqual(3.0);
+    expect(fNextBeat1.signalGain).toBe(0); // white flash off by default
     const tNextQuench = (baseBeat + 32.25) / LOOP_BEATS;
     const fNextQuench = scene.buildFrame(tNextQuench, Math.round(tNextQuench * totalFrames), 16 / 9, 1, false);
     expect(fNextQuench.signalGain).toBe(0);
@@ -447,11 +451,15 @@ describe("bloom garden and scene", () => {
   });
 
   it("flashes on startup with smooth lock-on by default, and adds AGC stutters when gainFlicker is enabled", () => {
-    // Default (gainFlicker = false): keeps the crisp 1-frame startup rail flash + quench, then smooth monotonic ramp (no stutter)
+    // Default (gainFlicker = false, whiteFlash = false): black -> quench -> smooth monotonic ramp, no white frame
     const cleanScene = new BloomScene(0);
     expect(cleanScene.gainFlicker).toBe(false);
+    expect(cleanScene.whiteFlash).toBe(false);
     expect(cleanScene.buildFrame(0.0, 0, 16 / 9, 0, true).signalGain).toBe(0);
-    expect(cleanScene.buildFrame(0.31 / LOOP_SECONDS, 9, 16 / 9, 0, true).signalGain).toBeGreaterThan(2.5);
+    expect(cleanScene.buildFrame(0.31 / LOOP_SECONDS, 9, 16 / 9, 0, true).signalGain).toBe(0);
+    // Opt-in (whiteFlash = true): crisp 1-frame startup rail flash
+    const flashScene = new BloomScene(0, false, true);
+    expect(flashScene.buildFrame(0.31 / LOOP_SECONDS, 9, 16 / 9, 0, true).signalGain).toBeGreaterThan(2.5);
     expect(cleanScene.buildFrame(0.45 / LOOP_SECONDS, 14, 16 / 9, 0, true).signalGain).toBe(0);
     const cleanRampGains = Array.from({ length: 35 }, (_, i) =>
       cleanScene.buildFrame((0.7 + i * 0.1) / LOOP_SECONDS, 21 + i * 3, 16 / 9, 0, true).signalGain,
@@ -477,8 +485,9 @@ describe("bloom garden and scene", () => {
     expect(fMid.bootReveal).toBeLessThan(0.9);
 
     // Early lock-on (0.3s..0.6s): brief white preamp saturation flash out of black
-    const earlyGains = Array.from({ length: 30 }, (_, i) => bootGain(0.25 + i * 0.015, 0));
+    const earlyGains = Array.from({ length: 30 }, (_, i) => bootGain(0.25 + i * 0.015, 0, true, true));
     expect(Math.max(...earlyGains)).toBeGreaterThan(1.2);
+    expect(Math.max(...Array.from({ length: 26 }, (_, i) => bootGain(0.25 + i * 0.015, 0)))).toBe(0);
 
     // Mid-boot (1.5s..2.5s): partial rising signal with stutter dips
     const midGains = Array.from({ length: 60 }, (_, i) => bootGain(0.6 + i / 30, 0));
@@ -507,14 +516,17 @@ describe("bloom garden and scene", () => {
     expect(fLoop.graphEdges.length).toBeGreaterThanOrEqual(10);
 
     // Mid-loop shock/shake: 1-frame full-screen white rail flash -> immediate quench -> stuttering re-lock
-    expect(shockGain(0.0, 0)).toBeGreaterThanOrEqual(3.0);
+    expect(shockGain(0.0, 0)).toBe(0); // white flash off by default
+    expect(shockGain(0.0, 0, true, true)).toBeGreaterThanOrEqual(3.0);
     expect(shockGain(0.04, 0)).toBe(0);
     expect(shockGain(0.25, 0)).toBe(0);
     expect(shockGain(4.5, 0)).toBe(1);
 
     const fFlash = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 0.0, 1);
     expect(fFlash.inBoot).toBe(true);
-    expect(fFlash.signalGain).toBeGreaterThanOrEqual(3.0);
+    expect(fFlash.signalGain).toBe(0);
+    const fFlashOn = new BloomScene(0, true, true).buildFrame(0.5, 1350, 16 / 9, 2, true, 0.0, 1);
+    expect(fFlashOn.signalGain).toBeGreaterThanOrEqual(3.0);
 
     const fQuench = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 0.04, 1);
     expect(fQuench.inBoot).toBe(true);
@@ -995,6 +1007,24 @@ describe("bloom garden and scene", () => {
       const children = dive.wholes.filter((w) => w.flareCurrentIdx < 0);
       expect(children.length).toBeGreaterThan(0);
       for (const w of children) expect(w.currentFade).toBe(0);
+    }
+  });
+  it("never drives the screen to white unless the photosensitivity-gated flash is enabled", () => {
+    // signalGain >= 2.0 is the preamp rail: swarm_display.wgsl washes the whole screen toward white.
+    const A = 16 / 9;
+    const N = 1440;
+    for (const flicker of [false, true]) {
+      const scene = new BloomScene(0, flicker);
+      let peak = 0;
+      for (let k = 0; k < N; k++) {
+        peak = Math.max(peak, scene.buildFrame(k / N, k, A, 0, true).signalGain); // cold boot pass
+        peak = Math.max(peak, scene.buildFrame(k / N, k, A, 1, false).signalGain); // steady loop
+      }
+      for (let i = 0; i < 150; i++) {
+        const sec = i / 30;
+        peak = Math.max(peak, scene.buildFrame(0.5, 720 + i, A, 2, true, sec, 1).signalGain); // shock relock
+      }
+      expect(peak).toBeLessThan(2.0);
     }
   });
 });

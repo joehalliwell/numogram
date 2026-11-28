@@ -7,14 +7,14 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Where things stand
 - The project is a standalone **TypeScript + WebGPU** web app (Vite + Vitest + `@webgpu/types` +
   `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
-- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (102 Vitest unit +
+- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (103 Vitest unit +
   WGSL static hygiene tests); production check: `just build` (`tsc --noEmit && vite build`).
 - Loop & pacing: `48 s` = `112 beats` at `140 BPM` (`1440` exact frames at `30 fps`), 3 dives
   closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1 stiff
   spring settle + gain ramp to full on Beat 3 + whole-system sprouting → Bars 2–7 atrophy elsewhere
   + open 4-generation crisis recursion on the active node + early peripheral tracking loss/suction →
   Bar 8 gravitational singularity collapse + lock → Bar 8 Beat 4 two-phase singularity pass-through
-  dive → Beat 1 exact 1-frame whiteout + quench.
+  dive → Beat 1 black quench (1-frame whiteout only with `FLASH` on).
 - Camera: heavy constant-velocity `KalmanTracker2D` tracks the live GPU intensity-weighted
   (`prio²`) particle center of mass 1:1 inside a `1.72×` overscanned chamber (predict every tick,
   update only on fresh async telemetry packets). `sceneZoom` runs pre-swarm in chamber space so
@@ -23,9 +23,11 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Swarm transport: 100% GPU-resident `tracked-curved` default (`0.1:0.4` speed, `density` optical
   depth capped at `0.92`, `densityScale = 0.38` controlling particle count while keeping constant
   ~580 viewport vertical cells).
-- Audio (`140 BPM` Web Audio synth) and mid-loop gain flicker (`FLICKER`) both default **OFF** and
-  live inside the `Tab` debug pane. Cold boot keeps its crisp 1-frame white rail flash + quench +
-  smooth lock-on even with `FLICKER` off.
+- Audio (`140 BPM` Web Audio synth), mid-loop gain flicker (`FLICKER`) and white flashes (`FLASH`,
+  `?flash=1`) all default **OFF** and live inside the `Tab` debug pane.
+- **Photosensitivity:** `FLASH` (`BloomScene.whiteFlash`) gates every 1-frame white frame (cold boot,
+  shock relock, dive landing). With it off, `signalGain` must never reach the `2.0` white rail, even
+  with `FLICKER` on; a test sweeps the whole loop to enforce it. Keep any new bright effect under it.
 - `MESH-nn` numbering uses `mesh = a(a−1)/2 + b`; it matches two remembered anchors but is
   unverified. Check a CCRU source before treating it as lore.
 

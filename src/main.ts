@@ -86,6 +86,7 @@ async function main(): Promise<void> {
     Math.min(1.5, Number(params.get("density") ?? 0.38) || 0.38),
   );
   const initialFlicker = params.get("flicker") === "1" || params.get("flicker") === "true";
+  const initialFlash = params.get("flash") === "1" || params.get("flash") === "true";
 
   const config: SwarmConfig = {
     seed: initialSeed,
@@ -96,12 +97,13 @@ async function main(): Promise<void> {
 
   let densityScale = initialDensity;
   let gainFlicker = initialFlicker;
+  let whiteFlash = initialFlash;
   let paused = false;
   let frameIdx = 0;
   let loopCount = 0;
   let relockSec: number | undefined = undefined;
   let relockNonce = 0;
-  let scene = new BloomScene(config.seed, gainFlicker);
+  let scene = new BloomScene(config.seed, gainFlicker, whiteFlash);
   let sceneRenderer!: WebGpuSceneRenderer;
   let swarm!: WebGpuSwarmEngine;
   let block = 2;
@@ -199,6 +201,7 @@ async function main(): Promise<void> {
       speedSpec: config.speedSpec,
       densityScale,
       gainFlicker,
+      whiteFlash,
       exportRes: "1440p",
     },
     {
@@ -212,6 +215,11 @@ async function main(): Promise<void> {
         scene.gainFlicker = gainFlicker;
         return gainFlicker;
       },
+      onToggleWhiteFlash: () => {
+        whiteFlash = !whiteFlash;
+        scene.whiteFlash = whiteFlash;
+        return whiteFlash;
+      },
       onSeek: (t) => {
         frameIdx = Math.floor((((t % 1) + 1) % 1) * TOTAL_LOOP_FRAMES);
         liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
@@ -221,7 +229,7 @@ async function main(): Promise<void> {
         let needsReset = false;
         if (partial.seed !== undefined && partial.seed !== config.seed) {
           config.seed = partial.seed;
-          scene = new BloomScene(config.seed, gainFlicker);
+          scene = new BloomScene(config.seed, gainFlicker, whiteFlash);
           loopCount = 0;
           needsRebuild = true;
         }
@@ -313,7 +321,7 @@ async function main(): Promise<void> {
     },
     setSeed(seed: number) {
       config.seed = seed;
-      scene = new BloomScene(seed, gainFlicker);
+      scene = new BloomScene(seed, gainFlicker, whiteFlash);
       rebuildPipeline();
     },
     setTransport(transport: TransportKind) {
