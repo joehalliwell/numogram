@@ -42,7 +42,7 @@ crisp analysis superimposed.** Two layers, never confused:
 |---|---|---|
 | Medium | a fixed GPU swarm of particles | vector text and 1px lines |
 | Colour | monochrome translucent grey → pale | a single orange (`#ff9424`) |
-| Opacity | optical-depth density capped below white (`0.78`) | fully on or off; no semi-transparency, no antialiasing |
+| Opacity | optical-depth density capped below white (`0.92`) | fully on or off; no semi-transparency, no antialiasing |
 | Resolution | crisp coarse grid (~580 vertical viewport cells inside a `1.72×` overscanned chamber) | pixel-snapped, extremely crisp |
 | Behaviour | flows, whorls, locks tightly on crisis, loses tracking on shock | jitters, drops out, misclassifies |
 
