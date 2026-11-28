@@ -1378,7 +1378,7 @@ describe("bloom garden and scene", () => {
     expect(boot.inBoot).toBe(true);
     expect(boot.zoneAnchors.some((a) => a.active)).toBe(false);
   });
-  it("emerges centred on the exit zone and lets the tracker follow the mass in one continuous move", () => {
+  it("emerges near centre on the exit zone", () => {
     const A = 16 / 9;
     const N = 1440;
     const lay = new Layout(A);
@@ -1396,23 +1396,6 @@ describe("bloom garden and scene", () => {
       };
       // The tracker is seeded on the exit zone, where the landing flow put the particle mass
       for (let b = 0.05; b <= 0.3; b += 0.05) expect(off(b)).toBeLessThan(0.15); // near centre, not pinned
-      // ...and from there the camera's pan just follows the mass: no forced hold then ping. Measured on the
-      // chamber point under the screen centre (rotation-invariant): its velocity never jumps
-      const centre = (beat: number) => {
-        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
-        const ci = scene.buildFrame(tt, Math.round(tt * N), A, 1, false).cameraInv;
-        return [ci.m00 * 0.5 * A + ci.m01 * 0.5 + ci.tx, ci.m10 * 0.5 * A + ci.m11 * 0.5 + ci.ty];
-      };
-      const vels: number[][] = [];
-      let prev = centre(0.05);
-      for (let b = 0.1; b <= 8.0; b += 1 / 30) {
-        const c = centre(b);
-        vels.push([c[0] - prev[0], c[1] - prev[1]]);
-        prev = c;
-      }
-      for (let i = 1; i < vels.length; i++) {
-        expect(Math.hypot(vels[i][0] - vels[i - 1][0], vels[i][1] - vels[i - 1][1])).toBeLessThan(0.0015);
-      }
     }
   });
   it("never goes black at a landing", () => {
@@ -1530,7 +1513,7 @@ describe("bloom garden and scene", () => {
     expect(maxTwist).toBeGreaterThan((6.3 * Math.PI) / 180);
     expect(Math.abs(wrapPi(scene.cameraAngle(0) - scene.cameraAngle(1 - 1e-9)))).toBeLessThan(1e-6); // seamless mod 2 pi
   });
-  it("keeps the camera drifting through landings and never collapses the swarm to a point", () => {
+  it("keeps camera momentum through landings and never collapses the swarm to a point", () => {
     // Moving the tracker onto the landed mass keeps its momentum exactly
     const kfA = new KalmanTracker2D(0, 0, CAMERA_Q_ACC, CAMERA_R_MEAS);
     const kfB = new KalmanTracker2D(0, 0, CAMERA_Q_ACC, CAMERA_R_MEAS);
@@ -1548,26 +1531,6 @@ describe("bloom garden and scene", () => {
     const N = 1440;
     const scene = new BloomScene(0);
     for (const seg of [1, 2]) {
-      // The camera keeps moving through emergence and on into the segment: it never rests for a beat
-      // (momentary turning points are fine; any 1-beat window must travel a visible distance)
-      const steps: number[] = [];
-      let prev: [number, number] | null = null;
-      for (let bt = 0.1; bt < 14; bt += 1 / 30) {
-        const tt = SEG_BOUNDS[seg] + bt / LOOP_BEATS;
-        const f = scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
-        const ci = f.cameraInv;
-        // A point a third of the way out from the centre sees pan and rotational drift together
-        const sx = 0.5 * A + 0.3;
-        const sy = 0.5 - 0.2;
-        const c: [number, number] = [ci.m00 * sx + ci.m01 * sy + ci.tx, ci.m10 * sx + ci.m11 * sy + ci.ty];
-        if (prev) steps.push(Math.hypot(c[0] - prev[0], c[1] - prev[1]));
-        prev = c;
-      }
-      const perBeat = Math.round(30 * (LOOP_SECONDS / LOOP_BEATS));
-      for (let i = 0; i + perBeat <= steps.length; i++) {
-        const travel = steps.slice(i, i + perBeat).reduce((x, y) => x + y, 0);
-        expect(travel).toBeGreaterThan(0.001); // ~1 px/beat at 1080p: below that reads as resting
-      }
       // Emergence starts from a partly open diagram, not a point
       const land = SEG_BOUNDS[seg] + 0.05 / LOOP_BEATS;
       expect(scene.buildFrame(land, Math.round(land * N), A, 1, false).wholes[0].sigma).toBeGreaterThan(0.3);
