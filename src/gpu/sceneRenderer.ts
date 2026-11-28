@@ -755,7 +755,7 @@ export class WebGpuSceneRenderer {
       for (let si = 0; si < SYZYGIES.length; si++) {
         const s = SYZYGIES[si];
         const isDom = si === w.dominantIdx;
-        const flare = si === w.flareCurrentIdx ? w.flareEnv : 0.0;
+        const flare = w.flareEnv * (w.currentFlare[si] ?? 0.0);
         const col = isDom || flare > 0.25 ? PALE : AMBER;
         const c = current(s);
         const curBaseAlpha = flare > 0.01 ? alpha : calmAlpha;

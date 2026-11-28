@@ -52,8 +52,9 @@ export const FORM_LAG = 0.75;     // ...and a zone's reticle appears this long a
 export const ACQUIRE_BEATS = 4.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1)
 export const TRACK_RAMP_START = 0.0;  // tracking fades in from the landing frame (eased out, so the
 export const TRACK_RAMP_BEATS = 2.0;  // strongest structure shows at once and the rest fills in over 2 beats)
-export const ACTIVE_HANDOVER = 0.75; // fraction of a segment after which the new target becomes active
-export const HANDBACK_BEATS = 2.5; // camera sweep from the exit zone back to the whole, once acquired
+export const ACTIVE_HANDOVER = 0.75; // fraction of a segment at which the crisis hands over to the new target
+export const HANDOVER_BEATS = 2.0; // crisis crossfade from the exit zone to the new target at ACTIVE_HANDOVER
+export const FOCUS_ENGAGE_BEATS = 2.5; // tracking focus-pull zoom engages over this long once emergence is done
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_START = 0.5;   // unfurl begins as the black quench lifts...
 export const EXPAND_BEATS = 2.5;   // ...and the forms are fully open by mid Bar 1
@@ -624,6 +625,7 @@ export class BloomScene implements Scene {
   private demonPaths: Path[] = [];
   private dustSpecs: DustSpec[] = [];
   private kalmanTrack: Vec2[] = [];
+  private kalmanResets = new Set<number>(); // track samples where the tracker re-seeds (landings)
 
   constructor(seed = 0, gainFlicker = false, whiteFlash = false) {
     this.seed = seed;
@@ -671,6 +673,17 @@ export class BloomScene implements Scene {
   }
 
   /** Instantaneous intensity-weighted (prio^2) chamber-space particle center of mass. */
+  /**
+   * Crisis handover progress x in [0, 1]: the crisis runs on the exit (remerged) zone with weight 1 - x
+   * and on the new target with weight x, crossfading over HANDOVER_BEATS from ACTIVE_HANDOVER. Without a
+   * landing (cold boot) the crisis is on the target throughout.
+   */
+  private crisisX(seg: number, u: number, landed: boolean): number {
+    if (!landed) return 1.0;
+    const h0 = ACTIVE_HANDOVER * SEG_BEATS[seg];
+    return ramp(u * SEG_BEATS[seg], h0, h0 + HANDOVER_BEATS);
+  }
+
   /** The zone each segment remerges on: the one the previous dive passed through. */
   private remergeZone(seg: number): number {
     const n = STAGE_ANGLES.length;
@@ -709,56 +722,77 @@ export class BloomScene implements Scene {
   }
 
   private measureMassCentroid(t: number): Vec2 {
-    const { seg, target, g, pre } = this.descent(t);
+    const { seg, target, g, pre, u } = this.descent(t);
     const stage = this.stagePose(seg, g);
     const [cx, cy] = this.lay.centre;
     if (g > 0.0) {
       return stage.xf.pt(this.zoom.params(g, target).q);
     }
+    // Crisis zones (exit zone, then the new target after the handover) carry the swarm's mass
+    const exitZ = this.remergeZone(seg);
+    const x = this.crisisX(seg, u, true);
+    const cw = (z: number) => (z === exitZ ? 1.0 - x : 0.0) + (z === target ? x : 0.0);
+    // Post-landing: only geometry inside the acquisition front carries priority (stage space)
+    const front = this.acquireFront(seg, u, g, true);
+    const fc = front ? stage.xf.pt(this.lay.pos[front.zone]) : null;
+    const fk = front ? stage.xf.scale(this.lay.pos[front.zone]) : 1;
+    const acq = (px: number, py: number) =>
+      front && fc ? acquireMask(Math.hypot(px - fc[0], py - fc[1]), front.r * fk, front.soft * fk) : 1.0;
+
     // Mirrors sceneRenderer's chamberDrain (1 - 0.88 * flareEnv) + prio^2 weighting in swarm_step.wgsl
     const drain = 1.0 - 0.88 * pre;
-    let wSum = 10.0 * drain * drain;
+    let wSum = 10.0 * drain * drain * acq(cx, cy);
     let xSum = cx * wSum;
     let ySum = cy * wSum;
+    if (fc) {
+      // The remerged zone holds the mass from the instant of landing
+      wSum += 10.0;
+      xSum += fc[0] * 10.0;
+      ySum += fc[1] * 10.0;
+    }
 
-    const targetPos = this.lay.pos[target];
-    const [tx, ty] = stage.xf.pt(targetPos);
-    // Active zone + flaring current carry full un-drained priority during crisis
+    // Crisis nodes + their flaring currents carry full un-drained priority
     const activeNodeW = (1.0 + 5.5 * pre) * (1.0 + 1.2 * pre);
-    wSum += activeNodeW;
-    xSum += tx * activeNodeW;
-    ySum += ty * activeNodeW;
+    for (const z of [exitZ, target]) {
+      const w = cw(z);
+      if (w <= 0.0) continue;
+      const [zx, zy] = stage.xf.pt(this.lay.pos[z]);
+      const W = activeNodeW * w * acq(zx, zy);
+      wSum += W;
+      xSum += zx * W;
+      ySum += zy * W;
+    }
 
     const otherAlpha = 1.0 - 0.94 * pre;
     const targetAlpha = 1.0 + 1.65 * pre;
-    const baseSprouts = this.garden.sprouts(t);
-    const extra = pre > 0.03 ? this.garden.crisisSprouts(target, t, pre) : [];
     const reachMult = 1.0 - 0.36 * pre;
-
-    for (const sp of baseSprouts) {
-      const isTarget = sp.zone === target && pre > 0.01;
-      const a = Math.min(1.0, sp.alpha * (isTarget ? targetAlpha : otherAlpha));
-      const w = a * a * (isTarget ? 2.4 : 0.65);
-      if (w <= 0.002) continue;
-      const pt: Vec2 = isTarget
-        ? [
-            targetPos[0] + (sp.centre[0] - targetPos[0]) * reachMult,
-            targetPos[1] + (sp.centre[1] - targetPos[1]) * reachMult,
-          ]
-        : sp.centre;
+    for (const sp of this.garden.sprouts(t)) {
+      const w = pre > 0.01 ? cw(sp.zone) : 0.0;
+      const a = Math.min(1.0, sp.alpha * (otherAlpha + (targetAlpha - otherAlpha) * w));
+      const wt = a * a * (0.65 + (2.4 - 0.65) * w);
+      if (wt <= 0.002) continue;
+      const zp = this.lay.pos[sp.zone];
+      const pulled: Vec2 = [zp[0] + (sp.centre[0] - zp[0]) * reachMult, zp[1] + (sp.centre[1] - zp[1]) * reachMult];
+      const pt: Vec2 = [sp.centre[0] + (pulled[0] - sp.centre[0]) * w, sp.centre[1] + (pulled[1] - sp.centre[1]) * w];
       const [wx, wy] = stage.xf.pt(pt);
-      wSum += w;
-      xSum += wx * w;
-      ySum += wy * w;
+      const wa = wt * acq(wx, wy);
+      wSum += wa;
+      xSum += wx * wa;
+      ySum += wy * wa;
     }
-    for (const sp of extra) {
-      const a = Math.min(1.0, sp.alpha * targetAlpha);
-      const w = a * a * 2.8;
-      if (w <= 0.002) continue;
-      const [wx, wy] = stage.xf.pt(sp.centre);
-      wSum += w;
-      xSum += wx * w;
-      ySum += wy * w;
+    for (const z of [exitZ, target]) {
+      const lvl = pre * cw(z);
+      if (lvl <= 0.03) continue;
+      for (const sp of this.garden.crisisSprouts(z, t, lvl)) {
+        const a = Math.min(1.0, sp.alpha * targetAlpha);
+        const wt = a * a * 2.8;
+        if (wt <= 0.002) continue;
+        const [wx, wy] = stage.xf.pt(sp.centre);
+        const wa = wt * acq(wx, wy);
+        wSum += wa;
+        xSum += wx * wa;
+        ySum += wy * wa;
+      }
     }
     return [xSum / wSum, ySum / wSum];
   }
@@ -773,14 +807,17 @@ export class BloomScene implements Scene {
     for (let i = 0; i < N; i++) {
       raw[i] = this.measureMassCentroid(i / N);
     }
-    // Mirror the live loop (main.ts): the tracker re-seeds at centre when each dive lands and holds
-    // (predict only) while tracking is re-acquired outward from the remerged zone.
+    // Mirror the live loop (main.ts): the tracker re-seeds on the exit zone, where the landing flow carries
+    // the swarm's mass, then simply follows the mass.
     const landsAt = (i: number) =>
       this.descent(((i - 1 + N) % N) / N).g > 0.0 && this.descent(i / N).g <= 0.0;
     const step = (i: number): Vec2 => {
-      if (landsAt(i)) kf.reset(cx, cy);
-      const d = this.descent(i / N);
-      if (this.acquireFront(d.seg, d.u, d.g, true)) return kf.predict(dt);
+      if (landsAt(i)) {
+        this.kalmanResets.add(i);
+        const d = this.descent(i / N);
+        const [rx, ry] = this.stagePose(d.seg, 0).xf.pt(this.lay.pos[this.remergeZone(d.seg)]);
+        kf.reset(rx, ry);
+      }
       return kf.update(raw[i][0], raw[i][1], dt);
     };
     // 2 warm-up laps so steady-state velocity & position close seamlessly across t=0 / t=1
@@ -801,10 +838,17 @@ export class BloomScene implements Scene {
     const i0 = Math.floor(u) % N;
     const i1 = (i0 + 1) % N;
     const f = u - Math.floor(u);
-    const s = f * f * (3 - 2 * f);
-    const a = this.kalmanTrack[i0];
-    const b = this.kalmanTrack[i1];
-    return [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+    // Catmull-Rom (C1): the camera keeps a continuous velocity between samples (no stop-go per sample)
+    // One-sided at a tracker re-seed: never interpolate across the landing reset
+    const p0 = this.kalmanResets.has(i0) ? this.kalmanTrack[i0] : this.kalmanTrack[(i0 - 1 + N) % N];
+    const p1 = this.kalmanTrack[i0];
+    const p2 = this.kalmanTrack[i1];
+    const p3 = this.kalmanTrack[(i1 + 1) % N];
+    const f2 = f * f;
+    const f3 = f2 * f;
+    const cr = (a: number, b: number, c: number, d: number) =>
+      0.5 * (2 * b + (-a + c) * f + (2 * a - 5 * b + 4 * c - d) * f2 + (-a + 3 * b - 3 * c + d) * f3);
+    return [cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])];
   }
 
   private descent(t: number): {
@@ -955,7 +999,12 @@ export class BloomScene implements Scene {
     // Pure 1:1 Kalman tracking of the intensity-weighted particle center of mass across Bars 1-7;
     // during Bar 8 lock-in (camCoil -> 1) and the 1-beat singularity plunge (g > 0), tightens
     // smoothly onto the singularity barrel so the camera punches dead-center through the core.
-    const kfPt = trackedCentroid ?? this.sampleKalmanTrack(t);
+    // On the landing frame the tracker is re-seeded on the exit zone (where the landing flow carries the
+    // mass); use that seed now so the frame agrees with the next ones.
+    const landingFrame = allowBounce && g <= 0.0 && beatsSinceLand < LOOP_BEATS / (LOOP_SECONDS * 30);
+    const kfPt: Vec2 = landingFrame
+      ? stageXf.pt(this.lay.pos[prevTarget])
+      : (trackedCentroid ?? this.sampleKalmanTrack(t));
     let panOffX = 0;
     let panOffY = 0;
     let focusPull = 0;
@@ -975,17 +1024,16 @@ export class BloomScene implements Scene {
       const aimBlend = 0.65 * camCoil * camCoil;
       const px = kfPt[0] + (tgtWorld[0] - kfPt[0]) * aimBlend;
       const py = kfPt[1] + (tgtWorld[1] - kfPt[1]) * aimBlend;
-      // Real landings remerge centred on the zone we passed through (also the bloom-out pivot), then
-      // pull back to whole-diagram tracking once acquired; cold boot settles from centre.
-      const [ex, ey] = allowBounce ? stageXf.pt(this.lay.pos[prevTarget]) : [cx, cy];
-      // Hold the exit zone centred while tracking is acquired from it, then sweep back to the whole
-      const handBack = allowBounce
-        ? ramp(beatsSinceLand, ACQUIRE_BEATS, ACQUIRE_BEATS + HANDBACK_BEATS)
+      // After a real landing the camera is the swarm tracker, full stop (it was re-seeded on the exit zone,
+      // which is also the bloom-out pivot); cold boot eases tracking in from the centre.
+      const track = allowBounce ? 1.0 : landTrackBlend;
+      panOffX = (px - cx) * track;
+      panOffY = (py - cy) * track;
+      // Focus-pull zoom only engages once emergence is done
+      const focusGate = allowBounce
+        ? ramp(beatsSinceLand, ACQUIRE_BEATS, ACQUIRE_BEATS + FOCUS_ENGAGE_BEATS)
         : landTrackBlend;
-      panOffX = ex - cx + (px - ex) * handBack;
-      panOffY = ey - cy + (py - ey) * handBack;
-      // Only the tracking component of the pan pulls focus (not the remerge offset)
-      focusPull = Math.min(1.0, (Math.hypot(px - cx, py - cy) * handBack) / 0.28 + 0.25 * pre);
+      focusPull = Math.min(1.0, (Math.hypot(px - cx, py - cy) * focusGate) / 0.28 + 0.25 * pre);
     }
 
     const size0 = this.zoom.k * this.zoom.lamRest * Math.tanh(this.zoom.R / this.zoom.lamRest);
@@ -1141,7 +1189,7 @@ export class BloomScene implements Scene {
       const tPrevL = (((t - 1 / (LOOP_SECONDS * 30)) % 1) + 1) % 1;
       const [px0, py0] = this.diveCentre(tPrevL, frameIdx - 1, trackedCentroid);
       wormhole = { kind: "carry", x: remergeChamber[0], y: remergeChamber[1], prevX: px0, prevY: py0, zoomRatio: 1, rotDelta: 0 };
-      kalmanReset = [this.lay.centre[0], this.lay.centre[1]];
+      kalmanReset = remergeChamber;
     } else if (allowBounce && g <= 0.0 && u * SEG_BEATS[seg] <= EXPAND_BEATS) {
       // Unfurl: carry the swarm rigidly with the opening diagram (exact frame-to-frame map, uniform
       // scale about the remerged zone), so the mass unfurls with it instead of flying out to find it.
@@ -1232,8 +1280,11 @@ export class BloomScene implements Scene {
     const peelStrength = Math.min(1.0, Math.pow(pre, 0.72) * 0.78 + bar8Coil * 0.22);
     let targetPull: TargetPull | null = null;
     if (g <= 0.0 && peelStrength > 0.02) {
-      const [px, py] = zoomStageXf.pt(this.lay.pos[target]);
-      targetPull = { x: px, y: py, strength: peelStrength };
+      // Suction centres on the crisis zone, gliding from the exit zone to the new target at the handover
+      const xh = this.crisisX(seg, u, allowBounce);
+      const [ax, ay] = zoomStageXf.pt(this.lay.pos[this.remergeZone(seg)]);
+      const [bx, by] = zoomStageXf.pt(this.lay.pos[target]);
+      targetPull = { x: ax + (bx - ax) * xh, y: ay + (by - ay) * xh, strength: peelStrength };
     } else if (g > 0.0 && g <= PHASE_SPLIT) {
       // Keep the gravitational pinch locked at full strength through Phase A of the dive
       const [px, py] = zoomStageXf.pt(this.zoom.params(g, target).q);
@@ -1272,16 +1323,14 @@ export class BloomScene implements Scene {
       });
     };
 
-    const flareCurIdx = SYZYGIES.findIndex((s) => current(s) === target);
-    // The active zone (none during startup): the dive target while diving; after a landing, the zone
-    // we came through until ACTIVE_HANDOVER of the segment (Bar 7); then the new target.
-    const activeZone: number | null = inBoot
-      ? null
-      : g > 0.0
-        ? target
-        : allowBounce && u * SEG_BEATS[seg] < ACTIVE_HANDOVER * SEG_BEATS[seg]
-          ? this.remergeZone(seg)
-          : target;
+    // Crisis weights: the exit zone hosts the crisis until the handover crossfade, then the new target
+    const exitZone = this.remergeZone(seg);
+    const crisisXh = g > 0.0 ? 1.0 : this.crisisX(seg, u, allowBounce);
+    const crisisW = (z: number) => (z === exitZone ? 1.0 - crisisXh : 0.0) + (z === target ? crisisXh : 0.0);
+    const crisisZone = crisisXh < 0.5 ? exitZone : target;
+    // The active zone (none during startup) is the crisis zone: the dive target while diving
+    const activeZone: number | null = inBoot ? null : crisisZone;
+    const flareCurIdx = SYZYGIES.findIndex((s) => current(s) === crisisZone);
 
     // During a dive the outer dive-target box carries the active reticle until it outgrows the screen
     // or the inset (same zone, next world) becomes legible: the usual zero-gap handoff.
@@ -1291,7 +1340,7 @@ export class BloomScene implements Scene {
       alpha: number,
       suppress: number | null,
       depth: number,
-      flareTarget: number | null = null,
+      crisisOn = false,
       currentFade = 0.0,
     ) => {
       const TScreen = T.then(cam);
@@ -1303,7 +1352,8 @@ export class BloomScene implements Scene {
       const dialSpins: number[] = new Array(10).fill(0);
       const zoneLums: number[] = new Array(10).fill(0);
       const zoneScreenR: number[] = new Array(10).fill(0);
-      const flareEnv = flareTarget !== null ? pre : 0.0;
+      const flareEnv = crisisOn ? pre : 0.0;
+      const cw = (z: number) => (crisisOn ? crisisW(z) : 0.0);
 
       for (const z of ZONES) {
         const p = this.lay.pos[z];
@@ -1315,7 +1365,7 @@ export class BloomScene implements Scene {
           z === crossing.pair[0] || z === crossing.pair[1] ? crossingEnv : 0.0;
         const inDom =
           z === this.schedule.dominant[0] || z === this.schedule.dominant[1];
-        const flare = z === flareTarget ? flareEnv : 0.0;
+        const flare = flareEnv * cw(z);
         const kickPulse = Math.pow(1.0 - ((t * LOOP_BEATS) % 1), 5);
         zoneLums[z] =
           0.55 +
@@ -1345,8 +1395,9 @@ export class BloomScene implements Scene {
         crossingProg,
         crossingSyzygetic: crossing.syzygetic,
         crossingPair: crossing.pair,
-        flareCurrentIdx: flareTarget !== null ? flareCurIdx : -1,
+        flareCurrentIdx: crisisOn ? flareCurIdx : -1,
         flareEnv,
+        currentFlare: SYZYGIES.map((s) => cw(current(s))),
         currentFade,
         dialSpins,
         zoneLums,
@@ -1424,18 +1475,18 @@ export class BloomScene implements Scene {
         const [chX, chY] = T.pt(p);
         const chR = this.zoom.lensR * T.scale(p);
         const isDiveTarget = depth === 0 && z === suppress;
-        const isFlareTarget = depth === 0 && z === flareTarget && flareEnv > 0.01;
+        const isFlareTarget = depth === 0 && flareEnv * cw(z) > 0.01;
         const lockLevel = isDiveTarget
           ? 1.0
           : isFlareTarget && lock > 0.01
             ? lock
             : undefined;
-        const isInset = g > 0.0 && flareTarget === null;
+        const isInset = g > 0.0 && !crisisOn;
         const isActiveZ =
           activeZone !== null &&
           depth === 0 &&
           z === activeZone &&
-          (g > 0.0 || flareTarget !== null) &&
+          (g > 0.0 || crisisOn) &&
           (!isInset || outerDiveR === null || outerDiveR > 0.95 || rs >= 0.022);
         if (isDiveTarget) outerDiveR = rs;
         if (depth === 0 && (isDiveTarget || isActiveZ || (sigma > 0.3 && alpha > 0.3))) {
@@ -1445,7 +1496,7 @@ export class BloomScene implements Scene {
             : 1.0;
           const zoneVisAlpha = isActiveZ
             ? 1.0
-            : (isDiveTarget || isFlareTarget ? 1.0 : alpha * (1.0 - 0.88 * flareEnv)) * acqVis;
+            : (isDiveTarget ? 1.0 : alpha * (1.0 - 0.88 * flareEnv * (1.0 - cw(z)))) * acqVis;
           zoneAnchors.push({
             zone: z,
             x,
@@ -1458,7 +1509,7 @@ export class BloomScene implements Scene {
             ...(isDiveTarget ? { diveTarget: true } : {}),
             ...(isActiveZ ? { active: true } : {}),
             ...(lockLevel !== undefined ? { lockLevel } : {}),
-            ...(isFlareTarget ? { activeLevel: flareEnv } : {}),
+            ...(isFlareTarget ? { activeLevel: flareEnv * cw(z) } : {}),
           });
         }
         const onScreen =
@@ -1466,9 +1517,8 @@ export class BloomScene implements Scene {
         if (z !== suppress && rs > 0.014 && onScreen) {
           // As Bar 8 sucks sprouts & particles into the active capsule, the alternate universe
           // miniature inside that capsule ignites (0.24 -> 0.96) ready to pull the camera through!
-          const miniScale = isFlareTarget
-            ? 0.24 + 0.72 * bar8Coil
-            : 0.24 * (1.0 - 0.82 * flareEnv);
+          const mw = cw(z);
+          const miniScale = mw * (0.24 + 0.72 * bar8Coil) + (1.0 - mw) * 0.24 * (1.0 - 0.82 * flareEnv);
           emitWhole(
             this.zoom.mini(z).then(T),
             miniScale * alpha * ramp(rs, 0.014, 0.032),
@@ -1522,23 +1572,27 @@ export class BloomScene implements Scene {
         // into the igniting capsule without distorting or shrinking the geometry itself.
         const baseVis = 0.52 * alpha * sproutVisibility(sigma) * sproutBoot;
         if (baseVis > 0.005) {
-          const crisisActive = flareTarget !== null ? flareEnv : 0.0;
+          const crisisActive = flareEnv;
           const otherAlphaMult = 1.0 - 0.94 * crisisActive;
           const otherSizeMult = 1.0 - 0.58 * crisisActive;
           const targetAlphaMult = 1.0 + 2.15 * crisisActive;
           const absorbedFade = g > 0.0 ? 1.0 - ramp(g, 0.0, 0.18) : 1.0;
 
-          const extra =
-            flareTarget !== null && crisisActive > 0.03
-              ? this.garden.crisisSprouts(flareTarget, t, crisisActive)
-              : [];
+          const extra: Sprout[] = [];
+          for (const cz of [exitZone, target]) {
+            const lvl = crisisActive * cw(cz);
+            if (lvl > 0.03) extra.push(...this.garden.crisisSprouts(cz, t, lvl));
+          }
           const allSprouts = extra.length > 0 ? [...sprouts, ...extra] : sprouts;
           const sorted = allSprouts.slice().sort((a, b) => b.u - a.u);
 
           for (const sp of sorted) {
-            const isTarget = flareTarget !== null && sp.zone === flareTarget && crisisActive > 0.01;
-            const aMult = isTarget ? targetAlphaMult * absorbedFade : otherAlphaMult;
-            const sMult = isTarget ? 1.0 : otherSizeMult;
+            // Crisis weight of this sprout's zone: crisis zones flourish, the rest atrophy (crossfaded)
+            const sw = crisisActive > 0.01 ? cw(sp.zone) : 0.0;
+            const isTarget = sw > 0.01;
+            const aMult = otherAlphaMult + (targetAlphaMult * absorbedFade - otherAlphaMult) * sw;
+            const sMult = otherSizeMult + (1.0 - otherSizeMult) * sw;
+            const crisisHere = crisisActive * sw;
             const vis = baseVis * aMult;
             if (vis <= 0.004) continue;
 
@@ -1570,7 +1624,7 @@ export class BloomScene implements Scene {
 
             for (const b of spBuds) {
               // Deeper recursion: Gen 3 branches appear as crisis rises, Gen 4 fine twigs near peak
-              if (isTarget && crisisActive > 0.2 && b.radius > 0.009) {
+              if (isTarget && crisisHere > 0.2 && b.radius > 0.009) {
                 const gen3 = this.garden.buds(
                   b,
                   this.stamp.pos,
@@ -1581,7 +1635,7 @@ export class BloomScene implements Scene {
                   0.48,
                 );
                 for (const g3 of gen3) {
-                  if (crisisActive > 0.48 && g3.radius > 0.0045) {
+                  if (crisisHere > 0.48 && g3.radius > 0.0045) {
                     const gen4 = this.garden.buds(
                       g3,
                       this.stamp.pos,
@@ -1649,11 +1703,11 @@ export class BloomScene implements Scene {
     // Thick current arrows fade up across each segment; a world arrives with them at zero.
     const currentFade = Math.pow(ramp(u, 0.0, SEG_HOLDS[seg]), 1.5);
     if (g <= 0.0) {
-      emitWhole(zoomStageXf, 1.0, null, 0, target, currentFade);
+      emitWhole(zoomStageXf, 1.0, null, 0, true, currentFade);
     } else {
       const outerA = 1.0 - ramp(g, 0.35, 0.8);
       if (outerA > 0.01) {
-        emitWhole(this.zoom.outer(g, target).then(zoomStageXf), outerA, target, 0, target, currentFade);
+        emitWhole(this.zoom.outer(g, target).then(zoomStageXf), outerA, target, 0, true, currentFade);
       } else if (g < 0.96) {
         // Keep the dive-portal anchor alive past outer fade until the inset matching zone takes over
         const outerChamber = this.zoom.outer(g, target).then(zoomStageXf);
@@ -1677,7 +1731,7 @@ export class BloomScene implements Scene {
         });
       }
       const childA = 0.96 + 0.04 * ramp(g, 0.0, 0.15);
-      emitWhole(this.zoom.child(g, target).then(zoomStageXf), childA, null, 0, null);
+      emitWhole(this.zoom.child(g, target).then(zoomStageXf), childA, null, 0, false);
     }
 
     // Portal-driven timeloop log:

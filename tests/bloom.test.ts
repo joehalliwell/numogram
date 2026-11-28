@@ -5,6 +5,7 @@ import {
   CHAMBER_OVERSCAN,
   ACQUIRE_BEATS,
   ACTIVE_HANDOVER,
+  HANDOVER_BEATS,
   FORM_LAG,
   DIVE_IMPACT_VEL,
   EXPAND_BEATS,
@@ -258,8 +259,9 @@ describe("bloom garden and scene", () => {
     const tCrisis = (baseBeat + 23.0) / LOOP_BEATS;
     const fCrisis = scene.buildFrame(tCrisis, Math.round(tCrisis * totalFrames), 16 / 9, 1, false);
     expect(fCrisis.wholes[0].flareEnv).toBeGreaterThan(0.4);
-    expect(current(SYZYGIES[fCrisis.wholes[0].flareCurrentIdx])).toBe(5);
-    expect(fCrisis.wholes[0].zoneLums[5]).toBeGreaterThan(1.1);
+    // Before the Bar 7 handover the crisis runs on the exit zone (7), the active zone
+    expect(current(SYZYGIES[fCrisis.wholes[0].flareCurrentIdx])).toBe(7);
+    expect(fCrisis.wholes[0].zoneLums[7]).toBeGreaterThan(1.1);
     expect(fCrisis.turbulence).toBeGreaterThan(0.2);
     // By Bar 6, peripheral tracking loss + suction is already clearly underway (> 0.35)
     expect(fCrisis.targetPull).not.toBeNull();
@@ -659,9 +661,10 @@ describe("bloom garden and scene", () => {
         flying: 20000, // heavy incoming suction stream around every zone
       }));
       const reticles = resolveReticles(floodZones, 16 / 9, 0, kc, fc.signalGain);
-      const activeHit = reticles.find((r) => r.anchor.zone === 5);
+      const crisisZone = beatOff < 24 ? 7 : 5; // exit zone hosts the crisis until the Bar 7 handover
+      const activeHit = reticles.find((r) => r.anchor.zone === crisisZone);
       expect(activeHit).toBeDefined();
-      expect(activeHit!.reticle.zoneLabel).toBe("5");
+      expect(activeHit!.reticle.zoneLabel).toBe(String(crisisZone));
       expect(activeHit!.glitch.conf).toBeGreaterThan(0.85);
       expect(activeHit!.glitch.jit).toBeLessThan(0.05);
       // Distant zones under the same heavy flying/tracking loss drop out
@@ -729,14 +732,15 @@ describe("bloom garden and scene", () => {
 
     for (let seg = 0; seg < SEG_HOLDS.length; seg++) {
       const tHold = SEG_BOUNDS[seg] + 7.0 / LOOP_BEATS; // resting: after acquisition + camera hand-back
-      const f = scene.buildFrame(tHold, Math.round(tHold * totalFrames), 16 / 9, 1, false);
+      // Stage fit is checked with a centred tracker: where the swarm's mass is doesn't change the fit
+      const f = scene.buildFrame(tHold, Math.round(tHold * totalFrames), 16 / 9, 1, false, undefined, 0, [0.5 * (16 / 9), 0.5]);
       const z0 = f.zoneAnchors.find((a) => a.zone === 0)!;
       const z6 = f.zoneAnchors.find((a) => a.zone === 6)!;
       angles.push(Math.atan2(z6.y - z0.y, z6.x - z0.x));
 
       // All 10 zones stay strictly inside the viewport in both landscape and portrait
       for (const aspect of [16 / 9, 9 / 16]) {
-        const fa = scene.buildFrame(tHold, Math.round(tHold * totalFrames), aspect, 1, false);
+        const fa = scene.buildFrame(tHold, Math.round(tHold * totalFrames), aspect, 1, false, undefined, 0, [0.5 * aspect, 0.5]);
         for (const a of fa.zoneAnchors) {
           expect(a.x - a.r).toBeGreaterThan(-0.02);
           expect(a.x + a.r).toBeLessThan(aspect + 0.02);
@@ -833,7 +837,7 @@ describe("bloom garden and scene", () => {
     const totalFrames = LOOP_SECONDS * 30;
     const baseBeat = 48; // Dive 1 -> target zone 5
     const tCalm = (baseBeat + 2.5) / LOOP_BEATS;
-    const tFlourish = (baseBeat + 24.0) / LOOP_BEATS; // Bar 7: lush open flourishing while others atrophy
+    const tFlourish = (baseBeat + 26.5) / LOOP_BEATS; // Bar 7, crisis handed over to 5: lush flourishing
     const tLaunchEdge = (baseBeat + 30.98) / LOOP_BEATS; // Bar 8 final beat right before dive
 
     const fCalm = scene.buildFrame(tCalm, Math.round(tCalm * totalFrames), 16 / 9, 1, false);
@@ -1115,8 +1119,8 @@ describe("bloom garden and scene", () => {
       expect(land.wormhole!.prevY).toBeCloseTo(prev.wormhole!.y, 6);
       const zc = mapWhole(land.wholes[0].ops, lay.pos[zone]);
       expect(Math.hypot(zc[0] - land.wormhole!.x, zc[1] - land.wormhole!.y)).toBeLessThan(1e-6);
-      expect(land.kalmanReset![0]).toBeCloseTo(lay.centre[0], 6);
-      expect(land.kalmanReset![1]).toBeCloseTo(lay.centre[1], 6);
+      expect(land.kalmanReset![0]).toBeCloseTo(land.wormhole!.x, 6); // tracker re-seeds on the remerged mass
+      expect(land.kalmanReset![1]).toBeCloseTo(land.wormhole!.y, 6);
 
       const at = (beat: number) => {
         const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
@@ -1161,7 +1165,7 @@ describe("bloom garden and scene", () => {
       expect(at(windowEnd + 0.05).acquire).toBeNull();
     }
   });
-  it("re-emerges with a smooth camera: no visible spring ringing, one clean hand-back sweep", () => {
+  it("re-emerges without visible landing-spring ringing", () => {
     const A = 16 / 9;
     const N = 1440;
     const lay = new Layout(A);
@@ -1193,10 +1197,8 @@ describe("bloom garden and scene", () => {
         }
         prev = sp;
       }
-      // Hand-back speed rises then falls once: a single sweep, no lurches
-      const peak = speeds.indexOf(Math.max(...speeds));
-      for (let i = 1; i <= peak; i++) expect(speeds[i]).toBeGreaterThanOrEqual(speeds[i - 1] - 1e-4);
-      for (let i = peak + 1; i < speeds.length; i++) expect(speeds[i]).toBeLessThanOrEqual(speeds[i - 1] + 1e-4);
+      // (Camera motion itself follows the swarm tracker; its continuity is checked in the emergence test)
+      expect(speeds.length).toBeGreaterThan(0);
     }
   });
   it("unfurls the diagram on the far side of the singularity, carrying the particle mass with it", () => {
@@ -1356,7 +1358,7 @@ describe("bloom garden and scene", () => {
       if (f.wormhole?.kind === "dive") expect(act[0].zone).toBe(ROUTE[seg]);
       else {
         // Hands over from the zone we came through to the new target halfway through the segment
-        const half = ACTIVE_HANDOVER * (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+        const half = ACTIVE_HANDOVER * (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS + HANDOVER_BEATS / 2;
         expect(Number.isFinite(half)).toBe(true);
         if (b < half - 0.1) expect(act[0].zone).toBe(ROUTE[(seg + 2) % 3]);
         else if (b > half + 0.1) expect(act[0].zone).toBe(ROUTE[seg]);
@@ -1367,7 +1369,7 @@ describe("bloom garden and scene", () => {
     expect(boot.inBoot).toBe(true);
     expect(boot.zoneAnchors.some((a) => a.active)).toBe(false);
   });
-  it("holds the exit zone centred while tracking is acquired, then pans back to the whole", () => {
+  it("emerges centred on the exit zone and lets the tracker follow the mass in one continuous move", () => {
     const A = 16 / 9;
     const N = 1440;
     const lay = new Layout(A);
@@ -1383,8 +1385,18 @@ describe("bloom garden and scene", () => {
         const zc = mapWhole(f.wholes[0].ops, lay.pos[zone]);
         return Math.hypot(c.m00 * zc[0] + c.m01 * zc[1] + c.tx - 0.5 * A, c.m10 * zc[0] + c.m11 * zc[1] + c.ty - 0.5);
       };
-      for (let b = 0.05; b <= ACQUIRE_BEATS; b += 0.1) expect(off(b)).toBeLessThan(0.01);
-      expect(off(ACQUIRE_BEATS + 3.0)).toBeGreaterThan(0.05);
+      // The tracker is seeded on the exit zone, where the landing flow put the particle mass
+      for (let b = 0.05; b <= 0.3; b += 0.05) expect(off(b)).toBeLessThan(0.01);
+      // ...and from there the camera just follows the mass: no forced hold then ping, the exit zone's
+      // drift from centre is one smooth movement (its frame-to-frame step never jumps)
+      const steps: number[] = [];
+      let prev = off(0.05);
+      for (let b = 0.1; b <= 8.0; b += 1 / 30) {
+        const o = off(b);
+        steps.push(o - prev);
+        prev = o;
+      }
+      for (let i = 1; i < steps.length; i++) expect(Math.abs(steps[i] - steps[i - 1])).toBeLessThan(0.0015);
     }
   });
   it("goes black for at most one frame at each landing", () => {
@@ -1414,6 +1426,67 @@ describe("bloom garden and scene", () => {
       const shown = resolveReticles(zones, A, 0, k, f.signalGain, overlayLocked(f));
       expect(shown.some((r) => r.anchor.active)).toBe(true);
       for (const r of shown) expect(r.reticle.double).toBe(Boolean(r.anchor.active));
+    }
+  });
+  it("runs the crisis on the active zone: the exit zone first, then the new target after the handover", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const lay = new Layout(A);
+    const scene = new BloomScene(0);
+    const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
+      ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
+    const curInto = (z: number) => SYZYGIES.findIndex((s) => current(s) === z);
+    for (const seg of [1, 2]) {
+      const exit = ROUTE[seg - 1];
+      const target = ROUTE[seg];
+      const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+      const h0 = ACTIVE_HANDOVER * segBeats;
+      const at = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+      };
+      const check = (beat: number, crisis: number, calm: number) => {
+        const f = at(beat);
+        const root = f.wholes[0];
+        const pc = mapWhole(root.ops, lay.pos[crisis]);
+        expect(f.targetPull).not.toBeNull();
+        expect(Math.hypot(f.targetPull!.x - pc[0], f.targetPull!.y - pc[1])).toBeLessThan(1e-6);
+        expect(root.zoneLums[crisis]).toBeGreaterThan(root.zoneLums[calm]);
+        expect(root.currentFlare[curInto(crisis)]).toBeCloseTo(1, 6);
+        expect(root.currentFlare[curInto(calm)]).toBeCloseTo(0, 6);
+        const lvl = (z: number) => f.zoneAnchors.find((a) => a.zone === z && !a.diveTarget)?.activeLevel ?? 0;
+        expect(lvl(crisis)).toBeGreaterThan(0);
+        expect(lvl(calm)).toBe(0);
+      };
+      check(10, exit, target);
+      check(h0 - 0.5, exit, target);
+      check(h0 + HANDOVER_BEATS + 0.25, target, exit);
+      // Mid-crossfade the suction glides between the two
+      const mid = at(h0 + HANDOVER_BEATS / 2);
+      const pe = mapWhole(mid.wholes[0].ops, lay.pos[exit]);
+      const pt = mapWhole(mid.wholes[0].ops, lay.pos[target]);
+      const span = Math.hypot(pt[0] - pe[0], pt[1] - pe[1]);
+      expect(Math.hypot(mid.targetPull!.x - pe[0], mid.targetPull!.y - pe[1])).toBeLessThan(0.9 * span);
+      expect(Math.hypot(mid.targetPull!.x - pt[0], mid.targetPull!.y - pt[1])).toBeLessThan(0.9 * span);
+    }
+  });
+
+  it("drives the camera purely from the swarm tracker after landing (no forced pans)", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    const seg = 1;
+    const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+    const tracked: [number, number] = [0.5 * A + 0.11, 0.5 - 0.07];
+    for (let b = 0.5; b < ACTIVE_HANDOVER * segBeats; b += 0.5) {
+      const tt = SEG_BOUNDS[seg] + b / LOOP_BEATS;
+      const k = Math.round(tt * N);
+      const f = scene.buildFrame(tt, k, A, 1, false, undefined, 0, tracked);
+      const ci = f.cameraInv; // screen -> chamber: the screen centre must land on the tracked mass
+      const sx = 0.5 * A;
+      const sy = 0.5;
+      expect(ci.m00 * sx + ci.m01 * sy + ci.tx).toBeCloseTo(tracked[0], 6);
+      expect(ci.m10 * sx + ci.m11 * sy + ci.ty).toBeCloseTo(tracked[1], 6);
     }
   });
 });

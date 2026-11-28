@@ -7,7 +7,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Where things stand
 - The project is a standalone **TypeScript + WebGPU** web app (Vite + Vitest + `@webgpu/types` +
   `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
-- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (121 Vitest unit +
+- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (123 Vitest unit +
   WGSL static hygiene tests); production check: `just build` (`tsc --noEmit && vite build`).
 - Loop & pacing: `48 s` = `112 beats` at `140 BPM` (`1440` exact frames at `30 fps`), 3 dives
   closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1 stiff
@@ -32,6 +32,12 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   with `FLICKER` on; a test sweeps the whole loop to enforce it. Keep any new bright effect under it.
 - `MESH-nn` numbering uses `mesh = a(a−1)/2 + b`; it matches two remembered anchors but is
   unverified. Check a CCRU source before treating it as lore.
+
+## Causality (design rule)
+- The diagram (sprouting, timeloop activation, crisis) drives the particle swarm; the swarm drives (or
+  must appear to drive) the overlay and the camera. No forced camera pans: the camera is the Kalman of
+  the swarm's mass. The crisis runs on the active zone so the mass, the camera and the active reticle
+  agree. Prefer live telemetry over scene-side proxies when changing overlay behaviour.
 
 ## How Joe works on this
 - He runs `just dev` (`http://localhost:5173`) and judges live by eye, refining in small sharp notes.

@@ -75,6 +75,8 @@ export interface WholeDraw {
   readonly crossingPair: readonly [number, number];
   readonly flareCurrentIdx: number;
   readonly flareEnv: number;
+  /** Per-syzygy crisis weight of each current (the current into each crisis zone flares). */
+  readonly currentFlare: readonly number[];
   /** Thick current arrows' fade-up over the segment (0 for miniatures and the dive child). */
   readonly currentFade: number;
   readonly dialSpins: readonly number[];
@@ -159,7 +161,7 @@ export interface SceneFrame {
   } | null;
   /** While tracking is acquired after landing: idle particles wait here (chamber space) to fountain out. */
   readonly fountain: Vec2 | null;
-  /** On the landing frame: where the live Kalman tracker re-seeds (chamber centre). */
+  /** On the landing frame: where the live Kalman tracker re-seeds (the exit zone, holding the mass). */
   readonly kalmanReset: Vec2 | null;
   readonly cameraOp: AffineOp;
   readonly cameraInv: AffineOp;

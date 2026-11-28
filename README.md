@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 121 Vitest unit + WGSL hygiene tests
+just test      # 123 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -142,9 +142,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   scaled by `gain` (`TRACK_RAMP_START = 0.75` → full 2 beats later), so even the structures nearest the
   singularity emerge gradually, strongest first. While acquiring, idle particles wait at the singularity
   (`frame.fountain`) and fountain out as they are recruited, so every segment has a clear window where
-  the whole diagram is formed before the crisis drains it. The camera holds the exit zone dead centre
-  while tracking is acquired from it, then sweeps back to whole-diagram tracking over
-  `HANDBACK_BEATS = 2.5` once acquired, with the Kalman held (predict only) until acquisition completes.
+  the whole diagram is formed before the crisis drains it.
 - **Current fade-up**: the thick current arrows (bands, heads, flow dots) scale by
   `currentFade = ramp(u, 0, hold)^1.5`, rising from `0` at landing to full by launch. Miniatures and the
   dive child carry `0`, so each world arrives with its currents already at zero.
@@ -158,9 +156,16 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Heavy 2D Kalman camera**: `swarm_step.wgsl` reduces the live intensity-weighted ($\text{prio}^2$)
   center of mass of active particles in chamber space (`1.72×` overscanned chamber). A constant-velocity
   `KalmanTracker2D` (`predict` every tick, `update` only on fresh async GPU packets) tracks that
-  center of mass 1:1 — naturally drifting from centre at rest to centering the active node by Bar 8
-  without fake pan multipliers. Post-swarm camera projection runs in `swarm_display.wgsl`, so camera
-  pan/zoom/twist/bounce causes zero swarm raster churn.
+  center of mass 1:1, with no forced pans: at landing it re-seeds on the exit zone (where the landing
+  flow carries the mass, and the bloom-out pivot) and simply follows the swarm from there. The offline
+  track (`buildKalmanTrack`, used by tests/export) mirrors this with an acquisition- and crisis-weighted
+  centroid, sampled by a C1 Catmull-Rom spline that never interpolates across a re-seed. Focus-pull zoom
+  engages only after emergence (`FOCUS_ENGAGE_BEATS`). Post-swarm camera projection runs in
+  `swarm_display.wgsl`, so camera pan/zoom/twist/bounce causes zero swarm raster churn.
+- **Crisis follows the active zone**: the crisis (zone flare, drain of the rest, suction `targetPull`,
+  crisis sprouts and branching, flaring current) runs on per-zone weights. The exit zone hosts it from
+  landing; at `ACTIVE_HANDOVER = 0.75` (Bar 7) it crossfades to the new target over `HANDOVER_BEATS = 2`,
+  the suction centre gliding across so the mass streams to the target before the Bar 8 lock and dive.
 - **Pass-through wormhole flow**: during the dive the singularity sweeps tens of cells/frame through
   chamber space (the pan unwinds to centre), far past the tracking ceiling. The flow is therefore the
   exact frame-to-frame map `p' = w + zoomRatio·R·(p − w_prev)`, starting on the first dive frame, so
@@ -181,9 +186,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane Hershey Simplex stroke text (`hershey.ts`, laid out by `hersheyText.ts`, stroked 2px, no bold; two sizes only: `TEXT_LARGE` zone numerals, `TEXT_MEDIUM` everything else) on a
   separate Canvas 2D layer driven by live GPU zone telemetry (confidence = `resolved / (resolved + flying)`).
 - **Active zone** (`ZoneAnchor.active`): outside startup there is always exactly one: the dive target
-  while diving (outer box, then its inset via the zero-gap handoff), after landing the zone we came
-  through until three quarters of the way through the segment (`ACTIVE_HANDOVER = 0.75`, Bar 7), then the
-  new target. Its reticle is always drawn, even
+  while diving (outer box, then its inset via the zero-gap handoff); otherwise the crisis zone: the zone
+  we came through until the Bar 7 handover crossfade's midpoint, then the new target. Its reticle is always drawn, even
   while the rest of the overlay has lost lock, never drops out, keeps a legible minimum size
   (`ACTIVE_MIN_R`), and is drawn as a double box (second box 4px outside the first).
 - `overlayLocked(frame)` gates the rest of the layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),
