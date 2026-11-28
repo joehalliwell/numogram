@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 112 Vitest unit + WGSL hygiene tests
+just test      # 111 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
