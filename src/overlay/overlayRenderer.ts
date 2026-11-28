@@ -10,7 +10,12 @@ import type {
   ZoneMeasurement,
 } from "../core/types";
 import { TEXT_MEDIUM } from "../core/droste";
-import { type ResolvedReticle, computeGlitch, overlayLocked, resolveReticles } from "./glitch";
+import {
+  type ResolvedReticle,
+  computeGlitch,
+  overlayLocked,
+  resolveReticles,
+} from "./glitch";
 import { layoutHershey } from "./hersheyText";
 
 const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
@@ -44,7 +49,11 @@ function drawText(
   const path = new Path2D();
   for (const s of strokes) {
     path.moveTo(Math.round(x + s[0]) + half, Math.round(y + s[1]) + half);
-    if (s.length === 2) path.lineTo(Math.round(x + s[0]) + half + 0.01, Math.round(y + s[1]) + half);
+    if (s.length === 2)
+      path.lineTo(
+        Math.round(x + s[0]) + half + 0.01,
+        Math.round(y + s[1]) + half,
+      );
     for (let i = 2; i < s.length; i += 2) {
       path.lineTo(Math.round(x + s[i]) + half, Math.round(y + s[i + 1]) + half);
     }
@@ -52,7 +61,7 @@ function drawText(
   ctx.lineJoin = "miter";
   ctx.lineCap = "square";
   if (halo) {
-    ctx.lineWidth = lw + 2;
+    ctx.lineWidth = lw + 4;
     ctx.strokeStyle = "#000000";
     ctx.stroke(path);
   }
@@ -148,9 +157,15 @@ function drawGraphEdge(
       const headLen = Math.max(6, h * 0.0085);
       const wing = headLen * 0.52;
       ctx.beginPath();
-      ctx.moveTo(tipX - ux * headLen + px * wing, tipY - uy * headLen + py * wing);
+      ctx.moveTo(
+        tipX - ux * headLen + px * wing,
+        tipY - uy * headLen + py * wing,
+      );
       ctx.lineTo(tipX, tipY);
-      ctx.lineTo(tipX - ux * headLen - px * wing, tipY - uy * headLen - py * wing);
+      ctx.lineTo(
+        tipX - ux * headLen - px * wing,
+        tipY - uy * headLen - py * wing,
+      );
       ctx.stroke();
     }
   }
@@ -159,17 +174,31 @@ function drawGraphEdge(
 }
 
 /** Current-frame anchors joined with the (async, possibly older) live telemetry counts. */
-function currentZones(frame: SceneFrame, telemetry: SwarmTelemetry | null): ZoneMeasurement[] {
-  const key = (a: { zone: number; diveTarget?: boolean }) => `${a.zone}:${a.diveTarget ? 1 : 0}`;
+function currentZones(
+  frame: SceneFrame,
+  telemetry: SwarmTelemetry | null,
+): ZoneMeasurement[] {
+  const key = (a: { zone: number; diveTarget?: boolean }) =>
+    `${a.zone}:${a.diveTarget ? 1 : 0}`;
   const counts = new Map<string, ZoneMeasurement>();
   for (const zm of telemetry?.zones ?? []) counts.set(key(zm.anchor), zm);
   return frame.zoneAnchors.map((anchor) => {
     const zm = counts.get(key(anchor));
-    return { anchor, resolved: zm?.resolved ?? 0, coverage: zm?.coverage ?? 0, flying: zm?.flying ?? 0 };
+    return {
+      anchor,
+      resolved: zm?.resolved ?? 0,
+      coverage: zm?.coverage ?? 0,
+      flying: zm?.flying ?? 0,
+    };
   });
 }
 
-function drawReticle(ctx: CanvasRenderingContext2D, h: number, item: ResolvedReticle, readouts: boolean): void {
+function drawReticle(
+  ctx: CanvasRenderingContext2D,
+  h: number,
+  item: ResolvedReticle,
+  readouts: boolean,
+): void {
   const { measurement: zm, anchor: a, glitch: g, reticle: ret } = item;
   const { cx, cy, halfBox: b } = ret;
   drawBox(ctx, h, cx - b, cy - b, cx + b, cy + b);
@@ -182,14 +211,44 @@ function drawReticle(ctx: CanvasRenderingContext2D, h: number, item: ResolvedRet
     drawTargetBrackets(ctx, h, cx, cy, ret.targetBracketHalf);
   }
   if (ret.zoneLabel !== null) {
-    drawText(ctx, h, ret.zoneLabel, cx, cy, ret.zoneLabelSize, ret.zoneLabelAlpha, "centre", true);
+    drawText(
+      ctx,
+      h,
+      ret.zoneLabel,
+      cx,
+      cy,
+      ret.zoneLabelSize,
+      ret.zoneLabelAlpha,
+      "centre",
+      true,
+    );
   }
   if (!readouts) return;
   const lx = a.diveTarget ? Math.max(0.015, cx - b) : cx - b;
   const topY = a.diveTarget ? Math.max(0.024, cy - b - 0.006) : cy - b - 0.006;
   const botY = a.diveTarget ? Math.min(0.985, cy + b + 0.02) : cy + b + 0.02;
-  drawText(ctx, h, `z_${g.label} ${g.conf.toFixed(2)}`, lx, topY, T_LABEL, 1, "left", true);
-  drawText(ctx, h, `${zm.resolved}  ${zm.coverage.toFixed(2)}  ${zm.flying}`, lx, botY, T_READ, 1, "left", true);
+  drawText(
+    ctx,
+    h,
+    `z_${g.label} ${g.conf.toFixed(2)}`,
+    lx,
+    topY,
+    T_LABEL,
+    1,
+    "left",
+    true,
+  );
+  drawText(
+    ctx,
+    h,
+    `${zm.resolved}  ${zm.coverage.toFixed(2)}  ${zm.flying}`,
+    lx,
+    botY,
+    T_READ,
+    1,
+    "left",
+    true,
+  );
 }
 
 export function renderOverlay(
@@ -212,7 +271,14 @@ export function renderOverlay(
   if (!overlayLocked(frame)) {
     // Overlay has lost lock (quench, gain ramp, punch-through): the active zone alone stays on screen
     if (!frame.inBoot) {
-      for (const item of resolveReticles(zonesNow, aspect, seed, k, frame.signalGain, false)) {
+      for (const item of resolveReticles(
+        zonesNow,
+        aspect,
+        seed,
+        k,
+        frame.signalGain,
+        false,
+      )) {
         drawReticle(ctx, h, item, false);
       }
     }
@@ -243,7 +309,13 @@ export function renderOverlay(
       }
     }
 
-    for (const item of resolveReticles(zonesNow, aspect, seed, k, frame.signalGain)) {
+    for (const item of resolveReticles(
+      zonesNow,
+      aspect,
+      seed,
+      k,
+      frame.signalGain,
+    )) {
       drawReticle(ctx, h, item, true);
     }
 
@@ -270,6 +342,16 @@ export function renderOverlay(
   }
 
   for (const op of frame.texts as readonly TextOp[]) {
-    drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.anchor, op.halo);
+    drawText(
+      ctx,
+      h,
+      op.text,
+      op.x,
+      op.y,
+      op.size,
+      op.alpha,
+      op.anchor,
+      op.halo,
+    );
   }
 }
