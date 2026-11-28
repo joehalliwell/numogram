@@ -48,7 +48,8 @@ export const CHAMBER_OVERSCAN = 1.72;
 export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
 export const ACQUIRE_BEATS = 5.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1 + Beat 1)
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
-export const EXPAND_BEATS = 2.0;   // post-landing bloom-out of the diagram from the singularity (to Beat 3)
+export const EXPAND_START = 0.5;   // unfurl begins as the black quench lifts...
+export const EXPAND_BEATS = 5.0;   // ...and completes with tracking acquisition (Bar 2 Beat 2)
 export const EXPAND_FROM = 0.04;   // diagram scale at the instant of landing
 export const DIVE_LAUNCH_VEL = 0.25; // log-depth velocity leaving the Bar 8 coil (beats^-1)
 export const SPRING_OMEGA_N = 8.4;   // heavy stiff damped detent natural frequency (rad / beat, ~3.1 Hz)
@@ -959,12 +960,11 @@ export class BloomScene implements Scene {
     const size0 = this.zoom.k * this.zoom.lamRest * Math.tanh(this.zoom.R / this.zoom.lamRest);
     const logZoomSpan = Math.log(this.zoom.R / size0);
     const springScale = Math.exp(logZoomSpan * DIVE_IMPACT_VEL * bounce);
-    // Post-landing bloom-out: the fresh diagram grows out of the singularity (screen centre / zoom pivot,
-    // where the particle mass sits concentrated after the punch-through), eased out, exact 1 from Beat 3.
-    const expandU = Math.min(1.0, beatsSinceLand / EXPAND_BEATS);
+    // Post-landing unfurl: the fresh diagram opens out of the singularity on the remerged zone (the zoom
+    // pivot), in view, at a smooth log-zoom rate; the swarm is carried with it (see "carry" flow).
     const expand =
-      allowBounce && g <= 0.0 && expandU < 1.0
-        ? EXPAND_FROM + (1.0 - EXPAND_FROM) * (1.0 - Math.pow(1.0 - expandU, 3))
+      allowBounce && g <= 0.0 && beatsSinceLand < EXPAND_BEATS
+        ? Math.exp(Math.log(EXPAND_FROM) * (1.0 - ramp(beatsSinceLand, EXPAND_START, EXPAND_BEATS)))
         : 1.0;
     // Chamber-space scene zoom: constant particle size on screen, higher real grid detail on zoom-in!
     const sceneZoom =
@@ -995,19 +995,27 @@ export class BloomScene implements Scene {
     };
   }
 
-  /** Chamber-space dive singularity at phase t (the target node during holds). */
-  private diveCentre(t: number, frameIdx: number, trackedCentroid?: Vec2): Vec2 {
+  /** Chamber-space geometry transform (stage + pre-swarm scene zoom) at phase t, as buildFrame forms it. */
+  private zoomStageAt(t: number, frameIdx: number, trackedCentroid?: Vec2): { xf: Xf; sceneZoom: number } {
     const d = this.descent(t);
     const stage = this.stagePose(d.seg, d.g);
     const { sceneZoom, zoomPivot } = this.camera(
       t, frameIdx, d.seg, d.u, d.pre, d.lock, d.target, d.g, stage.xf, true, trackedCentroid,
     );
+    const xf =
+      Math.abs(sceneZoom - 1.0) > 1e-6
+        ? stage.xf.then(
+            Xf.affine(sceneZoom, 0, 0, sceneZoom, zoomPivot[0] * (1 - sceneZoom), zoomPivot[1] * (1 - sceneZoom)),
+          )
+        : stage.xf;
+    return { xf, sceneZoom };
+  }
+
+  /** Chamber-space dive singularity at phase t (the target node during holds). */
+  private diveCentre(t: number, frameIdx: number, trackedCentroid?: Vec2): Vec2 {
+    const d = this.descent(t);
     const q = d.g > 0.0 ? this.zoom.params(d.g, d.target).q : this.lay.pos[d.target];
-    const w = stage.xf.pt(q);
-    return [
-      zoomPivot[0] + sceneZoom * (w[0] - zoomPivot[0]),
-      zoomPivot[1] + sceneZoom * (w[1] - zoomPivot[1]),
-    ];
+    return this.zoomStageAt(t, frameIdx, trackedCentroid).xf.pt(q);
   }
 
   buildFrame(
@@ -1100,8 +1108,23 @@ export class BloomScene implements Scene {
       // Landing frame: carry the particle mass from the singularity onto the remerged zone
       const tPrevL = (((t - 1 / (LOOP_SECONDS * 30)) % 1) + 1) % 1;
       const [px0, py0] = this.diveCentre(tPrevL, frameIdx - 1, trackedCentroid);
-      wormhole = { x: remergeChamber[0], y: remergeChamber[1], prevX: px0, prevY: py0, zoomRatio: 1, rotDelta: 0 };
+      wormhole = { kind: "carry", x: remergeChamber[0], y: remergeChamber[1], prevX: px0, prevY: py0, zoomRatio: 1, rotDelta: 0 };
       kalmanReset = [this.lay.centre[0], this.lay.centre[1]];
+    } else if (allowBounce && g <= 0.0 && u * SEG_BEATS[seg] <= EXPAND_BEATS) {
+      // Unfurl: carry the swarm rigidly with the opening diagram (exact frame-to-frame map, uniform
+      // scale about the remerged zone), so the mass unfurls with it instead of flying out to find it.
+      const tPrevU = (((t - 1 / (LOOP_SECONDS * 30)) % 1) + 1) % 1;
+      const prevZ = this.zoomStageAt(tPrevU, frameIdx - 1, trackedCentroid);
+      const [wx0, wy0] = prevZ.xf.pt(this.lay.pos[this.remergeZone(seg)]);
+      wormhole = {
+        kind: "carry",
+        x: remergeChamber[0],
+        y: remergeChamber[1],
+        prevX: wx0,
+        prevY: wy0,
+        zoomRatio: sceneZoom / prevZ.sceneZoom,
+        rotDelta: 0,
+      };
     }
     const acquireScale = front ? zoomStageXf.scale(this.lay.pos[front.zone]) : 1;
     const acquire = front
@@ -1127,6 +1150,7 @@ export class BloomScene implements Scene {
           this.zoom.childAngle(g, target) -
           (prevStage.theta + this.zoom.childAngle(dPrev.g, target));
         wormhole = {
+          kind: "dive",
           x: qWorld[0],
           y: qWorld[1],
           prevX: qPrev[0],

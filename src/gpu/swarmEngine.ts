@@ -218,7 +218,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     );
     this.pairUniBuf = mkBuf(16, U_DST);
     device.queue.writeBuffer(this.pairUniBuf, 0, new Uint32Array([particleCount, 0, 0, 0]));
-    this.stepUniBuf = mkBuf(128, U_DST);
+    this.stepUniBuf = mkBuf(144, U_DST);
     this.displayUniBuf = mkBuf(48, U_DST);
     device.queue.writeBuffer(this.displayUniBuf, 0, new Float32Array(12));
 
@@ -671,7 +671,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     const toGridY = (chY: number) => ((chY - 0.5) / OVERSCAN + 0.5) * this.gridHeight;
     const toGridX = (chX: number) => ((chX / aspect - 0.5) / OVERSCAN + 0.5) * this.gridWidth;
 
-    const stepAb = new ArrayBuffer(128);
+    const stepAb = new ArrayBuffer(144);
     const u32 = new Uint32Array(stepAb);
     const f32 = new Float32Array(stepAb);
     u32[0] = this.gridWidth;
@@ -708,6 +708,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     f32[29] = wh ? wh.rotDelta : 0.0;
     f32[30] = wh ? toGridY(wh.prevY) : 0.0;
     f32[31] = wh ? toGridX(wh.prevX) : 0.0;
+    u32[32] = wh && wh.kind === "carry" ? 1 : 0;
     this.device.queue.writeBuffer(this.stepUniBuf, 0, stepAb);
 
     const wgCells = Math.ceil(this.cells / 256);

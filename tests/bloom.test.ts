@@ -5,6 +5,7 @@ import {
   CHAMBER_OVERSCAN,
   ACQUIRE_BEATS,
   DIVE_IMPACT_VEL,
+  EXPAND_BEATS,
   EXPAND_FROM,
   Garden,
   acquireMask,
@@ -92,7 +93,7 @@ describe("bloom garden and scene", () => {
     const holdF0 = scene.buildFrame(0.04, 108, 16 / 9, 1, false);
     const holdF1 = scene.buildFrame(0.04, 109, 16 / 9, 1, false);
     expect(holdF0.cameraOp).toEqual(holdF1.cameraOp);
-    expect(holdF0.wormhole).toBeNull();
+    expect(holdF0.wormhole?.kind).not.toBe("dive"); // holds only ever carry (post-landing unfurl)
 
     const tPlunge = (SEG_HOLDS[0] + 0.35 * (1 - SEG_HOLDS[0])) * act1Span;
     const plungeF0 = scene.buildFrame(tPlunge, 500, 16 / 9, 1, false);
@@ -195,6 +196,11 @@ describe("bloom garden and scene", () => {
       expect(f.signalGain).toBeLessThan(1.0);
       prevStabilizeGain = f.signalGain;
       expect(f.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
+    }
+    // Once the diagram has unfurled: balanced whole-system sprouting before the crisis drains it
+    {
+      const t = (baseBeat + EXPAND_BEATS + 0.5) / LOOP_BEATS;
+      const f = scene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false);
       expect(f.sprouts.length).toBeGreaterThan(80);
       const activeZones = new Set(f.sprouts.filter((s) => s.detail).map((s) => s.zone));
       expect(activeZones.size).toBeGreaterThanOrEqual(8);
@@ -260,7 +266,8 @@ describe("bloom garden and scene", () => {
     expect(fCrisis.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
 
     // Pure 1:1 Kalman tracking centers the active crisis node right near screen center before launch (no fake partial pan)
-    const fBar1 = scene.buildFrame((baseBeat + 2.5) / LOOP_BEATS, Math.round(((baseBeat + 2.5) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
+    const tRest = (baseBeat + EXPAND_BEATS + 1.0) / LOOP_BEATS; // resting, after the unfurl
+    const fBar1 = scene.buildFrame(tRest, Math.round(tRest * totalFrames), 16 / 9, 1, false);
     const fPreLaunch = scene.buildFrame((baseBeat + 30.6) / LOOP_BEATS, Math.round(((baseBeat + 30.6) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     const zRest = fBar1.zoneAnchors.find((a) => a.zone === 5)!;
     const zPeak = fPreLaunch.zoneAnchors.find((a) => a.zone === 5)!;
@@ -509,7 +516,7 @@ describe("bloom garden and scene", () => {
     expect(fBloom.sprouts.length).toBeGreaterThan(100);
     // Loop export mode (coldBoot = false) skips the boot; t = 0 is a landing, so the diagram blooms out of
     // the singularity and is at full strength with sprouts & graph edges from Beat 3
-    const tFull = 3 / LOOP_BEATS;
+    const tFull = (EXPAND_BEATS + 0.5) / LOOP_BEATS;
     expect(scene.buildFrame(0, 0, 16 / 9, 2, false).bootReveal).toBe(1);
     const fLoop = scene.buildFrame(tFull, Math.round(tFull * 1440), 16 / 9, 2, false);
     expect(fLoop.flicker).toBeGreaterThan(0.95);
@@ -1057,15 +1064,15 @@ describe("bloom garden and scene", () => {
     for (const seg of [1, 2]) {
       const land = SEG_BOUNDS[seg];
       const at = (beat: number) => land + beat / LOOP_BEATS;
-      const full = spread(at(3.0));
+      const full = spread(at(EXPAND_BEATS + 1.0));
       expect(spread(at(0.05))).toBeLessThan(0.15 * full);
       let prev = 0;
-      for (let b = 0.1; b <= 2.0; b += 0.1) {
+      for (let b = 0.1; b <= EXPAND_BEATS; b += 0.1) {
         const sp = spread(at(b));
         expect(sp).toBeGreaterThanOrEqual(prev - 0.01 * full); // spring & pan add tiny wobble
         prev = sp;
       }
-      expect(spread(at(2.05))).toBeGreaterThan(0.95 * full);
+      expect(spread(at(EXPAND_BEATS + 0.05))).toBeGreaterThan(0.95 * full);
     }
   });
   it("remerges centred on the zone it passed through, then acquires tracking outward from it", () => {
@@ -1129,7 +1136,7 @@ describe("bloom garden and scene", () => {
       }
       expect(at(ACQUIRE_BEATS + 0.1).acquire).toBeNull();
       // Reticles: the remerged zone is tracked early while the far side is still dark...
-      const early = at(2.2);
+      const early = at(3.5); // unfurled enough to emit anchors, front not yet at the far side
       const own = early.zoneAnchors.find((a) => a.zone === zone)!;
       expect(own.alpha).toBeGreaterThanOrEqual(0.35);
       const far = early.zoneAnchors
@@ -1173,5 +1180,50 @@ describe("bloom garden and scene", () => {
       for (let i = peak + 1; i < speeds.length; i++) expect(speeds[i]).toBeLessThanOrEqual(speeds[i - 1] + 1e-4);
     }
     expect(ACQUIRE_BEATS).toBeGreaterThanOrEqual(5);
+  });
+  it("unfurls the diagram on the far side of the singularity, carrying the particle mass with it", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const lay = new Layout(A);
+    const scene = new BloomScene(0);
+    const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
+      ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
+    for (const seg of [1, 2]) {
+      const zone = ROUTE[seg - 1];
+      const k0 = Math.ceil(SEG_BOUNDS[seg] * N - 1e-9);
+      const kEnd = Math.floor((SEG_BOUNDS[seg] + EXPAND_BEATS / LOOP_BEATS) * N);
+      const size = (f: ReturnType<BloomScene["buildFrame"]>) => {
+        const a = mapWhole(f.wholes[0].ops, lay.pos[zone]);
+        let m = 0;
+        for (const p of lay.pos) {
+          const q = mapWhole(f.wholes[0].ops, p);
+          m = Math.max(m, Math.hypot(q[0] - a[0], q[1] - a[1]));
+        }
+        return m;
+      };
+      const full = size(scene.buildFrame((kEnd + 2) / N, kEnd + 2, A, 1, false));
+      let prev = scene.buildFrame(k0 / N, k0, A, 1, false);
+      let sizeAtHalfGain = -1;
+      for (let k = k0 + 1; k <= kEnd; k++) {
+        const f = scene.buildFrame(k / N, k, A, 1, false);
+        // The swarm rides the unfurl: the flow is the exact frame-to-frame map of the geometry
+        const w = f.wormhole;
+        expect(w).not.toBeNull();
+        expect(w!.kind).toBe("carry");
+        for (const p of lay.pos) {
+          const a = mapWhole(prev.wholes[0].ops, p);
+          const b = mapWhole(f.wholes[0].ops, p);
+          const c = [w!.x + w!.zoomRatio * (a[0] - w!.prevX), w!.y + w!.zoomRatio * (a[1] - w!.prevY)];
+          expect(Math.hypot(c[0] - b[0], c[1] - b[1])).toBeLessThan(1e-6);
+        }
+        // Carrying is not a punch-through: the overlay keeps lock (gain permitting)
+        if (f.signalGain >= 0.68 && f.signalGain < 2.0) expect(overlayLocked(f)).toBe(true);
+        if (sizeAtHalfGain < 0 && f.signalGain >= 0.5) sizeAtHalfGain = size(f);
+        prev = f;
+      }
+      // Most of the unfurl happens in view, not hidden in the black quench
+      expect(sizeAtHalfGain).toBeGreaterThan(0);
+      expect(sizeAtHalfGain).toBeLessThan(0.5 * full);
+    }
   });
 });

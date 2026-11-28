@@ -120,6 +120,8 @@ export interface TargetPull {
 }
 
 export interface WormholeFlow {
+  /** "dive": singularity pinch / punch-through. "carry": rigidly carry the swarm with the geometry. */
+  readonly kind: "dive" | "carry";
   readonly x: number;
   readonly y: number;
   /** Previous frame's singularity centre (chamber space): the flow maps prev -> (x, y) exactly. */

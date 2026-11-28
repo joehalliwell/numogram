@@ -34,6 +34,10 @@ struct StepUniforms {
   wormholeRot: f32,
   wormholePrevY: f32,
   wormholePrevX: f32,
+  wormholeMode: u32, // 0 = dive (pinch / punch-through), 1 = carry (rigid, with the unfurling geometry)
+  _padG: u32,
+  _padH: u32,
+  _padI: u32,
 };
 
 struct ZoneAnchorGpu {
@@ -235,7 +239,10 @@ fn step_and_scatter(
       let cr = cos(u.wormholeRot);
       let sr = sin(u.wormholeRot);
       let rotRel = vec2<f32>(cr * rel.x + sr * rel.y, -sr * rel.x + cr * rel.y);
-      if (u.wormholeZoom > 1.0001) {
+      if (u.wormholeMode == 1u) {
+        // Carry: ride the unfurling diagram exactly, keeping each particle's tracking state
+        p = clamp(wCenter + rotRel * u.wormholeZoom, tankMin, tankMax);
+      } else if (u.wormholeZoom > 1.0001) {
         let passLayer = hash01(u.seed, i, 927u);
         let rDist = length(rel);
         let isOuterShell = passLayer < 0.48 || rDist > 0.055 * f32(u.h);

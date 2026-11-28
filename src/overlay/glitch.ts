@@ -116,7 +116,7 @@ export const MIN_OVERLAY_GAIN = 0.68;
  */
 export function overlayLocked(frame: Pick<SceneFrame, "signalGain" | "wormhole">): boolean {
   if (frame.signalGain < MIN_OVERLAY_GAIN || frame.signalGain >= 2.0) return false;
-  return !(frame.wormhole && frame.wormhole.zoomRatio > 1.0);
+  return !(frame.wormhole && frame.wormhole.kind === "dive" && frame.wormhole.zoomRatio > 1.0);
 }
 
 /**

@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 111 Vitest unit + WGSL hygiene tests
+just test      # 112 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -128,8 +128,11 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   below `TRACK_R` before the 1-beat dive launches out of it.
 - **Remerge + post-landing bloom-out**: on the landing frame a one-frame flow carries the particle mass
   from the singularity onto the zone the dive passed through, which sits at screen centre and is the
-  zoom pivot. `sceneZoom` is multiplied by `EXPAND_FROM → 1` (cubic ease-out over `EXPAND_BEATS = 2`),
-  so the fresh diagram grows out of that zone and is exactly full scale from Beat 3.
+  zoom pivot. The diagram then unfurls out of it in view: `sceneZoom` is multiplied by `EXPAND_FROM → 1`
+  with a log-space smoothstep over beats `EXPAND_START = 0.5` → `EXPAND_BEATS = 5`. Each unfurl frame emits
+  a `"carry"` flow, the exact frame-to-frame map `p' = w + (s_k / s_{k-1})·(p − w_prev)`, so the swarm
+  is carried open with the geometry instead of flying out to find it (the shader's carry mode keeps
+  tracking state; only `"dive"` flows pinch, punch through or drop the overlay).
 - **Tracking acquisition (the reverse of crisis loss)**: over `ACQUIRE_BEATS = 5` a radial
   front (`frame.acquire`, masked per fragment in `scene.wgsl`) spreads from the remerged zone; priority,
   and so particles and zone reticles, exist only inside it. The camera hands back from the zone to
