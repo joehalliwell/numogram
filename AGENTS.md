@@ -10,8 +10,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (100 Vitest unit +
   WGSL static hygiene tests); production check: `just build` (`tsc --noEmit && vite build`).
 - Loop & pacing: `48 s` = `112 beats` at `140 BPM` (`1440` exact frames at `30 fps`), 3 dives
-  closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1–2 stiff
-  spring settle + 2-bar gain stabilization ramp + whole-system sprouting → Bars 2–7 atrophy elsewhere
+  closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1 stiff
+  spring settle + 1-bar gain stabilization ramp + whole-system sprouting → Bars 2–7 atrophy elsewhere
   + open 4-generation crisis recursion on the active node + early peripheral tracking loss/suction →
   Bar 8 gravitational singularity collapse + lock → Bar 8 Beat 4 two-phase singularity pass-through
   dive → Beat 1 exact 1-frame whiteout + quench.

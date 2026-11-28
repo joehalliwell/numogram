@@ -160,10 +160,10 @@ describe("bloom garden and scene", () => {
     // Bar 1 stabilization stays below MIN_OVERLAY_GAIN (0.68) while concentrated particles unfurl
     expect(climaxGain(29.0, 2.0, 0.0)).toBeGreaterThan(0.15);
     expect(climaxGain(29.0, 2.0, 0.0)).toBeLessThan(0.68);
-    // Bar 2 crosses MIN_OVERLAY_GAIN and locks cleanly to 1.0 by Bar 3 (beat 8.0)
-    expect(climaxGain(26.5, 4.5, 0.0)).toBeGreaterThan(0.68);
-    expect(climaxGain(26.5, 4.5, 0.0)).toBeLessThan(0.95);
-    expect(climaxGain(24.0, 8.0, 0.0)).toBe(1.0);
+    // Bar 1 Beat 4 crosses MIN_OVERLAY_GAIN and locks cleanly to 1.0 by Bar 2 Beat 1 (beat 4.0)
+    expect(climaxGain(29.0, 3.0, 0.0)).toBeGreaterThan(0.68);
+    expect(climaxGain(29.0, 3.0, 0.0)).toBeLessThan(0.95);
+    expect(climaxGain(28.0, 4.0, 0.0)).toBe(1.0);
     // With stutter=true (gainFlicker), runs the 140 BPM AGC hunting stabilization ramp
     const stutterSamples = Array.from({ length: 40 }, (_, i) =>
       climaxGain(30.0 - i * 0.15, 0.8 + i * 0.15, 0.0, true, 0, true),

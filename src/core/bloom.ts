@@ -236,9 +236,9 @@ export function lockEnv(u: number, hold: number, g: number, segBeats = PHRASE_BE
  * - Bar 8 Beat 4 (1-beat dive, g: 0 -> 1): pushes right to preamp rail edge 1.78 -> 1.98 (strictly < 2.0)
  * - Beat 1 of next segment (beatsSinceLand < 1 frame at 30 Hz = 112/1440 beats): exact 1 perfect white frame (3.0)
  * - Immediate quench (beatsSinceLand < 0.75 beats, ~0.32s): dead black (0.0)
- * - Gain stabilization ramp (0.75 -> 8.0 beats, Bars 1-2, ~3.1s): runs the exact same `stutterRamp` lock-on curve
+ * - Gain stabilization ramp (0.75 -> 4.0 beats, Bar 1, ~1.4s): runs the exact same `stutterRamp` lock-on curve
  *   as cold boot / chamber shock (smooth u^0.55 ramp by default, or 140 BPM AGC hunting when gainFlicker is on),
- *   crossing MIN_OVERLAY_GAIN (0.68) at Bar 2 Beat 1 and settling cleanly at 1.0 by Bar 3 Beat 1.
+ *   crossing MIN_OVERLAY_GAIN (0.68) on Bar 1 Beat 3 and settling cleanly at 1.0 by Bar 2 Beat 1.
  */
 export function climaxGain(
   beatsBeforeLaunch: number,
@@ -253,7 +253,7 @@ export function climaxGain(
   }
   const oneFrameBeats = LOOP_BEATS / (LOOP_SECONDS * 30); // exact 1 frame at 30 Hz (0.07778 beats)
   const quenchBeats = 0.75; // ~0.32s black quench matching bootGain
-  const stabilizeEndBeats = 8.0; // exact 2 bars (~3.1s ramp)
+  const stabilizeEndBeats = 4.0; // exact 1 bar (~1.7s ramp)
   if (allowRecovery && beatsSinceLand < stabilizeEndBeats) {
     if (beatsSinceLand < oneFrameBeats) return 3.0; // exact 1 solid white frame on Beat 1
     if (beatsSinceLand < quenchBeats) return 0.0;   // immediate black quench
