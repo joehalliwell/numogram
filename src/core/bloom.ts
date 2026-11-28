@@ -46,9 +46,10 @@ import type {
 export const HOLD = 0.15;
 export const CHAMBER_OVERSCAN = 1.72;
 export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
-export const ACQUIRE_START = 1.5; // the front starts spreading once the unfurled diagram is in view...
+export const ACQUIRE_START = 1.0; // the front starts spreading once the unfurled diagram is in view...
 export const FORM_LAG = 0.75;     // ...and a zone's reticle appears this long after the front reaches it
-export const ACQUIRE_BEATS = 5.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1 + Beat 1)
+export const ACQUIRE_BEATS = 4.0;
+export const FLY_BOOST = 3.0;     // recruited particles fly this much faster while acquiring, easing to 1 over 2 beats // post-landing tracking acquisition spreads from the remerged zone (Bar 1 + Beat 1)
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_START = 0.5;   // unfurl begins as the black quench lifts...
 export const EXPAND_BEATS = 2.5;   // ...and the forms are fully open by mid Bar 1
@@ -1140,6 +1141,12 @@ export class BloomScene implements Scene {
       };
     }
     const acquireScale = front ? zoomStageXf.scale(this.lay.pos[front.zone]) : 1;
+    // Post-landing flight boost: particles pour in fast while tracking is acquired, then ease to normal
+    const landedBeats = u * SEG_BEATS[seg];
+    const flyBoost =
+      allowBounce && g <= 0.0
+        ? 1.0 + (FLY_BOOST - 1.0) * (1.0 - ramp(landedBeats, ACQUIRE_BEATS, ACQUIRE_BEATS + 2.0))
+        : 1.0;
     const acquire = front
       ? {
           x: remergeChamber[0],
@@ -1740,6 +1747,8 @@ export class BloomScene implements Scene {
       wormhole,
       acquire,
       kalmanReset,
+      flyBoost,
+      fountain: acquire ? [acquire.x, acquire.y] : null,
       cameraOp,
       cameraInv,
       copies,

@@ -478,6 +478,8 @@ async function main(): Promise<void> {
         bootReveal: lastFrame.bootReveal,
         targetPull: lastFrame.targetPull,
         wormhole: lastFrame.wormhole,
+        flyBoost: lastFrame.flyBoost,
+        fountain: lastFrame.fountain,
         cameraInv: lastFrame.cameraInv,
         copyTelemetry: isLast,
         targetView: isLast ? gpu.context.getCurrentTexture().createView() : undefined,

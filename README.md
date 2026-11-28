@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 113 Vitest unit + WGSL hygiene tests
+just test      # 114 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -134,11 +134,14 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   a `"carry"` flow, the exact frame-to-frame map `p' = w + (s_k / s_{k-1})·(p − w_prev)`, so the swarm
   is carried open with the geometry instead of flying out to find it (the shader's carry mode keeps
   tracking state; only `"dive"` flows pinch, punch through or drop the overlay).
-- **Tracking acquisition (the reverse of crisis loss)**: over beats `ACQUIRE_START = 1.5` →
-  `ACQUIRE_BEATS = 5` a radial front (`frame.acquire.r`, masked per fragment in `scene.wgsl`) spreads from
+- **Tracking acquisition (the reverse of crisis loss)**: over beats `ACQUIRE_START = 1.0` →
+  `ACQUIRE_BEATS = 4` a radial front (`frame.acquire.r`, masked per fragment in `scene.wgsl`) spreads from
   the remerged zone; priority, and so particles, exist only inside it. Zone reticles follow a lagged
   `formed` radius (`FORM_LAG = 0.75` beats), so each appears once its form has taken shape, outward from
-  the remerged zone, never all at once. The camera hands back from the zone to
+  the remerged zone, never all at once. While acquiring, idle particles wait at the singularity
+  (`frame.fountain`) and fountain out as they are recruited, flying `FLY_BOOST = 3`× faster (easing back
+  to 1× over the next 2 beats), so every segment has a clear window where the whole diagram is formed
+  before the crisis drains it. The camera hands back from the zone to
   whole-diagram tracking in step, with the Kalman held (predict only) until acquisition completes.
 - **Current fade-up**: the thick current arrows (bands, heads, flow dots) scale by
   `currentFade = ramp(u, 0, hold)^1.5`, rising from `0` at landing to full by launch. Miniatures and the

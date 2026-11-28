@@ -1189,7 +1189,6 @@ describe("bloom garden and scene", () => {
       for (let i = 1; i <= peak; i++) expect(speeds[i]).toBeGreaterThanOrEqual(speeds[i - 1] - 1e-4);
       for (let i = peak + 1; i < speeds.length; i++) expect(speeds[i]).toBeLessThanOrEqual(speeds[i - 1] + 1e-4);
     }
-    expect(ACQUIRE_BEATS).toBeGreaterThanOrEqual(5);
   });
   it("unfurls the diagram on the far side of the singularity, carrying the particle mass with it", () => {
     const A = 16 / 9;
@@ -1248,6 +1247,45 @@ describe("bloom garden and scene", () => {
       expect(at(1.0).wholes[0].sigma).toBeLessThan(0.15); // sparse emergence
       expect(at(2.0).wholes[0].sigma).toBeGreaterThan(0.3); // forms well under way by Beat 3
       expect(at(EXPAND_BEATS + 0.05).wholes[0].sigma).toBeGreaterThan(0.95);
+    }
+  });
+  it("brings particles in fast after landing so the whole diagram is seen in every segment", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (let seg = 0; seg < 3; seg++) {
+      const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+      const at = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+      };
+      // Flight boost: strong while acquiring, back to exactly 1 well before the crisis, never jumping
+      expect(at(1.5).flyBoost).toBeGreaterThan(2);
+      expect(at(12).flyBoost).toBe(1);
+      // Recruits fountain out of the singularity (the remerged zone) while tracking is acquired
+      const fa = at(1.5);
+      expect(fa.fountain).not.toBeNull();
+      expect(fa.fountain![0]).toBeCloseTo(fa.acquire!.x, 9);
+      expect(fa.fountain![1]).toBeCloseTo(fa.acquire!.y, 9);
+      expect(at(12).fountain).toBeNull();
+      let prev = at(0.05).flyBoost;
+      for (let b = 0.1; b < 12; b += 0.05) {
+        const fb = at(b).flyBoost;
+        expect(Math.abs(fb - prev)).toBeLessThan(0.1);
+        prev = fb;
+      }
+      // A clear window (>= 4 beats) where the whole diagram is acquired, every reticle is up and the
+      // crisis has not started draining
+      let run = 0;
+      let best = 0;
+      for (let b = 0.25; b < segBeats - 2; b += 0.25) {
+        const f = at(b);
+        const allUp = f.zoneAnchors.length >= 10 && f.zoneAnchors.every((a) => a.alpha >= 0.35);
+        const clear = f.acquire === null && allUp && f.wholes[0].flareEnv < 0.05;
+        run = clear ? run + 0.25 : 0;
+        best = Math.max(best, run);
+      }
+      expect(best).toBeGreaterThanOrEqual(4);
     }
   });
 });

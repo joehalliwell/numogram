@@ -35,9 +35,13 @@ struct StepUniforms {
   wormholePrevY: f32,
   wormholePrevX: f32,
   wormholeMode: u32, // 0 = dive (pinch / punch-through), 1 = carry (rigid, with the unfurling geometry)
-  _padG: u32,
-  _padH: u32,
-  _padI: u32,
+  flyBoost: f32,     // post-landing flight speed multiplier for recruited particles
+  fountainOn: u32,   // 1 while tracking is acquired after landing
+  fountainY: f32,
+  fountainX: f32,
+  _padJ: u32,
+  _padK: u32,
+  _padL: u32,
 };
 
 struct ZoneAnchorGpu {
@@ -279,6 +283,24 @@ fn step_and_scatter(
       pos[i] = vec4<f32>(p.x, p.y, pRec.z, pRec.w);
     }
 
+    // Post-landing fountain: idle particles (not aimed at visible structure, not lost) wait at the
+    // singularity, so as the acquisition front recruits them they spray outward from it.
+    if (u.fountainOn == 1u) {
+      let fc = tgt[i];
+      let fAimed = fc >= 0 && prio[u32(max(0, fc))] > VISIBLE;
+      if (!fAimed && lostState[i].z < 0.5) {
+        let fb = u32(u.t * 1440.0);
+        let fAng = TWO_PI * hash01(u.seed ^ fb, i, 941u);
+        let fRad = 1.5 * sqrt(hash01(u.seed ^ fb, i, 942u));
+        p = clamp(
+          vec2<f32>(u.fountainY, u.fountainX) + vec2<f32>(sin(fAng), cos(fAng)) * fRad,
+          vec2<f32>(0.0, 0.0),
+          vec2<f32>(f32(u.h) - 1.0, f32(u.w) - 1.0),
+        );
+        pos[i] = vec4<f32>(p.x, p.y, pRec.z, pRec.w);
+      }
+    }
+
     let before = p;
     let ls = lostState[i];
     let isLost = ls.z >= 0.5;
@@ -354,8 +376,9 @@ fn step_and_scatter(
         let dist = length(d);
         if (dist > 0.0 || resSpd > 0.0) {
           let pm = params[i]; // x=vMax, y=ease, z=curl
-          let minStep = min(u.vMin, pm.x);
-          var stride = select(0.0, min(clamp(pm.y * dist, minStep, pm.x), dist), dist > 0.0);
+          let vMaxB = pm.x * u.flyBoost;
+          let minStep = min(u.vMin, vMaxB);
+          var stride = select(0.0, min(clamp(pm.y * dist, minStep, vMaxB), dist), dist > 0.0);
           let hasMomentum = resSpd > 0.6;
           let tracking = u.useTracked == 1u && !hasMomentum && dist <= TRACK_R;
           let capture = u.useTracked == 1u && !hasMomentum && dist > TRACK_R && dist <= CAPTURE_R;
