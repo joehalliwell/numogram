@@ -45,6 +45,7 @@ import type {
 
 export const HOLD = 0.15;
 export const CHAMBER_OVERSCAN = 1.72;
+export const PHASE_SPLIT = 0.2;    // dive depth g where the pinch (Phase A) hands over to the punch-through (B)
 export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
 export const ACQUIRE_START = 1.0; // the front starts spreading once the unfurled diagram is in view...
 export const FORM_LAG = 0.75;     // ...and a zone's reticle appears this long after the front reaches it
@@ -1114,8 +1115,8 @@ export class BloomScene implements Scene {
     const cameraInv = invertAffine(cameraOp);
 
     // Two-phase singularity transit during the 1-beat dive (Bar 8 Beat 4):
-    // Phase A (g <= 0.48): final violent inward pinch (zoomRatio 0.76..0.84) crushes cloud into a pinpoint.
-    // Phase B (g > 0.48): camera punches THROUGH the singularity (zoomRatio 1.08..1.38) whipping outer
+    // Phase A (g <= PHASE_SPLIT, ~first 40% of the beat): short violent inward pinch (zoomRatio 0.76..0.84).
+    // Phase B (g > PHASE_SPLIT): camera punches THROUGH the singularity (zoomRatio 1.08..1.38) whipping outer
     // singularity streaks radially past the lens while keeping the dense inner core well inside the frame.
     let wormhole: WormholeFlow | null = null;
     let kalmanReset: Vec2 | null = null;
@@ -1168,9 +1169,9 @@ export class BloomScene implements Scene {
         // carrying prev -> current keeps the dense mass riding it (incl. the first dive frame).
         const qPrev = this.diveCentre(tPrev, frameIdx - 1, trackedCentroid);
         const zoomRatio =
-          g <= 0.48
-            ? 0.76 + 0.08 * (g / 0.48)
-            : 1.08 + 0.3 * Math.pow((g - 0.48) / 0.52, 1.3);
+          g <= PHASE_SPLIT
+            ? 0.76 + 0.08 * (g / PHASE_SPLIT)
+            : 1.08 + 0.3 * Math.pow((g - PHASE_SPLIT) / (1.0 - PHASE_SPLIT), 1.3);
         const rotDelta =
           stage.theta +
           this.zoom.childAngle(g, target) -
@@ -1220,7 +1221,7 @@ export class BloomScene implements Scene {
     if (g <= 0.0 && peelStrength > 0.02) {
       const [px, py] = zoomStageXf.pt(this.lay.pos[target]);
       targetPull = { x: px, y: py, strength: peelStrength };
-    } else if (g > 0.0 && g <= 0.48) {
+    } else if (g > 0.0 && g <= PHASE_SPLIT) {
       // Keep the gravitational pinch locked at full strength through Phase A of the dive
       const [px, py] = zoomStageXf.pt(this.zoom.params(g, target).q);
       targetPull = { x: px, y: py, strength: 1.0 };

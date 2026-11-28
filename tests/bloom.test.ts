@@ -1308,4 +1308,25 @@ describe("bloom garden and scene", () => {
       }
     }
   });
+  it("keeps the dive moving into the blackout: a short pinch, then a punch-through that rushes to landing", () => {
+    // A long pinch crushes the cloud to a dot and a late, weak punch leaves it near-motionless for the
+    // final frames (reads as a freeze). The punch-through must own at least half the dive and accelerate.
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (let seg = 0; seg < 3; seg++) {
+      const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
+      const kLaunch = Math.floor((SEG_BOUNDS[seg] + SEG_HOLDS[seg] * span) * N);
+      const zr: number[] = [];
+      for (let k = kLaunch; k < Math.ceil(SEG_BOUNDS[seg + 1] * N - 1e-9); k++) {
+        const w = scene.buildFrame(k / N, k, A, 1, false).wormhole;
+        if (w && w.kind === "dive") zr.push(w.zoomRatio);
+      }
+      const pinch = zr.filter((z) => z < 1).length;
+      const punch = zr.filter((z) => z > 1).length;
+      expect(pinch).toBeGreaterThan(0);
+      expect(punch).toBeGreaterThanOrEqual(pinch);
+      for (let i = zr.length - punch + 1; i < zr.length; i++) expect(zr[i]).toBeGreaterThan(zr[i - 1]);
+    }
+  });
 });

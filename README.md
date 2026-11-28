@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 116 Vitest unit + WGSL hygiene tests
+just test      # 117 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -180,7 +180,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane Hershey Simplex stroke text (`hershey.ts`, laid out by `hersheyText.ts`, stroked 2px, no bold; two sizes only: `TEXT_LARGE` zone numerals, `TEXT_MEDIUM` everything else) on a
   separate Canvas 2D layer driven by live GPU zone telemetry (confidence = `resolved / (resolved + flying)`).
 - `overlayLocked(frame)` gates the whole layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),
-  and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`).
+  and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, from `g > PHASE_SPLIT = 0.2`).
 
 ### Export (`src/export/exporter.ts`)
 - Deterministic offline WebGPU render-and-capture for PNG stills, 5 s clips, and seamless 48 s MP4
