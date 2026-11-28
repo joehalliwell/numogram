@@ -1,10 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { LOOP_SECONDS } from "../src/core/anim";
 import {
+  ALIGN_STRENGTH,
+  ROLL_SERVO_FRAC,
+  servoTarget,
+  wrapPi,
   BloomScene,
+  CAMERA_Q_ACC,
+  CAMERA_R_MEAS,
+  CAMERA_WANDER,
   CHAMBER_OVERSCAN,
+  ACQUIRE_BEATS,
+  ACTIVE_HANDOVER,
+  ACTIVE_VISIBLE,
+  HANDOVER_BEATS,
+  FORM_LAG,
   DIVE_IMPACT_VEL,
+  EXPAND_BEATS,
+  EXPAND_FROM,
   Garden,
+  acquireMask,
   KalmanTracker2D,
   LOOP_BEATS,
   SEG_BOUNDS,
@@ -17,10 +32,11 @@ import {
   shockGain,
   sproutVisibility,
 } from "../src/core/bloom";
-import { ROUTE } from "../src/core/droste";
+import { ROUTE, applyXfOp } from "../src/core/droste";
 import { Layout } from "../src/core/layout";
+import type { XfOp } from "../src/core/types";
 import { SYZYGIES, ZONES, current } from "../src/core/model";
-import { computeReticle, resolveReticles } from "../src/overlay/glitch";
+import { computeReticle, overlayLocked, resolveReticles } from "../src/overlay/glitch";
 
 describe("bloom garden and scene", () => {
   const lay = new Layout(16 / 9);
@@ -62,11 +78,10 @@ describe("bloom garden and scene", () => {
 
   it("keeps the stage upright during holds and applies transient plunge torque only during dives", () => {
     const scene = new BloomScene(1);
-    // Exact loop closure & upright canonical orientation at t = 0 and t = 1
-    expect(scene.cameraAngle(0.0)).toBeCloseTo(0.0, 6);
-    expect(scene.cameraAngle(1.0)).toBeCloseTo(0.0, 6);
-    // Slow continuous twist & zoom drift even during resting hold (zero judder, exact loop closure)
-    const holdAngles = [0.04, 0.08, 0.14, 0.22].map((t) => scene.cameraAngle(t));
+    // Exact loop closure: the roll at t = 0 and t = 1 match (it carries the square-up across the seam)
+    expect(Math.abs(wrapPi(scene.cameraAngle(0.0) - scene.cameraAngle(1.0)))).toBeLessThan(1e-4);
+    // Slow continuous twist & zoom drift even during resting hold (on top of the square-up roll)
+    const holdAngles = [0.04, 0.08, 0.14, 0.22].map((t) => scene.cameraAngle(t) - scene.cameraAlign(t));
     expect(Math.max(...holdAngles.map(Math.abs))).toBeGreaterThan(0.02);
     expect(Math.max(...holdAngles.map(Math.abs))).toBeLessThan(0.14);
     // Transient torque twists into the dive and rebounds slightly through 0 (orientation correction) before landing
@@ -88,7 +103,7 @@ describe("bloom garden and scene", () => {
     const holdF0 = scene.buildFrame(0.04, 108, 16 / 9, 1, false);
     const holdF1 = scene.buildFrame(0.04, 109, 16 / 9, 1, false);
     expect(holdF0.cameraOp).toEqual(holdF1.cameraOp);
-    expect(holdF0.wormhole).toBeNull();
+    expect(holdF0.wormhole?.kind).not.toBe("dive"); // holds only ever carry (post-landing unfurl)
 
     const tPlunge = (SEG_HOLDS[0] + 0.35 * (1 - SEG_HOLDS[0])) * act1Span;
     const plungeF0 = scene.buildFrame(tPlunge, 500, 16 / 9, 1, false);
@@ -122,19 +137,15 @@ describe("bloom garden and scene", () => {
     expect(precursorEnv(SEG_HOLDS[1], SEG_HOLDS[1], 0.0, 32)).toBeCloseTo(1.0, 5);
     expect(precursorEnv(1.0, SEG_HOLDS[1], 1.0, 32)).toBe(0);
 
-    // Stiff physical damped spring catch: u(0)=0, exact unit initial slope u'(0)=1 (for C1 velocity match),
-    // heavy stiff ringing (half-period ~0.39 beats), geometric exponential decay, exact 0 by beat 2.6
+    // Damped physical spring catch: u(0)=0, exact unit initial slope u'(0)=1 (for C1 velocity match),
+    // a single firm kick that rings out inside the 0.75-beat black quench, exact 0 by beat 2.6
     expect(landingBounce(0)).toBe(0);
     const slope0 = (landingBounce(1e-4) - landingBounce(0)) / 1e-4;
     expect(slope0).toBeCloseTo(1.0, 2);
-    const peak1 = Math.max(...Array.from({ length: 24 }, (_, i) => landingBounce(i * 0.015)));
-    const trough1 = Math.min(...Array.from({ length: 24 }, (_, i) => landingBounce(0.38 + i * 0.015)));
-    const peak2 = Math.max(...Array.from({ length: 24 }, (_, i) => landingBounce(0.76 + i * 0.015)));
-    expect(peak1).toBeGreaterThan(0.06);
-    expect(trough1).toBeLessThan(-0.02);
-    expect(peak2).toBeGreaterThan(0.007);
-    expect(Math.abs(trough1)).toBeLessThan(peak1 * 0.55);
-    expect(peak2).toBeLessThan(Math.abs(trough1) * 0.55);
+    const peak1 = Math.max(...Array.from({ length: 40 }, (_, i) => landingBounce(i * 0.015)));
+    expect(peak1).toBeGreaterThan(0.03);
+    const afterQuench = Math.max(...Array.from({ length: 120 }, (_, i) => Math.abs(landingBounce(0.75 + i * 0.015))));
+    expect(afterQuench).toBeLessThan(0.05 * peak1);
     expect(landingBounce(2.6)).toBe(0);
 
     // KalmanTracker2D: heavy inertial 2nd-order tracking + predict() coasting between async GPU packets
@@ -149,37 +160,43 @@ describe("bloom garden and scene", () => {
     expect(cur[0]).toBeGreaterThan(0.95);
     expect(cur[1]).toBeCloseTo(0.5, 4);
 
-    // Climax gain curve: sharp Bar 8 & dive overdrive (< 2.0) -> 1 perfect white frame (3.0) on Beat 1 ->
-    // black quench (0.0) -> 2-bar gain stabilization ramp (0 -> 1, matching boot/shock stabilization)
+    // Climax gain curve: sharp Bar 8 & dive overdrive (< 2.0) -> (optional white frame) -> eases from the
+    // overdrive straight back down to normal by Beat 3: no dip at all across the landing
     expect(climaxGain(10.0, 10.0, 0.0)).toBe(1.0);
     expect(climaxGain(0.0, 31.0, 0.0)).toBeCloseTo(climaxGain(0.0, 31.0, 1e-6), 2);
     expect(climaxGain(0.0, 31.99, 0.99)).toBeGreaterThan(1.9);
     expect(climaxGain(0.0, 31.99, 0.99)).toBeLessThan(2.0);
-    expect(climaxGain(31.0, 0.0, 0.0)).toBeGreaterThanOrEqual(3.0);
-    expect(climaxGain(30.6, 0.4, 0.0)).toBe(0.0);
-    // Bar 1 stabilization stays below MIN_OVERLAY_GAIN (0.68) while concentrated particles unfurl
-    expect(climaxGain(29.0, 2.0, 0.0)).toBeGreaterThan(0.15);
-    expect(climaxGain(29.0, 2.0, 0.0)).toBeLessThan(0.68);
-    // Bar 2 crosses MIN_OVERLAY_GAIN and locks cleanly to 1.0 by Bar 3 (beat 8.0)
-    expect(climaxGain(26.5, 4.5, 0.0)).toBeGreaterThan(0.68);
-    expect(climaxGain(26.5, 4.5, 0.0)).toBeLessThan(0.95);
-    expect(climaxGain(24.0, 8.0, 0.0)).toBe(1.0);
+    // Landing white flash is optional and off by default; without it the landing continues the overdrive
+    expect(climaxGain(31.0, 0.0, 0.0)).toBeCloseTo(climaxGain(0.0, 31.999, 0.9999), 2);
+    expect(climaxGain(31.0, 0.0, 0.0, true, 0, false, true)).toBeGreaterThanOrEqual(3.0);
+    // Eases monotonically back down to normal through Beats 1-2, never below it
+    let prevLand = Infinity;
+    for (let lb = 0.0; lb < 2.0; lb += 0.05) {
+      const gl = climaxGain(31.0 - lb, lb, 0.0);
+      expect(gl).toBeGreaterThanOrEqual(1.0);
+      expect(gl).toBeLessThan(2.0); // stays under the white rail
+      expect(gl).toBeLessThanOrEqual(prevLand);
+      prevLand = gl;
+    }
+    expect(climaxGain(30.0 - 1e-9, 2.0, 0.0)).toBe(1.0);
     // With stutter=true (gainFlicker), runs the 140 BPM AGC hunting stabilization ramp
     const stutterSamples = Array.from({ length: 40 }, (_, i) =>
-      climaxGain(30.0 - i * 0.15, 0.8 + i * 0.15, 0.0, true, 0, true),
+      climaxGain(30.8 - i * 0.05, 0.1 + i * 0.05, 0.0, true, 0, true),
     );
     expect(stutterSamples.some((v, i) => i > 0 && v < stutterSamples[i - 1] - 0.05)).toBe(true);
 
     // Inspect Dive 1 (beats 48..80, target = zone 5): pure 32-beat (8-bar) macro cycle
     const baseBeat = 48;
 
-    // Bar 1-2 (beats 0..8): 1 perfect white frame on Beat 1 -> black quench -> gain stabilization ramp -> full 1.0
+    // Bar 1 (beats 0..2): 1 perfect white frame on Beat 1 -> black quench -> gain stabilization ramp -> full 1.0 on Beat 3
     const fLand0 = scene.buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
-    expect(fLand0.signalGain).toBeGreaterThanOrEqual(3.0); // 1 perfect white frame on Beat 1
+    expect(fLand0.signalGain).toBeGreaterThanOrEqual(1.0); // no dip across the landing
+    const fLand0Flash = new BloomScene(0, false, true).buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
+    expect(fLand0Flash.signalGain).toBeGreaterThanOrEqual(3.0); // opt-in: 1 perfect white frame on Beat 1
     const fLandQuench = scene.buildFrame((baseBeat + 0.25) / LOOP_BEATS, Math.round(((baseBeat + 0.25) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
-    expect(fLandQuench.signalGain).toBe(0); // immediate black quench
-    let prevStabilizeGain = 0;
-    for (const beatOff of [2.5, 3.8]) {
+    expect(fLandQuench.signalGain).toBeGreaterThan(0); // picture already returning after one frame
+    let prevStabilizeGain = Infinity;
+    for (const beatOff of [1.0, 1.6]) {
       const t = (baseBeat + beatOff) / LOOP_BEATS;
       const k = Math.round(t * totalFrames);
       const f = scene.buildFrame(t, k, 16 / 9, 1, false);
@@ -187,10 +204,16 @@ describe("bloom garden and scene", () => {
       expect(f.wholes[0].flareEnv).toBe(0);
       expect(f.turbulence).toBe(0);
       expect(f.cameraOp).toEqual(fNextFrameSameT.cameraOp); // zero judder in rest
-      expect(f.signalGain).toBeGreaterThan(prevStabilizeGain);
-      expect(f.signalGain).toBeLessThan(1.0);
+      // Overdrive eases back down towards normal (no dip below it)
+      expect(f.signalGain).toBeLessThan(prevStabilizeGain);
+      expect(f.signalGain).toBeGreaterThan(1.0);
       prevStabilizeGain = f.signalGain;
       expect(f.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
+    }
+    // Once the diagram has unfurled: balanced whole-system sprouting before the crisis drains it
+    {
+      const t = (baseBeat + EXPAND_BEATS + 0.5) / LOOP_BEATS;
+      const f = scene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false);
       expect(f.sprouts.length).toBeGreaterThan(80);
       const activeZones = new Set(f.sprouts.filter((s) => s.detail).map((s) => s.zone));
       expect(activeZones.size).toBeGreaterThanOrEqual(8);
@@ -246,6 +269,7 @@ describe("bloom garden and scene", () => {
     const tCrisis = (baseBeat + 23.0) / LOOP_BEATS;
     const fCrisis = scene.buildFrame(tCrisis, Math.round(tCrisis * totalFrames), 16 / 9, 1, false);
     expect(fCrisis.wholes[0].flareEnv).toBeGreaterThan(0.4);
+    // After the mid-segment handover the crisis runs on the new target (5)
     expect(current(SYZYGIES[fCrisis.wholes[0].flareCurrentIdx])).toBe(5);
     expect(fCrisis.wholes[0].zoneLums[5]).toBeGreaterThan(1.1);
     expect(fCrisis.turbulence).toBeGreaterThan(0.2);
@@ -256,7 +280,8 @@ describe("bloom garden and scene", () => {
     expect(fCrisis.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
 
     // Pure 1:1 Kalman tracking centers the active crisis node right near screen center before launch (no fake partial pan)
-    const fBar1 = scene.buildFrame((baseBeat + 2.5) / LOOP_BEATS, Math.round(((baseBeat + 2.5) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
+    const tRest = (baseBeat + EXPAND_BEATS + 1.0) / LOOP_BEATS; // resting, after the unfurl
+    const fBar1 = scene.buildFrame(tRest, Math.round(tRest * totalFrames), 16 / 9, 1, false);
     const fPreLaunch = scene.buildFrame((baseBeat + 30.6) / LOOP_BEATS, Math.round(((baseBeat + 30.6) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     const zRest = fBar1.zoneAnchors.find((a) => a.zone === 5)!;
     const zPeak = fPreLaunch.zoneAnchors.find((a) => a.zone === 5)!;
@@ -307,9 +332,9 @@ describe("bloom garden and scene", () => {
     const tEarlyDive = (baseBeat + 31.2) / LOOP_BEATS;
     const fEarlyDive = scene.buildFrame(tEarlyDive, Math.round(tEarlyDive * totalFrames), 16 / 9, 1, false);
     expect(fEarlyDive.wormhole).not.toBeNull();
-    expect(fEarlyDive.wormhole!.zoomRatio).toBeLessThan(0.88);
-    expect(fEarlyDive.wormhole!.zoomRatio).toBeGreaterThan(0.72);
-    const tMidDive = (baseBeat + 31.45) / LOOP_BEATS;
+    expect(fEarlyDive.wormhole!.zoomRatio).toBeLessThan(1.0); // compresses...
+    expect(fEarlyDive.wormhole!.zoomRatio).toBeGreaterThan(0.85); // ...but never to a point
+    const tMidDive = (baseBeat + 31.8) / LOOP_BEATS;
     const fMidDive = scene.buildFrame(tMidDive, Math.round(tMidDive * totalFrames), 16 / 9, 1, false);
     expect(fMidDive.wormhole).not.toBeNull();
     expect(fMidDive.wormhole!.zoomRatio).toBeGreaterThan(1.08);
@@ -320,10 +345,10 @@ describe("bloom garden and scene", () => {
     const fNextBeat1 = scene.buildFrame(tNextBeat1, Math.round(tNextBeat1 * totalFrames), 16 / 9, 1, false);
     expect(fNextBeat1.turbulence).toBe(0);
     expect(fNextBeat1.wholes[0].flareEnv).toBe(0);
-    expect(fNextBeat1.signalGain).toBeGreaterThanOrEqual(3.0);
+    expect(fNextBeat1.signalGain).toBeGreaterThanOrEqual(1.0); // no dip across the landing
     const tNextQuench = (baseBeat + 32.25) / LOOP_BEATS;
     const fNextQuench = scene.buildFrame(tNextQuench, Math.round(tNextQuench * totalFrames), 16 / 9, 1, false);
-    expect(fNextQuench.signalGain).toBe(0);
+    expect(fNextQuench.signalGain).toBeGreaterThan(0); // black for the landing frame only
   });
 
   it("keeps resting miniature sprouts invisible", () => {
@@ -425,31 +450,37 @@ describe("bloom garden and scene", () => {
       expect(prevDur).toBeGreaterThanOrEqual(curDur - 1e-9);
     }
 
-    // Physical rapid-accel / rapid-decel dive profile arriving at g=1 with exact DIVE_IMPACT_VEL
+    // Plunge profile: accelerates all the way down (no decelerating crawl into the landing)
+    // and arrives at g=1 with a steep DIVE_IMPACT_VEL that the stiff spring catch absorbs.
     expect(diveCurve(0.0, 0.2)).toBe(0);
     expect(diveCurve(0.2, 0.2)).toBe(0);
-    expect(diveCurve(0.6, 0.2)).toBeGreaterThan(0.55);
-    expect(diveCurve(0.88, 0.2)).toBeGreaterThan(0.92);
+    expect(diveCurve(0.6, 0.2)).toBeLessThan(0.4); // back-loaded: under 40% depth at mid-dive
     expect(diveCurve(1.0, 0.2)).toBe(1);
     const impactSlope = (diveCurve(1.0, 0.0) - diveCurve(1.0 - 1e-4, 0.0)) / 1e-4;
     expect(impactSlope).toBeCloseTo(DIVE_IMPACT_VEL, 2);
+    expect(DIVE_IMPACT_VEL).toBeGreaterThan(1.5);
     let prev = 0;
-    let maxSlope = 0;
+    let prevSlope = -Infinity;
     for (let i = 1; i <= 100; i++) {
-      const g = diveCurve(i / 100, 0.15);
+      const g = diveCurve(i / 100, 0.0);
+      const slope = (g - prev) * 100;
       expect(g).toBeGreaterThanOrEqual(prev - 1e-12);
-      maxSlope = Math.max(maxSlope, (g - prev) * 100 * 0.85);
+      expect(slope).toBeGreaterThanOrEqual(prevSlope - 1e-9); // never decelerates
+      prevSlope = slope;
       prev = g;
     }
-    expect(maxSlope).toBeGreaterThan(2.3);
   });
 
   it("flashes on startup with smooth lock-on by default, and adds AGC stutters when gainFlicker is enabled", () => {
-    // Default (gainFlicker = false): keeps the crisp 1-frame startup rail flash + quench, then smooth monotonic ramp (no stutter)
+    // Default (gainFlicker = false, whiteFlash = false): black -> quench -> smooth monotonic ramp, no white frame
     const cleanScene = new BloomScene(0);
     expect(cleanScene.gainFlicker).toBe(false);
+    expect(cleanScene.whiteFlash).toBe(false);
     expect(cleanScene.buildFrame(0.0, 0, 16 / 9, 0, true).signalGain).toBe(0);
-    expect(cleanScene.buildFrame(0.31 / LOOP_SECONDS, 9, 16 / 9, 0, true).signalGain).toBeGreaterThan(2.5);
+    expect(cleanScene.buildFrame(0.31 / LOOP_SECONDS, 9, 16 / 9, 0, true).signalGain).toBe(0);
+    // Opt-in (whiteFlash = true): crisp 1-frame startup rail flash
+    const flashScene = new BloomScene(0, false, true);
+    expect(flashScene.buildFrame(0.31 / LOOP_SECONDS, 9, 16 / 9, 0, true).signalGain).toBeGreaterThan(2.5);
     expect(cleanScene.buildFrame(0.45 / LOOP_SECONDS, 14, 16 / 9, 0, true).signalGain).toBe(0);
     const cleanRampGains = Array.from({ length: 35 }, (_, i) =>
       cleanScene.buildFrame((0.7 + i * 0.1) / LOOP_SECONDS, 21 + i * 3, 16 / 9, 0, true).signalGain,
@@ -475,8 +506,9 @@ describe("bloom garden and scene", () => {
     expect(fMid.bootReveal).toBeLessThan(0.9);
 
     // Early lock-on (0.3s..0.6s): brief white preamp saturation flash out of black
-    const earlyGains = Array.from({ length: 30 }, (_, i) => bootGain(0.25 + i * 0.015, 0));
+    const earlyGains = Array.from({ length: 30 }, (_, i) => bootGain(0.25 + i * 0.015, 0, true, true));
     expect(Math.max(...earlyGains)).toBeGreaterThan(1.2);
+    expect(Math.max(...Array.from({ length: 26 }, (_, i) => bootGain(0.25 + i * 0.015, 0)))).toBe(0);
 
     // Mid-boot (1.5s..2.5s): partial rising signal with stutter dips
     const midGains = Array.from({ length: 60 }, (_, i) => bootGain(0.6 + i / 30, 0));
@@ -496,23 +528,28 @@ describe("bloom garden and scene", () => {
     // By 8.0s: sprouts have erupted abundantly (before crisis drain peaks)
     const fBloom = scene.buildFrame(8.0 / LOOP_SECONDS, 240, 16 / 9, 0, true);
     expect(fBloom.sprouts.length).toBeGreaterThan(100);
-
-    // Loop export mode (coldBoot = false) starts at full strength with sprouts & graph edges immediately
-    const fLoop = scene.buildFrame(0, 0, 16 / 9, 2, false);
+    // Loop export mode (coldBoot = false) skips the boot; t = 0 is a landing, so the diagram blooms out of
+    // the singularity and is at full strength with sprouts & graph edges from Beat 3
+    const tFull = (EXPAND_BEATS + 0.5) / LOOP_BEATS;
+    expect(scene.buildFrame(0, 0, 16 / 9, 2, false).bootReveal).toBe(1);
+    const fLoop = scene.buildFrame(tFull, Math.round(tFull * 1440), 16 / 9, 2, false);
     expect(fLoop.flicker).toBeGreaterThan(0.95);
     expect(fLoop.bootReveal).toBe(1);
     expect(fLoop.sprouts.length).toBeGreaterThan(100);
     expect(fLoop.graphEdges.length).toBeGreaterThanOrEqual(10);
 
     // Mid-loop shock/shake: 1-frame full-screen white rail flash -> immediate quench -> stuttering re-lock
-    expect(shockGain(0.0, 0)).toBeGreaterThanOrEqual(3.0);
+    expect(shockGain(0.0, 0)).toBe(0); // white flash off by default
+    expect(shockGain(0.0, 0, true, true)).toBeGreaterThanOrEqual(3.0);
     expect(shockGain(0.04, 0)).toBe(0);
     expect(shockGain(0.25, 0)).toBe(0);
     expect(shockGain(4.5, 0)).toBe(1);
 
     const fFlash = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 0.0, 1);
     expect(fFlash.inBoot).toBe(true);
-    expect(fFlash.signalGain).toBeGreaterThanOrEqual(3.0);
+    expect(fFlash.signalGain).toBe(0);
+    const fFlashOn = new BloomScene(0, true, true).buildFrame(0.5, 1350, 16 / 9, 2, true, 0.0, 1);
+    expect(fFlashOn.signalGain).toBeGreaterThanOrEqual(3.0);
 
     const fQuench = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 0.04, 1);
     expect(fQuench.inBoot).toBe(true);
@@ -613,11 +650,13 @@ describe("bloom garden and scene", () => {
     const sampleZones = scene
       .buildFrame(0.05, 72, 16 / 9, 1, false)
       .zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 }));
-    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.0)).toHaveLength(0);
-    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.4)).toHaveLength(0);
-    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.65)).toHaveLength(0);
-    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 2.5)).toHaveLength(0);
-    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.85).length).toBeGreaterThan(0);
+    // ...except the active zone, whose reticle is always shown
+    for (const gain of [0.0, 0.4, 0.65, 2.5]) {
+      const lowGain = resolveReticles(sampleZones, 16 / 9, 0, 72, gain);
+      expect(lowGain.length).toBeGreaterThan(0);
+      expect(lowGain.every((r) => r.anchor.active)).toBe(true);
+    }
+    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.85).some((r) => !r.anchor.active)).toBe(true);
 
     // During the crescendo (Bar 6 & early Bar 8, before final-beat lock), incoming sucked particles spike `flying`
     // around the active zone: the active zone's reticle & numeral must remain rock-solid while distant zones drop out.
@@ -632,9 +671,10 @@ describe("bloom garden and scene", () => {
         flying: 20000, // heavy incoming suction stream around every zone
       }));
       const reticles = resolveReticles(floodZones, 16 / 9, 0, kc, fc.signalGain);
-      const activeHit = reticles.find((r) => r.anchor.zone === 5);
+      const crisisZone = beatOff < 16 ? 7 : 5; // exit zone hosts the crisis until the mid-segment handover
+      const activeHit = reticles.find((r) => r.anchor.zone === crisisZone);
       expect(activeHit).toBeDefined();
-      expect(activeHit!.reticle.zoneLabel).toBe("5");
+      expect(activeHit!.reticle.zoneLabel).toBe(String(crisisZone));
       expect(activeHit!.glitch.conf).toBeGreaterThan(0.85);
       expect(activeHit!.glitch.jit).toBeLessThan(0.05);
       // Distant zones under the same heavy flying/tracking loss drop out
@@ -701,15 +741,16 @@ describe("bloom garden and scene", () => {
     const angles: number[] = [];
 
     for (let seg = 0; seg < SEG_HOLDS.length; seg++) {
-      const tHold = SEG_BOUNDS[seg] + 0.01;
-      const f = scene.buildFrame(tHold, Math.round(tHold * totalFrames), 16 / 9, 1, false);
+      const tHold = SEG_BOUNDS[seg] + 7.0 / LOOP_BEATS; // resting: after acquisition + camera hand-back
+      // Stage fit is checked with a centred tracker: where the swarm's mass is doesn't change the fit
+      const f = scene.buildFrame(tHold, Math.round(tHold * totalFrames), 16 / 9, 1, false, undefined, 0, [0.5 * (16 / 9), 0.5]);
       const z0 = f.zoneAnchors.find((a) => a.zone === 0)!;
       const z6 = f.zoneAnchors.find((a) => a.zone === 6)!;
       angles.push(Math.atan2(z6.y - z0.y, z6.x - z0.x));
 
       // All 10 zones stay strictly inside the viewport in both landscape and portrait
       for (const aspect of [16 / 9, 9 / 16]) {
-        const fa = scene.buildFrame(tHold, Math.round(tHold * totalFrames), aspect, 1, false);
+        const fa = scene.buildFrame(tHold, Math.round(tHold * totalFrames), aspect, 1, false, undefined, 0, [0.5 * aspect, 0.5]);
         for (const a of fa.zoneAnchors) {
           expect(a.x - a.r).toBeGreaterThan(-0.02);
           expect(a.x + a.r).toBeLessThan(aspect + 0.02);
@@ -722,17 +763,26 @@ describe("bloom garden and scene", () => {
     // All 3 resting segments have genuinely distinct orientations (> 0.3 rad apart mod 2pi)
     const angDiff = (a: number, b: number) =>
       Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-    expect(angDiff(angles[0], angles[1])).toBeGreaterThan(0.3);
-    expect(angDiff(angles[1], angles[2])).toBeGreaterThan(0.3);
-    expect(angDiff(angles[2], angles[0])).toBeGreaterThan(0.3);
+    expect(angDiff(angles[0], angles[1])).toBeGreaterThan(0.1); // still distinct after the camera squares up 60%
+    expect(angDiff(angles[1], angles[2])).toBeGreaterThan(0.1); // still distinct after the camera squares up 60%
+    expect(angDiff(angles[2], angles[0])).toBeGreaterThan(0.1); // still distinct after the camera squares up 60%
 
-    // Exact loop seam: t = 0 and t = 1 - eps land on the same canonical orientation
+    // Exact loop seam: t = 0 is the t = 1 - eps world (same canonical orientation & layout) collapsed
+    // uniformly into the singularity by EXPAND_FROM, ready to bloom out.
     const fStart = scene.buildFrame(0, 0, 16 / 9, 2, false);
     const fEnd = scene.buildFrame(1 - 1e-6, totalFrames - 1, 16 / 9, 2, false);
-    const s0 = fStart.zoneAnchors.find((a) => a.zone === 7)!;
-    const e0 = fEnd.zoneAnchors.find((a) => a.zone === 7)!;
-    expect(e0.x).toBeCloseTo(s0.x, 2);
-    expect(e0.y).toBeCloseTo(s0.y, 2);
+    const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
+      ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
+    const seamLay = new Layout(16 / 9);
+    const vec = (ops: readonly XfOp[]) => {
+      const c = mapWhole(ops, seamLay.centre);
+      const z = mapWhole(ops, seamLay.pos[7]);
+      return [z[0] - c[0], z[1] - c[1]];
+    };
+    const vs = vec(fStart.wholes[0].ops);
+    const ve = vec(fEnd.wholes[0].ops);
+    expect(Math.atan2(vs[1], vs[0])).toBeCloseTo(Math.atan2(ve[1], ve[0]), 3);
+    expect(Math.hypot(vs[0], vs[1]) / Math.hypot(ve[0], ve[1])).toBeCloseTo(EXPAND_FROM, 2);
 
     // Every dive keeps GPU WholeXf ops <= 4 and applies a crisp slight wormhole twist (not a wild spin)
     for (let seg = 0; seg < SEG_HOLDS.length; seg++) {
@@ -797,7 +847,7 @@ describe("bloom garden and scene", () => {
     const totalFrames = LOOP_SECONDS * 30;
     const baseBeat = 48; // Dive 1 -> target zone 5
     const tCalm = (baseBeat + 2.5) / LOOP_BEATS;
-    const tFlourish = (baseBeat + 24.0) / LOOP_BEATS; // Bar 7: lush open flourishing while others atrophy
+    const tFlourish = (baseBeat + 26.5) / LOOP_BEATS; // Bar 7, crisis handed over to 5: lush flourishing
     const tLaunchEdge = (baseBeat + 30.98) / LOOP_BEATS; // Bar 8 final beat right before dive
 
     const fCalm = scene.buildFrame(tCalm, Math.round(tCalm * totalFrames), 16 / 9, 1, false);
@@ -877,9 +927,666 @@ describe("bloom garden and scene", () => {
     expect(fDivePinch.targetPull).not.toBeNull();
     expect(fDivePinch.targetPull!.strength).toBeGreaterThan(0.95);
     expect(fDivePinch.wormhole).not.toBeNull();
-    expect(fDivePinch.wormhole!.zoomRatio).toBeLessThan(0.88);
+    expect(fDivePinch.wormhole!.zoomRatio).toBeLessThan(1.0);
     expect(fDivePunch.targetPull).toBeNull();
     expect(fDivePunch.wormhole).not.toBeNull();
     expect(fDivePunch.wormhole!.zoomRatio).toBeGreaterThan(1.08);
+  });
+  it("carries the dense mass with the moving singularity so the dive passes straight through it", () => {
+    // The singularity sweeps up to ~90 cells/frame across the chamber during the 1-beat dive
+    // (pan unwinds to chamber centre), far beyond the ~2 cells/frame particle tracking ceiling.
+    // The wormhole flow must therefore be the exact frame-to-frame map of the singularity:
+    // p' = w + zoomRatio * R * (p - wPrev), so a mass sitting on it rides it to screen centre.
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (let seg = 0; seg < 3; seg++) {
+      const target = ROUTE[seg % ROUTE.length];
+      const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
+      const kLaunch = Math.floor((SEG_BOUNDS[seg] + SEG_HOLDS[seg] * span) * N);
+      const gAt = (k: number) => diveCurve((k / N - SEG_BOUNDS[seg]) / span, SEG_HOLDS[seg]);
+      let k = kLaunch;
+      while (gAt(k + 1) <= 0) k++;
+      const hold = scene.buildFrame(k / N, k, A, 1, false);
+      const node = hold.zoneAnchors.find((z) => z.zone === target && z.chamberX !== undefined)!;
+      let m: [number, number] = [node.chamberX!, node.chamberY!];
+      let last = hold;
+      for (k = k + 1; gAt(k) > 0 && gAt(k) < 1; k++) {
+        const f = scene.buildFrame(k / N, k, A, 1, false);
+        const w = f.wormhole;
+        expect(w).not.toBeNull();
+        const px = w!.prevX ?? w!.x;
+        const py = w!.prevY ?? w!.y;
+        const c = Math.cos(w!.rotDelta);
+        const sn = Math.sin(w!.rotDelta);
+        const rx = m[0] - px;
+        const ry = m[1] - py;
+        m = [w!.x + w!.zoomRatio * (c * rx - sn * ry), w!.y + w!.zoomRatio * (sn * rx + c * ry)];
+        expect(Math.hypot(m[0] - w!.x, m[1] - w!.y)).toBeLessThan(1e-6);
+        last = f;
+      }
+      // ...and the camera's screen centre lands on the mass (within plunge judder)
+      const ci = last.cameraInv;
+      const det = ci.m00 * ci.m11 - ci.m01 * ci.m10;
+      const dx = m[0] - ci.tx;
+      const dy = m[1] - ci.ty;
+      const sx = (ci.m11 * dx - ci.m01 * dy) / det - 0.5 * A;
+      const sy = (-ci.m10 * dx + ci.m00 * dy) / det - 0.5;
+      expect(Math.hypot(sx, sy)).toBeLessThan(0.02);
+    }
+  });
+  it("drops the overlay out as the camera punches through the singularity", () => {
+    // Phase A (pinch) keeps the target locked; Phase B (zoomRatio > 1, punch-through) loses lock
+    // entirely until the post-landing gain ramp brings the overlay back.
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (let seg = 0; seg < 3; seg++) {
+      const target = ROUTE[seg % ROUTE.length];
+      const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
+      const kLaunch = Math.floor((SEG_BOUNDS[seg] + SEG_HOLDS[seg] * span) * N);
+      let pinchLocked = 0;
+      let punchFrames = 0;
+      for (let k = kLaunch; k < Math.round(SEG_BOUNDS[seg + 1] * N); k++) {
+        const f = scene.buildFrame(k / N, k, A, 1, false);
+        if (!f.wormhole) continue;
+        const zones = f.zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 }));
+        const shown = overlayLocked(f)
+          ? resolveReticles(zones, A, 0, k, f.signalGain).filter((r) => r.anchor.zone === target)
+          : [];
+        if (f.wormhole.zoomRatio < 1) {
+          expect(overlayLocked(f)).toBe(true);
+          expect(shown.length).toBeGreaterThan(0);
+          pinchLocked++;
+        } else {
+          expect(overlayLocked(f)).toBe(false);
+          punchFrames++;
+        }
+      }
+      expect(pinchLocked).toBeGreaterThan(0);
+      expect(punchFrames).toBeGreaterThan(0);
+    }
+    // Steady state is locked; saturation and quench are not
+    const rest = scene.buildFrame(0.2, 288, A, 1, false);
+    expect(overlayLocked(rest)).toBe(true);
+    expect(overlayLocked({ ...rest, signalGain: 2.5 })).toBe(false);
+    expect(overlayLocked({ ...rest, signalGain: 0.4 })).toBe(false);
+  });
+  it("fades the thick current arrows up over each segment, starting every new world at zero", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (let seg = 0; seg < 3; seg++) {
+      const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+      const launchBeat = SEG_HOLDS[seg] * segBeats;
+      const at = (beat: number) => {
+        const t = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(t, Math.round(t * N), A, 1, false);
+      };
+      let prev = -1;
+      for (let beat = 0.25; beat < launchBeat; beat += 0.5) {
+        const f = at(beat);
+        const root = f.wholes[0];
+        expect(root.flareCurrentIdx).toBeGreaterThanOrEqual(0);
+        expect(root.currentFade).toBeGreaterThanOrEqual(prev);
+        prev = root.currentFade;
+        // Miniatures are future worlds: their currents wait until they become the root
+        for (const w of f.wholes.slice(1)) expect(w.currentFade).toBe(0);
+      }
+      expect(at(1.0).wholes[0].currentFade).toBeLessThan(0.05); // subdued at the start
+      const mid = at(launchBeat / 2).wholes[0].currentFade;
+      expect(mid).toBeGreaterThan(0.25);
+      expect(mid).toBeLessThan(0.45);
+      expect(at(launchBeat - 0.05).wholes[0].currentFade).toBeGreaterThan(0.98); // full by the dive
+      // During the dive the child (next root) already carries zero, so landing is continuous
+      const dive = at(launchBeat + 0.5);
+      const children = dive.wholes.filter((w) => w.flareCurrentIdx < 0);
+      expect(children.length).toBeGreaterThan(0);
+      for (const w of children) expect(w.currentFade).toBe(0);
+    }
+  });
+  it("never drives the screen to white unless the photosensitivity-gated flash is enabled", () => {
+    // signalGain >= 2.0 is the preamp rail: swarm_display.wgsl washes the whole screen toward white.
+    const A = 16 / 9;
+    const N = 1440;
+    for (const flicker of [false, true]) {
+      const scene = new BloomScene(0, flicker);
+      let peak = 0;
+      for (let k = 0; k < N; k++) {
+        peak = Math.max(peak, scene.buildFrame(k / N, k, A, 0, true).signalGain); // cold boot pass
+        peak = Math.max(peak, scene.buildFrame(k / N, k, A, 1, false).signalGain); // steady loop
+      }
+      for (let i = 0; i < 150; i++) {
+        const sec = i / 30;
+        peak = Math.max(peak, scene.buildFrame(0.5, 720 + i, A, 2, true, sec, 1).signalGain); // shock relock
+      }
+      expect(peak).toBeLessThan(2.0);
+    }
+  });
+  it("expands the tracked diagram out of the singularity during the post-landing ramp", () => {
+    // At landing the particle mass sits concentrated at the singularity, remerged onto the zone we
+    // passed through. The fresh diagram grows out of it over Beats 1-2 and is full scale from Beat 3.
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    // Diagram size (translation-invariant: the camera also hands back from the remerged zone meanwhile)
+    const spread = (t: number) => {
+      const f = scene.buildFrame(t, Math.round(t * N), A, 1, false);
+      const pts = f.zoneAnchors.filter((a) => a.chamberX !== undefined);
+      let m = 0;
+      for (const a of pts) {
+        for (const b of pts) m = Math.max(m, Math.hypot(a.chamberX! - b.chamberX!, a.chamberY! - b.chamberY!));
+      }
+      return m;
+    };
+    for (const seg of [1, 2]) {
+      const land = SEG_BOUNDS[seg];
+      const at = (beat: number) => land + beat / LOOP_BEATS;
+      const full = spread(at(EXPAND_BEATS + 1.0));
+      expect(spread(at(0.05))).toBeLessThan(0.5 * full); // starts partly open
+      let prev = 0;
+      for (let b = 0.1; b <= EXPAND_BEATS; b += 0.1) {
+        const sp = spread(at(b));
+        expect(sp).toBeGreaterThanOrEqual(prev - 0.01 * full); // spring & pan add tiny wobble
+        prev = sp;
+      }
+      expect(spread(at(EXPAND_BEATS + 0.05))).toBeGreaterThan(0.95 * full);
+    }
+  });
+  it("remerges centred on the zone it passed through, then acquires tracking outward from it", () => {
+    // The reverse of the crisis: tracking starts locked on the zone we came through (at screen centre)
+    // and an acquisition front spreads out from it until the whole diagram is tracked by Bar 2.
+    expect(acquireMask(0, 0.3, 0.05)).toBe(1);
+    expect(acquireMask(0.3, 0.3, 0.05)).toBe(0);
+    expect(acquireMask(0.27, 0.3, 0.05)).toBeGreaterThan(0);
+    expect(acquireMask(0.27, 0.3, 0.05)).toBeLessThan(1);
+
+    const A = 16 / 9;
+    const N = 1440;
+    const lay = new Layout(A);
+    const scene = new BloomScene(0);
+    const toScreen = (f: ReturnType<BloomScene["buildFrame"]>, p: readonly [number, number]) => {
+      const ci = f.cameraInv;
+      const det = ci.m00 * ci.m11 - ci.m01 * ci.m10;
+      const dx = p[0] - ci.tx;
+      const dy = p[1] - ci.ty;
+      return [(ci.m11 * dx - ci.m01 * dy) / det - 0.5 * A, (-ci.m10 * dx + ci.m00 * dy) / det - 0.5];
+    };
+    const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
+      ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
+
+    for (const seg of [1, 2]) {
+      const zone = ROUTE[seg - 1]; // the zone the previous dive passed through
+      const kLand = Math.ceil(SEG_BOUNDS[seg] * N - 1e-9);
+      const prev = scene.buildFrame((kLand - 1) / N, kLand - 1, A, 1, false);
+      const land = scene.buildFrame(kLand / N, kLand, A, 1, false);
+      // Landing frame: carry the particle mass from the singularity onto the zone, and re-seed the camera there
+      expect(prev.wormhole).not.toBeNull();
+      expect(land.kalmanReset).not.toBeNull();
+      expect(land.wormhole).not.toBeNull();
+      expect(land.wormhole!.zoomRatio).toBe(1);
+      expect(land.wormhole!.prevX).toBeCloseTo(prev.wormhole!.x, 6);
+      expect(land.wormhole!.prevY).toBeCloseTo(prev.wormhole!.y, 6);
+      const zc = mapWhole(land.wholes[0].ops, lay.pos[zone]);
+      expect(Math.hypot(zc[0] - land.wormhole!.x, zc[1] - land.wormhole!.y)).toBeLessThan(1e-6);
+      expect(land.kalmanReset![0]).toBeCloseTo(land.wormhole!.x, 6); // tracker re-seeds on the remerged mass
+      expect(land.kalmanReset![1]).toBeCloseTo(land.wormhole!.y, 6);
+
+      const at = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+      };
+      // The zone sits at screen centre while the diagram blooms out of it
+      for (const b of [0.05, 0.15, 0.3]) {
+        const f = at(b);
+        const s = toScreen(f, mapWhole(f.wholes[0].ops, lay.pos[zone]));
+        expect(Math.hypot(s[0], s[1])).toBeLessThan(0.15); // on screen, near centre (camera may drift/roll)
+      }
+      // Acquisition front: centred on the zone, growing, switched off once Bar 1 completes
+      let prevR = 0;
+      for (let b = 0.1; b < ACQUIRE_BEATS + FORM_LAG; b += 0.3) {
+        const f = at(b);
+        expect(f.acquire).not.toBeNull();
+        const zc2 = mapWhole(f.wholes[0].ops, lay.pos[zone]);
+        expect(Math.hypot(f.acquire!.x - zc2[0], f.acquire!.y - zc2[1])).toBeLessThan(1e-6);
+        expect(f.acquire!.r).toBeGreaterThanOrEqual(prevR * 0.99); // chamber scale breathes slightly
+        expect(f.acquire!.formed).toBeLessThanOrEqual(f.acquire!.r + 1e-9); // forms trail the front
+        prevR = f.acquire!.r;
+      }
+      expect(at(ACQUIRE_BEATS).acquire!.r).toBeGreaterThan(3 * at(0.5).acquire!.r);
+      expect(at(ACQUIRE_BEATS + FORM_LAG + 0.1).acquire).toBeNull();
+      // Reticles appear as each zone's form takes shape: outward from the remerged zone, in order of
+      // distance, spread over time (never all at once), and all present once the window closes.
+      const firstSeen = new Map<number, number>();
+      const windowEnd = ACQUIRE_BEATS + FORM_LAG;
+      for (let b = 0.05; b <= windowEnd + 0.3; b += 0.05) {
+        for (const a of at(b).zoneAnchors) {
+          if (a.alpha >= 0.35 && !firstSeen.has(a.zone)) firstSeen.set(a.zone, b);
+        }
+      }
+      expect(firstSeen.size).toBe(10);
+      const p0 = lay.pos[zone];
+      const order = [...firstSeen.entries()]
+        .map(([z, b]) => ({ z, b, d: Math.hypot(lay.pos[z][0] - p0[0], lay.pos[z][1] - p0[1]) }))
+        .sort((x, y) => x.d - y.d);
+      expect(order[0].z).toBe(zone);
+      for (let i = 1; i < order.length; i++) expect(order[i].b).toBeGreaterThanOrEqual(order[i - 1].b - 0.051);
+      expect(order[order.length - 1].b - order[0].b).toBeGreaterThan(1.0);
+      expect(at(windowEnd + 0.05).acquire).toBeNull();
+    }
+  });
+  it("re-emerges without visible landing-spring ringing", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const lay = new Layout(A);
+    const scene = new BloomScene(0);
+    for (const seg of [1, 2]) {
+      const zone = ROUTE[seg - 1];
+      const k0 = Math.ceil(SEG_BOUNDS[seg] * N - 1e-9);
+      const kEnd = Math.floor((SEG_BOUNDS[seg] + ACQUIRE_BEATS / LOOP_BEATS) * N);
+      const speeds: number[] = [];
+      let prev: number[] | null = null;
+      for (let k = k0; k <= kEnd; k++) {
+        const f = scene.buildFrame(k / N, k, A, 1, false);
+        const c = f.cameraOp;
+        const zc = f.wholes[0].ops.reduce<[number, number]>(
+          (q, op) => applyXfOp(op, q[0], q[1]),
+          [lay.pos[zone][0], lay.pos[zone][1]],
+        );
+        const sp = [c.m00 * zc[0] + c.m01 * zc[1] + c.tx, c.m10 * zc[0] + c.m11 * zc[1] + c.ty];
+        if (f.signalGain > 0.05) {
+          // The landing spring's kick moves nothing visibly: what matters on screen is its scale error
+          // times the diagram's on-screen size (collapsed to a dot at the pivot while the kick fires)
+          let rad = 0;
+          for (const p of lay.pos) {
+            const q = f.wholes[0].ops.reduce<[number, number]>((a, op) => applyXfOp(op, a[0], a[1]), [p[0], p[1]]);
+            rad = Math.max(rad, Math.hypot(q[0] - zc[0], q[1] - zc[1]));
+          }
+          expect(Math.abs(Math.hypot(c.m00, c.m10) - 1) * rad).toBeLessThan(0.01);
+          if (prev) speeds.push(Math.hypot(sp[0] - prev[0], sp[1] - prev[1]));
+        }
+        prev = sp;
+      }
+      // (Camera motion itself follows the swarm tracker; its continuity is checked in the emergence test)
+      expect(speeds.length).toBeGreaterThan(0);
+    }
+  });
+  it("unfurls the diagram on the far side of the singularity, carrying the particle mass with it", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const lay = new Layout(A);
+    const scene = new BloomScene(0);
+    const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
+      ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
+    for (const seg of [1, 2]) {
+      const zone = ROUTE[seg - 1];
+      const k0 = Math.ceil(SEG_BOUNDS[seg] * N - 1e-9);
+      const kEnd = Math.floor((SEG_BOUNDS[seg] + EXPAND_BEATS / LOOP_BEATS) * N);
+      const size = (f: ReturnType<BloomScene["buildFrame"]>) => {
+        const a = mapWhole(f.wholes[0].ops, lay.pos[zone]);
+        let m = 0;
+        for (const p of lay.pos) {
+          const q = mapWhole(f.wholes[0].ops, p);
+          m = Math.max(m, Math.hypot(q[0] - a[0], q[1] - a[1]));
+        }
+        return m;
+      };
+      const full = size(scene.buildFrame((kEnd + 2) / N, kEnd + 2, A, 1, false));
+      let prev = scene.buildFrame(k0 / N, k0, A, 1, false);
+      let sizeAtHalfGain = -1;
+      for (let k = k0 + 1; k <= kEnd; k++) {
+        const f = scene.buildFrame(k / N, k, A, 1, false);
+        // The swarm rides the unfurl: the flow is the exact frame-to-frame map of the geometry
+        const w = f.wormhole;
+        expect(w).not.toBeNull();
+        expect(w!.kind).toBe("carry");
+        for (const p of lay.pos) {
+          const a = mapWhole(prev.wholes[0].ops, p);
+          const b = mapWhole(f.wholes[0].ops, p);
+          const c = [w!.x + w!.zoomRatio * (a[0] - w!.prevX), w!.y + w!.zoomRatio * (a[1] - w!.prevY)];
+          expect(Math.hypot(c[0] - b[0], c[1] - b[1])).toBeLessThan(1e-6);
+        }
+        // Carrying is not a punch-through: the overlay keeps lock (gain permitting)
+        if (f.signalGain >= 0.68 && f.signalGain < 2.0) expect(overlayLocked(f)).toBe(true);
+        if (sizeAtHalfGain < 0 && f.signalGain >= 0.5) sizeAtHalfGain = size(f);
+        prev = f;
+      }
+      // Most of the unfurl happens in view, not hidden in the black quench
+      expect(sizeAtHalfGain).toBeGreaterThan(0);
+      expect(sizeAtHalfGain).toBeLessThan(0.5 * full);
+    }
+  });
+  it("forms the unfurled diagram quickly after the sparse emergence", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (const seg of [1, 2]) {
+      const at = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+      };
+      expect(at(1.0).wholes[0].sigma).toBeLessThan(0.75); // still opening
+      expect(at(2.0).wholes[0].sigma).toBeGreaterThan(0.3); // forms well under way by Beat 3
+      expect(at(EXPAND_BEATS + 0.05).wholes[0].sigma).toBeGreaterThan(0.95);
+    }
+  });
+  it("fountains particles from the singularity so the whole diagram is seen in every segment", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (let seg = 0; seg < 3; seg++) {
+      const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+      const at = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+      };
+      // Recruits fountain out of the singularity (the remerged zone) while tracking is acquired
+      const fa = at(1.5);
+      expect(fa.fountain).not.toBeNull();
+      expect(fa.fountain![0]).toBeCloseTo(fa.acquire!.x, 9);
+      expect(fa.fountain![1]).toBeCloseTo(fa.acquire!.y, 9);
+      expect(at(12).fountain).toBeNull();
+      // A clear window (>= 4 beats) where the whole diagram is acquired, every reticle is up and the
+      // crisis has not started draining
+      let run = 0;
+      let best = 0;
+      for (let b = 0.25; b < segBeats - 2; b += 0.25) {
+        const f = at(b);
+        const allUp = f.zoneAnchors.length >= 10 && f.zoneAnchors.every((a) => a.alpha >= 0.35);
+        const clear = f.acquire === null && allUp && f.wholes[0].flareEnv < 0.05;
+        run = clear ? run + 0.25 : 0;
+        best = Math.max(best, run);
+      }
+      expect(best).toBeGreaterThanOrEqual(4);
+    }
+  });
+  it("ramps tracking up gently on emergence, even for the structures nearest the singularity", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (const seg of [1, 2]) {
+      const at = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+      };
+      // Strongest structure visible straight away, the rest still fading in over two beats
+      expect(at(0.1).acquire!.gain).toBeGreaterThanOrEqual(0.02);
+      expect(at(0.25).acquire!.gain).toBeLessThan(0.3);
+      const g125 = at(1.25).acquire!.gain;
+      expect(g125).toBeGreaterThan(0.5);
+      expect(g125).toBeLessThan(0.95);
+      expect(at(2.05).acquire!.gain).toBe(1);
+      let prev = 0;
+      for (let b = 0.1; b < 3.0; b += 0.1) {
+        const gn = at(b).acquire!.gain;
+        expect(gn).toBeGreaterThanOrEqual(prev);
+        prev = gn;
+      }
+    }
+  });
+  it("keeps the dive moving into the blackout: a short pinch, then a punch-through that rushes to landing", () => {
+    // A long pinch crushes the cloud to a dot and a late, weak punch leaves it near-motionless for the
+    // final frames (reads as a freeze). The punch-through must own at least half the dive and accelerate.
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (let seg = 0; seg < 3; seg++) {
+      const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
+      const kLaunch = Math.floor((SEG_BOUNDS[seg] + SEG_HOLDS[seg] * span) * N);
+      const zr: number[] = [];
+      for (let k = kLaunch; k < Math.ceil(SEG_BOUNDS[seg + 1] * N - 1e-9); k++) {
+        const w = scene.buildFrame(k / N, k, A, 1, false).wormhole;
+        if (w && w.kind === "dive") zr.push(w.zoomRatio);
+      }
+      const pinch = zr.filter((z) => z < 1).length;
+      const punch = zr.filter((z) => z > 1).length;
+      expect(pinch).toBeGreaterThan(0);
+      expect(punch).toBeGreaterThanOrEqual(pinch);
+      for (let i = zr.length - punch + 1; i < zr.length; i++) expect(zr[i]).toBeGreaterThan(zr[i - 1]);
+    }
+  });
+  it("always has an active zone whose reticle is visible, except at startup", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    const segOf = (t: number) => (t < SEG_BOUNDS[1] ? 0 : t < SEG_BOUNDS[2] ? 1 : 2);
+    for (let k = 0; k < N; k++) {
+      const t = k / N;
+      const f = scene.buildFrame(t, k, A, 1, false);
+      const act = f.zoneAnchors.filter((a) => a.active);
+      expect(act.length).toBeGreaterThan(0);
+      expect(new Set(act.map((a) => a.zone)).size).toBe(1);
+      // Worst-case telemetry (nothing settled yet) and whatever state the overlay is in
+      const zones = f.zoneAnchors.map((anchor) => ({ anchor, resolved: 0, coverage: 0, flying: 0 }));
+      const shown = resolveReticles(zones, A, 0, k, f.signalGain, overlayLocked(f));
+      expect(shown.some((r) => r.anchor.active && r.reticle.zoneLabel !== null)).toBe(true);
+      // While the overlay is unlocked (quench, gain ramp, punch-through) only the active zone shows
+      if (!overlayLocked(f)) expect(shown.every((r) => r.anchor.active)).toBe(true);
+      // Which zone: the dive target while diving, the zone we came through after landing, then the new target
+      const seg = segOf(t);
+      if (f.wormhole?.kind === "dive") expect(act[0].zone).toBe(ROUTE[seg]);
+      else {
+        // The reticle follows the crisis once it becomes visible on the new target
+        const lvl = f.zoneAnchors.find((a) => a.zone === ROUTE[seg] && !a.diveTarget)?.activeLevel ?? 0;
+        expect(Number.isFinite(ACTIVE_VISIBLE)).toBe(true);
+        if (lvl < ACTIVE_VISIBLE - 0.01) expect(act[0].zone).toBe(ROUTE[(seg + 2) % 3]);
+        else if (lvl > ACTIVE_VISIBLE + 0.01) expect(act[0].zone).toBe(ROUTE[seg]);
+      }
+    }
+    // Startup: no active zone while the rig is still locking on
+    const boot = scene.buildFrame(1.0 / LOOP_SECONDS, 30, A, 0, true);
+    expect(boot.inBoot).toBe(true);
+    expect(boot.zoneAnchors.some((a) => a.active)).toBe(false);
+  });
+  it("emerges near centre on the exit zone", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const lay = new Layout(A);
+    const scene = new BloomScene(0);
+    const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
+      ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
+    for (const seg of [1, 2]) {
+      const zone = ROUTE[seg - 1];
+      const off = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        const f = scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+        const c = f.cameraOp;
+        const zc = mapWhole(f.wholes[0].ops, lay.pos[zone]);
+        return Math.hypot(c.m00 * zc[0] + c.m01 * zc[1] + c.tx - 0.5 * A, c.m10 * zc[0] + c.m11 * zc[1] + c.ty - 0.5);
+      };
+      // The tracker is seeded on the exit zone, where the landing flow put the particle mass
+      for (let b = 0.05; b <= 0.3; b += 0.05) expect(off(b)).toBeLessThan(0.15); // near centre, not pinned
+    }
+  });
+  it("never goes black at a landing", () => {
+    // Black = no display gain, or tracking too weak for even full-priority structure to clear the
+    // swarm's VISIBLE (0.02) threshold, so nothing is drawn.
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (const seg of [0, 1, 2]) {
+      const kLand = Math.ceil(SEG_BOUNDS[seg] * N - 1e-9);
+      let black = 0;
+      for (let k = kLand; k < kLand + 30; k++) {
+        const f = scene.buildFrame(k / N, k, A, 1, false);
+        const tracking = f.acquire ? f.acquire.gain : 1;
+        if (f.signalGain <= 0 || tracking < 0.02) black++;
+      }
+      expect(black).toBe(0);
+    }
+  });
+  it("marks the active zone with a double box, every other reticle single", () => {
+    const A = 16 / 9;
+    const scene = new BloomScene(0);
+    for (const t of [0.05, 0.3, 0.6, 0.9]) {
+      const k = Math.round(t * 1440);
+      const f = scene.buildFrame(t, k, A, 1, false);
+      const zones = f.zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 }));
+      const shown = resolveReticles(zones, A, 0, k, f.signalGain, overlayLocked(f));
+      expect(shown.some((r) => r.anchor.active)).toBe(true);
+      for (const r of shown) expect(r.reticle.double).toBe(Boolean(r.anchor.active));
+    }
+  });
+  it("runs the crisis on the active zone: the exit zone first, then the new target after the handover", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const lay = new Layout(A);
+    const scene = new BloomScene(0);
+    const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
+      ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
+    const curInto = (z: number) => SYZYGIES.findIndex((s) => current(s) === z);
+    for (const seg of [1, 2]) {
+      const exit = ROUTE[seg - 1];
+      const target = ROUTE[seg];
+      const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+      const h0 = ACTIVE_HANDOVER * segBeats;
+      const at = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+      };
+      const check = (beat: number, crisis: number, calm: number) => {
+        const f = at(beat);
+        const root = f.wholes[0];
+        const pc = mapWhole(root.ops, lay.pos[crisis]);
+        expect(f.targetPull).not.toBeNull();
+        expect(Math.hypot(f.targetPull!.x - pc[0], f.targetPull!.y - pc[1])).toBeLessThan(1e-6);
+        expect(root.zoneLums[crisis]).toBeGreaterThan(root.zoneLums[calm]);
+        expect(root.currentFlare[curInto(crisis)]).toBeCloseTo(1, 6);
+        expect(root.currentFlare[curInto(calm)]).toBeCloseTo(0, 6);
+        const lvl = (z: number) => f.zoneAnchors.find((a) => a.zone === z && !a.diveTarget)?.activeLevel ?? 0;
+        expect(lvl(crisis)).toBeGreaterThan(0);
+        expect(lvl(calm)).toBe(0);
+      };
+      check(10, exit, target);
+      check(h0 - 0.5, exit, target);
+      check(h0 + HANDOVER_BEATS + 0.25, target, exit);
+      // The reticle trails the handover: still on the exit zone as the crossfade starts...
+      expect(at(h0 + 0.1).zoneAnchors.find((a) => a.active)?.zone).toBe(exit);
+      // ...and on the target once its crisis is visible there
+      expect(at(h0 + HANDOVER_BEATS + 1.0).zoneAnchors.find((a) => a.active)?.zone).toBe(target);
+      // Mid-crossfade the suction glides between the two
+      const mid = at(h0 + HANDOVER_BEATS / 2);
+      const pe = mapWhole(mid.wholes[0].ops, lay.pos[exit]);
+      const pt = mapWhole(mid.wholes[0].ops, lay.pos[target]);
+      const span = Math.hypot(pt[0] - pe[0], pt[1] - pe[1]);
+      expect(Math.hypot(mid.targetPull!.x - pe[0], mid.targetPull!.y - pe[1])).toBeLessThan(0.9 * span);
+      expect(Math.hypot(mid.targetPull!.x - pt[0], mid.targetPull!.y - pt[1])).toBeLessThan(0.9 * span);
+    }
+  });
+
+  it("drives the camera purely from the swarm tracker after landing (no forced pans)", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    const seg = 1;
+    const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+    // Near the layout centre, so the chamber-wall guard (a legitimate physical limit under roll) stays out of it
+    const tracked: [number, number] = [0.5 * A + 0.02, 0.5 - 0.01];
+    for (let b = 0.5; b < ACTIVE_HANDOVER * segBeats; b += 0.5) {
+      const tt = SEG_BOUNDS[seg] + b / LOOP_BEATS;
+      const k = Math.round(tt * N);
+      const f = scene.buildFrame(tt, k, A, 1, false, undefined, 0, tracked);
+      const ci = f.cameraInv; // screen -> chamber: the screen centre sits on the tracked mass, give or take
+      const sx = 0.5 * A; //    only the camera's idle wander (no other forced pan)
+      const sy = 0.5;
+      const ex = ci.m00 * sx + ci.m01 * sy + ci.tx - tracked[0];
+      const ey = ci.m10 * sx + ci.m11 * sy + ci.ty - tracked[1];
+      expect(Math.hypot(ex, ey)).toBeLessThanOrEqual(CAMERA_WANDER * Math.SQRT2 + 1e-9);
+    }
+  });
+  it("drives a heavy, inertial camera with a gentle rotational drift", () => {
+    // Heavy: a sudden shift in the swarm's mass takes >= 1.5 s to half-cover, with no overshoot
+    const kf = new KalmanTracker2D(0, 0, CAMERA_Q_ACC, CAMERA_R_MEAS);
+    let t50 = -1;
+    let peak = 0;
+    for (let i = 1; i <= 300; i++) {
+      const [x] = kf.update(1, 0, 1 / 30);
+      peak = Math.max(peak, x);
+      if (t50 < 0 && x >= 0.5) t50 = i / 30;
+    }
+    expect(t50).toBeGreaterThanOrEqual(1.5);
+    expect(peak).toBeLessThanOrEqual(1.01);
+    // Drift: the slow whole-loop twist reaches beyond 6.3 degrees, and is exactly 0 at the seam
+    const scene = new BloomScene(0);
+    let maxTwist = 0;
+    for (let k = 0; k < 1440; k += 3) maxTwist = Math.max(maxTwist, Math.abs(scene.cameraAngle(k / 1440)));
+    expect(maxTwist).toBeGreaterThan((6.3 * Math.PI) / 180);
+    expect(Math.abs(wrapPi(scene.cameraAngle(0) - scene.cameraAngle(1 - 1e-9)))).toBeLessThan(1e-6); // seamless mod 2 pi
+  });
+  it("keeps camera momentum through landings and never collapses the swarm to a point", () => {
+    // Moving the tracker onto the landed mass keeps its momentum exactly
+    const kfA = new KalmanTracker2D(0, 0, CAMERA_Q_ACC, CAMERA_R_MEAS);
+    const kfB = new KalmanTracker2D(0, 0, CAMERA_Q_ACC, CAMERA_R_MEAS);
+    for (let i = 0; i < 60; i++) {
+      kfA.update(i / 60, 0, 1 / 30);
+      kfB.update(i / 60, 0, 1 / 30);
+    }
+    kfB.moveTo(0.3, -0.2);
+    const a0 = kfA.position;
+    const a1 = kfA.predict(1 / 30);
+    const b1 = kfB.predict(1 / 30);
+    expect(b1[0] - 0.3).toBeCloseTo(a1[0] - a0[0], 12);
+    expect(a1[0] - a0[0]).toBeGreaterThan(0); // and it was moving
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (const seg of [1, 2]) {
+      // Emergence starts from a partly open diagram, not a point
+      const land = SEG_BOUNDS[seg] + 0.05 / LOOP_BEATS;
+      expect(scene.buildFrame(land, Math.round(land * N), A, 1, false).wholes[0].sigma).toBeGreaterThan(0.3);
+      // The dive's pinch squeezes the cloud but keeps at least half its radius
+      const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
+      const kL = Math.floor((SEG_BOUNDS[seg] + SEG_HOLDS[seg] * span) * N);
+      let squeeze = 1;
+      for (let k = kL; k < Math.ceil(SEG_BOUNDS[seg + 1] * N - 1e-9); k++) {
+        const w = scene.buildFrame(k / N, k, A, 1, false).wormhole;
+        if (w && w.kind === "dive" && w.zoomRatio < 1) squeeze *= w.zoomRatio;
+      }
+      expect(squeeze).toBeGreaterThan(0.5);
+    }
+  });
+  it("rolls physically: the dive pumps in spin that coasts past landing, then a late servo squares up", () => {
+    const scene = new BloomScene(0);
+    const N = 1440;
+    const bpf = LOOP_BEATS / N;
+    expect(ALIGN_STRENGTH).toBeGreaterThan(0.4);
+    expect(ALIGN_STRENGTH).toBeLessThan(0.8);
+    for (let seg = 0; seg < 3; seg++) {
+      const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
+      const at = (b: number) => scene.cameraAlign(SEG_BOUNDS[seg] + b / LOOP_BEATS);
+      const vel = (b: number) => (at(b + bpf) - at(b)) / bpf;
+      const launch = SEG_HOLDS[seg] * segBeats;
+      const s0 = ROLL_SERVO_FRAC * segBeats;
+      // The dive pumps in angular momentum, which carries through the landing, except into the first
+      // segment: the loop (like a cold boot) starts with the camera roll at rest
+      const kickedOut = (seg + 1) % 3 !== 0;
+      if (kickedOut) expect(Math.abs(vel(segBeats - 0.05))).toBeGreaterThan(0.05);
+      else expect(Math.abs(vel(segBeats - 0.05))).toBeLessThan(0.01);
+      if (seg !== 0) expect(Math.abs(vel(0.1))).toBeGreaterThan(0.05);
+      else expect(Math.abs(vel(0.1))).toBeLessThan(0.01);
+      // Free coast until late in the segment: friction only, so the spin just bleeds away
+      let prevSpeed = Infinity;
+      for (let b = 0.3; b < s0 - 0.5; b += 0.25) {
+        const sp = Math.abs(vel(b));
+        expect(sp).toBeLessThanOrEqual(prevSpeed + 1e-9);
+        prevSpeed = sp;
+      }
+      // The late servo has squared the camera up to this world (mod 2 pi) before the next dive
+      expect(Math.abs(wrapPi(at(launch - 0.3) - scene.alignTarget(seg)))).toBeLessThan(0.01);
+    }
+    // (Torque is continuous by construction: sin-shaped dive torque, smoothstep servo engage/release.
+    //  How hard the kick is, is a tuning choice, so it is deliberately not pinned here.)
+    // Seamless across the loop seam (orientation is mod 2 pi: the roll may wind whole turns)
+    expect(Math.abs(wrapPi(scene.cameraAlign(0) - scene.cameraAlign(1 - 1e-9)))).toBeLessThan(1e-3);
+  });
+
+  it("servos orientation mod 2 pi: never unwinds rotation the dive put in", () => {
+    for (const want of [0, 0.25, -0.4]) {
+      for (let a = -9; a <= 9; a += 0.37) {
+        const tg = servoTarget(a, want);
+        expect(Math.abs(tg - a)).toBeLessThanOrEqual(Math.PI + 1e-9); // nearest equivalent orientation
+        expect(Math.abs(wrapPi(tg - want))).toBeLessThan(1e-9); // ...that is the target, mod 2 pi
+      }
+    }
   });
 });

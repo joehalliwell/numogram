@@ -50,9 +50,9 @@ fn fs_display(in: VsOut) -> @location(0) vec4<f32> {
     let raw = displayGrid[cy * u.w + cx];
     if (u.displayMode == 1u) {
       let density = f32(raw) / 1000.0;
-      // Crisp optical-depth density: settled/tracked particles hit bright silver-white (up to 0.92),
+      // Crisp optical-depth density: settled/tracked particles hit bright silver-white (up to 0.88),
       // while flying trails remain delicately translucent and orange overlay still pops cleanly on top.
-      lvl = 0.92 * (1.0 - exp(-2.05 * density));
+      lvl = 0.88 * (1.0 - exp(-2.05 * density));
     } else {
       lvl = f32(raw & 0xFFu) / 255.0;
     }

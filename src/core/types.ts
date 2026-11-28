@@ -33,7 +33,6 @@ export interface TextOp {
   readonly size: number;
   readonly rgb: RGB;
   readonly alpha: number;
-  readonly bold: boolean;
   readonly anchor: TextAnchor;
   readonly halo: boolean;
 }
@@ -45,6 +44,8 @@ export interface ZoneAnchor {
   readonly r: number;
   readonly alpha: number;
   readonly diveTarget?: boolean;
+  /** The one active zone (outside startup): its reticle is always shown, whatever the overlay's state. */
+  readonly active?: boolean;
   readonly lockLevel?: number;
   readonly activeLevel?: number;
   readonly chamberX?: number;
@@ -74,6 +75,10 @@ export interface WholeDraw {
   readonly crossingPair: readonly [number, number];
   readonly flareCurrentIdx: number;
   readonly flareEnv: number;
+  /** Per-syzygy crisis weight of each current (the current into each crisis zone flares). */
+  readonly currentFlare: readonly number[];
+  /** Thick current arrows' fade-up over the segment (0 for miniatures and the dive child). */
+  readonly currentFade: number;
   readonly dialSpins: readonly number[];
   readonly zoneLums: readonly number[];
   readonly zoneScreenR: readonly number[];
@@ -119,8 +124,13 @@ export interface TargetPull {
 }
 
 export interface WormholeFlow {
+  /** "dive": singularity pinch / punch-through. "carry": rigidly carry the swarm with the geometry. */
+  readonly kind: "dive" | "carry";
   readonly x: number;
   readonly y: number;
+  /** Previous frame's singularity centre (chamber space): the flow maps prev -> (x, y) exactly. */
+  readonly prevX: number;
+  readonly prevY: number;
   readonly zoomRatio: number;
   readonly rotDelta: number;
 }
@@ -136,6 +146,23 @@ export interface SceneFrame {
   readonly inBoot: boolean;
   readonly targetPull: TargetPull | null;
   readonly wormhole: WormholeFlow | null;
+  /** Post-landing tracking acquisition front (chamber space): priority only inside radius r. */
+  readonly acquire: {
+    readonly x: number;
+    readonly y: number;
+    readonly r: number;
+    /** Lagged radius inside which forms have taken shape: zone reticles appear only within it. */
+    readonly formed: number;
+    readonly soft: number;
+    /** Tracking strength inside the front (0 -> 1 over the emergence ramp). */
+    readonly gain: number;
+    /** `gain` lagged by FORM_LAG: zone reticles follow it. */
+    readonly formedGain: number;
+  } | null;
+  /** While tracking is acquired after landing: idle particles wait here (chamber space) to fountain out. */
+  readonly fountain: Vec2 | null;
+  /** On the landing frame: where the live tracker moves to (the exit zone, holding the mass); momentum kept. */
+  readonly kalmanReset: Vec2 | null;
   readonly cameraOp: AffineOp;
   readonly cameraInv: AffineOp;
   readonly copies: number;

@@ -11,6 +11,7 @@ export interface DebugPanelState {
   speedSpec: string;
   densityScale: number;
   gainFlicker: boolean;
+  whiteFlash: boolean;
   exportRes: "viewport" | "720p" | "1080p" | "1440p";
 }
 
@@ -18,6 +19,7 @@ export interface DebugPanelCallbacks {
   onTogglePause(): void;
   onToggleAudio(): Promise<boolean>;
   onToggleGainFlicker(): boolean;
+  onToggleWhiteFlash(): boolean;
   onSeek(t: number): void;
   onConfigChange(partial: Partial<SwarmConfig> & { densityScale?: number }): void;
   onSnap(width: number, height: number): Promise<void>;
@@ -42,6 +44,7 @@ export class DebugPanel {
   private readonly btnRun: HTMLButtonElement;
   private readonly btnAudio: HTMLButtonElement;
   private readonly btnFlicker: HTMLButtonElement;
+  private readonly btnFlash: HTMLButtonElement;
   private readonly phaseSlider: HTMLInputElement;
   private readonly phaseVal: HTMLSpanElement;
   private readonly seedInput: HTMLInputElement;
@@ -127,12 +130,16 @@ export class DebugPanel {
         <button id="dbg-flicker" class="dbg-btn" type="button">${initial.gainFlicker ? "ON" : "OFF"}</button>
       </div>
       <div class="dbg-row">
+        <label>FLASH</label>
+        <button id="dbg-flash" class="dbg-btn" type="button">${initial.whiteFlash ? "ON" : "OFF"}</button>
+      </div>
+      <div class="dbg-row">
         <label>OUT RES</label>
         <select id="dbg-res">
+          <option value="viewport">VIEWPORT</option>
           <option value="1440p">2560x1440</option>
           <option value="1080p">1920x1080</option>
           <option value="720p">1280x720</option>
-          <option value="viewport">VIEWPORT</option>
         </select>
       </div>
       <div class="dbg-actions">
@@ -153,6 +160,7 @@ export class DebugPanel {
     this.btnRun = root.querySelector("#dbg-run")!;
     this.btnAudio = root.querySelector("#dbg-audio")!;
     this.btnFlicker = root.querySelector("#dbg-flicker")!;
+    this.btnFlash = root.querySelector("#dbg-flash")!;
     this.phaseSlider = root.querySelector("#dbg-phase")!;
     this.phaseVal = root.querySelector("#dbg-phase-val")!;
     this.seedInput = root.querySelector("#dbg-seed")!;
@@ -179,6 +187,9 @@ export class DebugPanel {
     });
     this.btnFlicker.addEventListener("click", () => {
       this.setGainFlicker(this.cb.onToggleGainFlicker());
+    });
+    this.btnFlash.addEventListener("click", () => {
+      this.btnFlash.textContent = this.cb.onToggleWhiteFlash() ? "ON" : "OFF";
     });
     this.phaseSlider.addEventListener("input", () => {
       const v = Number(this.phaseSlider.value);

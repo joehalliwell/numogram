@@ -7,14 +7,21 @@ import type {
   SwarmTelemetry,
   TextAnchor,
   TextOp,
+  ZoneMeasurement,
 } from "../core/types";
-import { MIN_OVERLAY_GAIN, computeGlitch, resolveReticles } from "./glitch";
+import { TEXT_MEDIUM } from "../core/droste";
+import {
+  type ResolvedReticle,
+  computeGlitch,
+  overlayLocked,
+  resolveReticles,
+} from "./glitch";
+import { layoutHershey } from "./hersheyText";
 
 const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
-const FONT_FAMILY =
-  '"Cascadia Mono", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace';
-const T_LABEL = 0.0135;
-const T_READ = 0.0125;
+const DOUBLE_GAP_PX = 4; // spacing between the active zone's two boxes
+const T_LABEL = TEXT_MEDIUM;
+const T_READ = TEXT_MEDIUM;
 
 function snap(v: number, h: number): number {
   return Math.floor(v * h) + 0.5;
@@ -28,32 +35,40 @@ function drawText(
   yNorm: number,
   sizeNorm: number,
   alpha: number,
-  bold = false,
   anchor: TextAnchor = "left",
   halo = false,
 ): void {
   if (alpha < 0.5) return;
   const px = Math.max(8, sizeNorm * h);
-  ctx.font = `${bold ? "700" : "400"} ${px.toFixed(1)}px ${FONT_FAMILY}`;
-  ctx.textBaseline = anchor === "centre" ? "middle" : "alphabetic";
-  ctx.textAlign =
-    anchor === "middle" || anchor === "centre"
-      ? "center"
-      : anchor === "right"
-        ? "right"
-        : "left";
-
+  const { strokes } = layoutHershey(text, px, anchor);
   const x = Math.round(xNorm * h);
   const y = Math.round(yNorm * h);
-
-  if (halo) {
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(2, px * 0.22);
-    ctx.strokeStyle = "#000000";
-    ctx.strokeText(text, x, y);
+  const lw = 2;
+  // Odd widths sit on pixel centres, even widths on pixel edges, so strokes stay crisp.
+  const half = lw % 2 === 1 ? 0.5 : 0;
+  const path = new Path2D();
+  for (const s of strokes) {
+    path.moveTo(Math.round(x + s[0]) + half, Math.round(y + s[1]) + half);
+    if (s.length === 2)
+      path.lineTo(
+        Math.round(x + s[0]) + half + 0.01,
+        Math.round(y + s[1]) + half,
+      );
+    for (let i = 2; i < s.length; i += 2) {
+      path.lineTo(Math.round(x + s[i]) + half, Math.round(y + s[i + 1]) + half);
+    }
   }
-  ctx.fillStyle = ORANGE_CSS;
-  ctx.fillText(text, x, y);
+  ctx.lineJoin = "miter";
+  ctx.lineCap = "square";
+  if (halo) {
+    ctx.lineWidth = lw + 4;
+    ctx.strokeStyle = "#000000";
+    ctx.stroke(path);
+  }
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = ORANGE_CSS;
+  ctx.stroke(path);
+  ctx.lineCap = "butt";
 }
 
 function drawBox(
@@ -142,14 +157,98 @@ function drawGraphEdge(
       const headLen = Math.max(6, h * 0.0085);
       const wing = headLen * 0.52;
       ctx.beginPath();
-      ctx.moveTo(tipX - ux * headLen + px * wing, tipY - uy * headLen + py * wing);
+      ctx.moveTo(
+        tipX - ux * headLen + px * wing,
+        tipY - uy * headLen + py * wing,
+      );
       ctx.lineTo(tipX, tipY);
-      ctx.lineTo(tipX - ux * headLen - px * wing, tipY - uy * headLen - py * wing);
+      ctx.lineTo(
+        tipX - ux * headLen - px * wing,
+        tipY - uy * headLen - py * wing,
+      );
       ctx.stroke();
     }
   }
 
   ctx.setLineDash([]);
+}
+
+/** Current-frame anchors joined with the (async, possibly older) live telemetry counts. */
+function currentZones(
+  frame: SceneFrame,
+  telemetry: SwarmTelemetry | null,
+): ZoneMeasurement[] {
+  const key = (a: { zone: number; diveTarget?: boolean }) =>
+    `${a.zone}:${a.diveTarget ? 1 : 0}`;
+  const counts = new Map<string, ZoneMeasurement>();
+  for (const zm of telemetry?.zones ?? []) counts.set(key(zm.anchor), zm);
+  return frame.zoneAnchors.map((anchor) => {
+    const zm = counts.get(key(anchor));
+    return {
+      anchor,
+      resolved: zm?.resolved ?? 0,
+      coverage: zm?.coverage ?? 0,
+      flying: zm?.flying ?? 0,
+    };
+  });
+}
+
+function drawReticle(
+  ctx: CanvasRenderingContext2D,
+  h: number,
+  item: ResolvedReticle,
+  readouts: boolean,
+): void {
+  const { measurement: zm, anchor: a, glitch: g, reticle: ret } = item;
+  const { cx, cy, halfBox: b } = ret;
+  drawBox(ctx, h, cx - b, cy - b, cx + b, cy + b);
+  if (ret.double) {
+    // Active zone: second box a few pixels outside the first
+    const gap = DOUBLE_GAP_PX / h;
+    drawBox(ctx, h, cx - b - gap, cy - b - gap, cx + b + gap, cy + b + gap);
+  }
+  if (ret.targetBracketHalf !== null) {
+    drawTargetBrackets(ctx, h, cx, cy, ret.targetBracketHalf);
+  }
+  if (ret.zoneLabel !== null) {
+    drawText(
+      ctx,
+      h,
+      ret.zoneLabel,
+      cx,
+      cy,
+      ret.zoneLabelSize,
+      ret.zoneLabelAlpha,
+      "centre",
+      true,
+    );
+  }
+  if (!readouts) return;
+  const lx = a.diveTarget ? Math.max(0.015, cx - b) : cx - b;
+  const topY = a.diveTarget ? Math.max(0.024, cy - b - 0.006) : cy - b - 0.006;
+  const botY = a.diveTarget ? Math.min(0.985, cy + b + 0.02) : cy + b + 0.02;
+  drawText(
+    ctx,
+    h,
+    `z_${g.label} ${g.conf.toFixed(2)}`,
+    lx,
+    topY,
+    T_LABEL,
+    1,
+    "left",
+    true,
+  );
+  drawText(
+    ctx,
+    h,
+    `${zm.resolved}  ${zm.coverage.toFixed(2)}  ${zm.flying}`,
+    lx,
+    botY,
+    T_READ,
+    1,
+    "left",
+    true,
+  );
 }
 
 export function renderOverlay(
@@ -164,12 +263,27 @@ export function renderOverlay(
   if (clear) {
     ctx.clearRect(0, 0, width, height);
   }
-  if (frame.signalGain < MIN_OVERLAY_GAIN || frame.signalGain >= 2.0) {
-    return;
-  }
   const h = height;
   const aspect = width / height;
   const k = frame.frameIdx;
+  const zonesNow = currentZones(frame, telemetry);
+
+  if (!overlayLocked(frame)) {
+    // Overlay has lost lock (quench, gain ramp, punch-through): the active zone alone stays on screen
+    if (!frame.inBoot) {
+      for (const item of resolveReticles(
+        zonesNow,
+        aspect,
+        seed,
+        k,
+        frame.signalGain,
+        false,
+      )) {
+        drawReticle(ctx, h, item, false);
+      }
+    }
+    return;
+  }
 
   if (telemetry) {
     const lockedZones = new Set<number>();
@@ -195,55 +309,14 @@ export function renderOverlay(
       }
     }
 
-    const activeReticles = resolveReticles(telemetry.zones, aspect, seed, k, frame.signalGain);
-    for (const item of activeReticles) {
-      const { measurement: zm, anchor: a, glitch: g, reticle: ret } = item;
-      const { cx, cy, halfBox: b } = ret;
-      drawBox(ctx, h, cx - b, cy - b, cx + b, cy + b);
-      if (ret.targetBracketHalf !== null) {
-        drawTargetBrackets(ctx, h, cx, cy, ret.targetBracketHalf);
-      }
-      if (ret.zoneLabel !== null) {
-        drawText(
-          ctx,
-          h,
-          ret.zoneLabel,
-          cx,
-          cy,
-          ret.zoneLabelSize,
-          ret.zoneLabelAlpha,
-          true,
-          "centre",
-          true,
-        );
-      }
-      const lx = a.diveTarget ? Math.max(0.015, cx - b) : cx - b;
-      const topY = a.diveTarget ? Math.max(0.024, cy - b - 0.006) : cy - b - 0.006;
-      const botY = a.diveTarget ? Math.min(0.985, cy + b + 0.02) : cy + b + 0.02;
-      drawText(
-        ctx,
-        h,
-        `z_${g.label} ${g.conf.toFixed(2)}`,
-        lx,
-        topY,
-        T_LABEL,
-        1,
-        false,
-        "left",
-        true,
-      );
-      drawText(
-        ctx,
-        h,
-        `${zm.resolved}  ${zm.coverage.toFixed(2)}  ${zm.flying}`,
-        lx,
-        botY,
-        T_READ,
-        1,
-        false,
-        "left",
-        true,
-      );
+    for (const item of resolveReticles(
+      zonesNow,
+      aspect,
+      seed,
+      k,
+      frame.signalGain,
+    )) {
+      drawReticle(ctx, h, item, true);
     }
 
     // Spurious sprout detections
@@ -261,7 +334,6 @@ export function renderOverlay(
           sp.y - sp.r - 0.006,
           T_LABEL,
           1,
-          false,
           "left",
           true,
         );
@@ -270,6 +342,16 @@ export function renderOverlay(
   }
 
   for (const op of frame.texts as readonly TextOp[]) {
-    drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.bold, op.anchor, op.halo);
+    drawText(
+      ctx,
+      h,
+      op.text,
+      op.x,
+      op.y,
+      op.size,
+      op.alpha,
+      op.anchor,
+      op.halo,
+    );
   }
 }

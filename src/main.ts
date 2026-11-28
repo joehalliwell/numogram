@@ -1,13 +1,21 @@
 import "./style.css";
 import { TechnoEngine } from "./audio/technoEngine";
 import { LOOP_SECONDS } from "./core/anim";
-import { BOOT_SECONDS, BloomScene, CHAMBER_OVERSCAN, KalmanTracker2D } from "./core/bloom";
+import {
+  BOOT_SECONDS,
+  BloomScene,
+  CAMERA_Q_ACC,
+  CAMERA_R_MEAS,
+  CHAMBER_OVERSCAN,
+  KalmanTracker2D,
+} from "./core/bloom";
 import { defaultParticles } from "./core/cpuSwarm";
 import type { ShadeMode, SwarmConfig, TransportKind } from "./core/types";
 import { exportStillPng, exportVideoMp4 } from "./export/exporter";
 import { type GpuContext, initWebGpu } from "./gpu/context";
 import { WebGpuSceneRenderer } from "./gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
+import { overlayLocked } from "./overlay/glitch";
 import { renderOverlay } from "./overlay/overlayRenderer";
 import { DebugPanel } from "./ui/debugPanel";
 
@@ -85,6 +93,7 @@ async function main(): Promise<void> {
     Math.min(1.5, Number(params.get("density") ?? 0.38) || 0.38),
   );
   const initialFlicker = params.get("flicker") === "1" || params.get("flicker") === "true";
+  const initialFlash = params.get("flash") === "1" || params.get("flash") === "true";
 
   const config: SwarmConfig = {
     seed: initialSeed,
@@ -95,12 +104,13 @@ async function main(): Promise<void> {
 
   let densityScale = initialDensity;
   let gainFlicker = initialFlicker;
+  let whiteFlash = initialFlash;
   let paused = false;
   let frameIdx = 0;
   let loopCount = 0;
   let relockSec: number | undefined = undefined;
   let relockNonce = 0;
-  let scene = new BloomScene(config.seed, gainFlicker);
+  let scene = new BloomScene(config.seed, gainFlicker, whiteFlash);
   let sceneRenderer!: WebGpuSceneRenderer;
   let swarm!: WebGpuSwarmEngine;
   let block = 2;
@@ -182,11 +192,10 @@ async function main(): Promise<void> {
   const liveKalman = new KalmanTracker2D(
     0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)),
     0.5,
-    0.38,
-    0.14,
+    CAMERA_Q_ACC,
+    CAMERA_R_MEAS,
   );
   let lastCentroidSeq = -1;
-  let wasInDive = false;
 
   const panel = new DebugPanel(
     {
@@ -198,7 +207,8 @@ async function main(): Promise<void> {
       speedSpec: config.speedSpec,
       densityScale,
       gainFlicker,
-      exportRes: "1440p",
+      whiteFlash,
+      exportRes: "viewport",
     },
     {
       onTogglePause: () => {
@@ -211,6 +221,11 @@ async function main(): Promise<void> {
         scene.gainFlicker = gainFlicker;
         return gainFlicker;
       },
+      onToggleWhiteFlash: () => {
+        whiteFlash = !whiteFlash;
+        scene.whiteFlash = whiteFlash;
+        return whiteFlash;
+      },
       onSeek: (t) => {
         frameIdx = Math.floor((((t % 1) + 1) % 1) * TOTAL_LOOP_FRAMES);
         liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
@@ -220,7 +235,7 @@ async function main(): Promise<void> {
         let needsReset = false;
         if (partial.seed !== undefined && partial.seed !== config.seed) {
           config.seed = partial.seed;
-          scene = new BloomScene(config.seed, gainFlicker);
+          scene = new BloomScene(config.seed, gainFlicker, whiteFlash);
           loopCount = 0;
           needsRebuild = true;
         }
@@ -312,7 +327,7 @@ async function main(): Promise<void> {
     },
     setSeed(seed: number) {
       config.seed = seed;
-      scene = new BloomScene(seed, gainFlicker);
+      scene = new BloomScene(seed, gainFlicker, whiteFlash);
       rebuildPipeline();
     },
     setTransport(transport: TransportKind) {
@@ -450,12 +465,10 @@ async function main(): Promise<void> {
         relockNonce,
         trackedCentroid,
       );
-      const inDive = lastFrame.wormhole !== null;
-      if (wasInDive && !inDive) {
-        // Fresh world landed: recenter Kalman state cleanly so there's zero whip-back post-dive
-        liveKalman.reset(0.5 * aspect, 0.5);
+      if (lastFrame.kalmanReset) {
+        // Fresh world landed: move the tracker onto the exit zone (where the mass is), keeping its momentum
+        liveKalman.moveTo(lastFrame.kalmanReset[0], lastFrame.kalmanReset[1]);
       }
-      wasInDive = inDive;
       const isLast = s === steps - 1;
       sceneRenderer.encode(enc, scene, lastFrame);
       swarm.encodeStep(enc, t, k, TARGET_FPS, lastFrame.zoneAnchors, {
@@ -466,6 +479,7 @@ async function main(): Promise<void> {
         bootReveal: lastFrame.bootReveal,
         targetPull: lastFrame.targetPull,
         wormhole: lastFrame.wormhole,
+        fountain: lastFrame.fountain,
         cameraInv: lastFrame.cameraInv,
         copyTelemetry: isLast,
         targetView: isLast ? gpu.context.getCurrentTexture().createView() : undefined,
@@ -498,8 +512,7 @@ async function main(): Promise<void> {
       lastFrame.turbulence,
     );
     if (aboutLink) {
-      const txt =
-        lastFrame.signalGain >= 0.68 && lastFrame.signalGain < 2.0 ? lastFrame.timeloopText : null;
+      const txt = overlayLocked(lastFrame) ? lastFrame.timeloopText : null;
       if (aboutLink.textContent !== (txt ?? "")) {
         aboutLink.textContent = txt ?? "";
       }

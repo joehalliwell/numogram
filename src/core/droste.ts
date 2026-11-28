@@ -6,11 +6,15 @@ import type { TextRole, Vec2, XfOp } from "./types";
 
 export const ROUTE: readonly number[] = currentCycle(7); // [7, 5, 1]
 
+/** The overlay uses exactly two label sizes (viewport heights): large zone numerals, medium for the rest. */
+export const TEXT_LARGE = 0.04;
+export const TEXT_MEDIUM = 0.017;
+
 export const ROLE_SIZE: Record<Exclude<TextRole, "tiny">, number> = {
-  zone: 0.04,
-  gate: 0.017,
-  demon: 0.022,
-  mesh: 0.015,
+  zone: TEXT_LARGE,
+  gate: TEXT_MEDIUM,
+  demon: TEXT_MEDIUM,
+  mesh: TEXT_MEDIUM,
 };
 
 export const ROLE_MIN: Record<TextRole, number> = {

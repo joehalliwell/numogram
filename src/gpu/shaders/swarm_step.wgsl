@@ -32,8 +32,16 @@ struct StepUniforms {
   wormholeX: f32,
   wormholeZoom: f32,
   wormholeRot: f32,
-  _padE: u32,
-  _padF: u32,
+  wormholePrevY: f32,
+  wormholePrevX: f32,
+  wormholeMode: u32, // 0 = dive (pinch / punch-through), 1 = carry (rigid, with the unfurling geometry)
+  _padM: u32,
+  fountainOn: u32,   // 1 while tracking is acquired after landing
+  fountainY: f32,
+  fountainX: f32,
+  _padJ: u32,
+  _padK: u32,
+  _padL: u32,
 };
 
 struct ZoneAnchorGpu {
@@ -226,13 +234,19 @@ fn step_and_scatter(
     // Phase B (wormholeZoom > 1.0001): camera punches THROUGH the singularity — outer shell whips
     // radially past the viewport edges (and wraps straight back into the inner core) while the dense
     // inner core stays concentrated well within the frame ready to relax out on Beat 1.
-    if (abs(u.wormholeZoom - 1.0) > 0.0001 || abs(u.wormholeRot) > 0.0001) {
-      let wCenter = vec2<f32>(u.wormholeY, u.wormholeX);
-      let rel = p - wCenter;
+    let wCenter = vec2<f32>(u.wormholeY, u.wormholeX);
+    let wPrev = vec2<f32>(u.wormholePrevY, u.wormholePrevX);
+    if (abs(u.wormholeZoom - 1.0) > 0.0001 || abs(u.wormholeRot) > 0.0001 ||
+        any(abs(wCenter - wPrev) > vec2<f32>(0.0001))) {
+      // Exact frame-to-frame map of the moving singularity: wPrev -> wCenter, so the dense mass rides it.
+      let rel = p - wPrev;
       let cr = cos(u.wormholeRot);
       let sr = sin(u.wormholeRot);
       let rotRel = vec2<f32>(cr * rel.x + sr * rel.y, -sr * rel.x + cr * rel.y);
-      if (u.wormholeZoom > 1.0001) {
+      if (u.wormholeMode == 1u) {
+        // Carry: ride the unfurling diagram exactly, keeping each particle's tracking state
+        p = clamp(wCenter + rotRel * u.wormholeZoom, tankMin, tankMax);
+      } else if (u.wormholeZoom > 1.0001) {
         let passLayer = hash01(u.seed, i, 927u);
         let rDist = length(rel);
         let isOuterShell = passLayer < 0.48 || rDist > 0.055 * f32(u.h);
@@ -267,6 +281,24 @@ fn step_and_scatter(
         lostState[i] = vec4<f32>(prevLs.x * 0.72, prevLs.y * 0.72, prevLs.z, 0.0);
       }
       pos[i] = vec4<f32>(p.x, p.y, pRec.z, pRec.w);
+    }
+
+    // Post-landing fountain: idle particles (not aimed at visible structure, not lost) wait at the
+    // singularity, so as the acquisition front recruits them they spray outward from it.
+    if (u.fountainOn == 1u) {
+      let fc = tgt[i];
+      let fAimed = fc >= 0 && prio[u32(max(0, fc))] > VISIBLE;
+      if (!fAimed && lostState[i].z < 0.5) {
+        let fb = u32(u.t * 1440.0);
+        let fAng = TWO_PI * hash01(u.seed ^ fb, i, 941u);
+        let fRad = 1.5 * sqrt(hash01(u.seed ^ fb, i, 942u));
+        p = clamp(
+          vec2<f32>(u.fountainY, u.fountainX) + vec2<f32>(sin(fAng), cos(fAng)) * fRad,
+          vec2<f32>(0.0, 0.0),
+          vec2<f32>(f32(u.h) - 1.0, f32(u.w) - 1.0),
+        );
+        pos[i] = vec4<f32>(p.x, p.y, pRec.z, pRec.w);
+      }
     }
 
     let before = p;

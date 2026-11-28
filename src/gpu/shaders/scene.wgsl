@@ -24,6 +24,8 @@ struct FrameUniforms {
   t: f32,
   dashPhase: f32,
   gridH: f32,
+  acquire: vec4<f32>, // post-landing acquisition front: centre.xy, radius, soft (chamber space)
+  acquireGain: vec4<f32>, // x: tracking strength inside the front (emergence fade-in)
 };
 
 struct DrawStyle {
@@ -65,7 +67,7 @@ fn applyXf(wholeIdx: u32, pos: vec2<f32>) -> vec2<f32> {
   return p;
 }
 
-const CHAMBER_OVERSCAN: f32 = 1.72;
+const CHAMBER_OVERSCAN: f32 = 2.0;
 
 fn toClip(p: vec2<f32>) -> vec4<f32> {
   let x = ((p.x / frame.aspect) * 2.0 - 1.0) / CHAMBER_OVERSCAN;
@@ -86,6 +88,7 @@ struct SceneVertOut {
   @location(1) uv: vec2<f32>,
   @location(2) mode: f32,
   @location(3) dashPeriod: f32,
+  @location(4) chamberP: vec2<f32>,
 };
 
 @vertex
@@ -97,6 +100,7 @@ fn vs_whole(in: WholeVertIn) -> SceneVertOut {
     screenP = applyXf(style.wholeIdx, localP);
   }
   out.clipPos = toClip(screenP);
+  out.chamberP = screenP;
   var col = style.color;
   if (style.mode == 2u) {
     // Current tapered gradient along u (0..1)
@@ -131,6 +135,9 @@ fn fs_scene(in: SceneVertOut) -> @location(0) vec4<f32> {
     let env = sin(3.14159265 * (phase / 0.36));
     col.a = col.a * (0.55 + 0.45 * env);
   }
+  // Post-landing tracking acquisition: priority exists only inside the spreading front
+  let acqD = distance(in.chamberP, frame.acquire.xy);
+  col.a = col.a * frame.acquireGain.x * (1.0 - smoothstep(frame.acquire.z - frame.acquire.w, frame.acquire.z, acqD));
   return vec4<f32>(col.rgb * col.a, col.a);
 }
 
@@ -190,6 +197,7 @@ fn vs_stem(
   let rgb = select(vec3<f32>(1.0, 0.64, 0.2), vec3<f32>(1.0, 0.88, 0.68), isCore);
   let alpha = min(1.0, sp.alphaPopGrowScreenR.x * stemPass.y * sp.alphaPopGrowScreenR.y);
   out.clipPos = toClip(finalP);
+  out.chamberP = finalP;
   out.color = vec4<f32>(rgb, alpha);
   out.uv = vec2<f32>(uSide.x, 0.0);
   out.mode = 0.0;
@@ -254,6 +262,7 @@ fn vs_stamp(
   }
 
   out.clipPos = toClip(screenP);
+  out.chamberP = screenP;
   out.color = col;
   out.uv = in.uv;
   out.mode = 0.0;

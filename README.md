@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 99 Vitest unit + WGSL hygiene tests
+just test      # 127 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -40,10 +40,10 @@ crisp analysis superimposed.** Two layers, never confused:
 
 | | The data (the space) | The instrument (the overlay) |
 |---|---|---|
-| Medium | a fixed GPU swarm of particles | vector text and 1px lines |
+| Medium | a fixed GPU swarm of particles | Hershey Simplex stroke text (OpenCV's `FONT_HERSHEY_SIMPLEX`) and 1px lines |
 | Colour | monochrome translucent grey → pale | a single orange (`#ff9424`) |
-| Opacity | optical-depth density capped below white (`0.92`) | fully on or off; no semi-transparency, no antialiasing |
-| Resolution | crisp coarse grid (~580 vertical viewport cells inside a `1.72×` overscanned chamber) | pixel-snapped, extremely crisp |
+| Opacity | optical-depth density capped below white (`0.88`) | fully on or off; no semi-transparency, no antialiasing |
+| Resolution | crisp coarse grid (~580 vertical viewport cells inside a `2.0×` overscanned chamber) | pixel-snapped, extremely crisp |
 | Behaviour | flows, whorls, locks tightly on crisis, loses tracking on shock | jitters, drops out, misclassifies |
 
 ### Hyperstition: allude, never explain
@@ -126,17 +126,62 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   4-generation trees (`Gen 1 → Gen 2 → Gen 3 → Gen 4`) branching from peripheral stamp vertices.
   Across Bar 8 (`beatsBeforeLaunch: 4 → 0`) the entire 4-generation crown smoothly coils inward
   below `TRACK_R` before the 1-beat dive launches out of it.
-- **Physical dive + stiff spring catch**: `diveCurve` runs a rapid-accel / rapid-decel transit in
-  log-depth `g` arriving at `g = 1` with nonzero impact velocity `DIVE_IMPACT_VEL = 0.36 / beat`.
+- **Remerge + post-landing bloom-out**: on the landing frame a one-frame flow carries the particle mass
+  from the singularity onto the zone the dive passed through, which sits at screen centre and is the
+  zoom pivot. The diagram then unfurls out of it in view, from a partly open start (never a point):
+  `sceneZoom` is multiplied by `EXPAND_FROM = 0.35 → 1`
+  with a log-space smoothstep over beats `EXPAND_START = 0.5` → `EXPAND_BEATS = 2.5` (sparse emergence,
+  forms open by mid Bar 1). Each unfurl frame emits
+  a `"carry"` flow, the exact frame-to-frame map `p' = w + (s_k / s_{k-1})·(p − w_prev)`, so the swarm
+  is carried open with the geometry instead of flying out to find it (the shader's carry mode keeps
+  tracking state; only `"dive"` flows pinch, punch through or drop the overlay).
+- **Tracking acquisition (the reverse of crisis loss)**: over beats `ACQUIRE_START = 1.0` →
+  `ACQUIRE_BEATS = 4` a radial front (`frame.acquire.r`, masked per fragment in `scene.wgsl`) spreads from
+  the remerged zone; priority, and so particles, exist only inside it. Zone reticles follow a lagged
+  `formed` radius (`FORM_LAG = 0.75` beats), so each appears once its form has taken shape, outward from
+  the remerged zone, never all at once. Tracking also fades in over time: priority inside the front is
+  scaled by `gain` (`TRACK_RAMP_START = 0.75` → full 2 beats later), so even the structures nearest the
+  singularity emerge gradually, strongest first. While acquiring, idle particles wait at the singularity
+  (`frame.fountain`) and fountain out as they are recruited, so every segment has a clear window where
+  the whole diagram is formed before the crisis drains it.
+- **Current fade-up**: the thick current arrows (bands, heads, flow dots) scale by
+  `currentFade = ramp(u, 0, hold)^1.5`, rising from `0` at landing to full by launch. Miniatures and the
+  dive child carry `0`, so each world arrives with its currents already at zero.
+- **Plunge dive + stiff spring catch**: `diveCurve` is a cubic Hermite in log-depth `g` leaving the
+  coil at `DIVE_LAUNCH_VEL = 0.25 / beat` and accelerating all the way down (`g'' > 0`, no braking
+  crawl) into `g = 1` at a steep `DIVE_IMPACT_VEL = 1.8 / beat`. Landing has no dip at all: display gain carries
+  the dive's overdrive (1.98) straight through and eases it back down to normal by Beat 3, and tracking
+  keeps `TRACK_FLOOR = 0.05` so the strongest structure at the singularity stays drawn through landing.
   `landingBounce(b)` is the exact unit-impulse response of a stiff damped harmonic oscillator
-  (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.30`), matched $C^1$ in log-scale and twist
+  (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.75`, a single damped catch shown at `LANDING_KICK = 0.5` of the impact), matched $C^1$ in log-scale and twist
   velocity across the landing and returning to exact `0` at `b = 0` for seam closure.
 - **Heavy 2D Kalman camera**: `swarm_step.wgsl` reduces the live intensity-weighted ($\text{prio}^2$)
-  center of mass of active particles in chamber space (`1.72×` overscanned chamber). A constant-velocity
+  center of mass of active particles in chamber space (`2.0×` overscanned chamber). A constant-velocity
   `KalmanTracker2D` (`predict` every tick, `update` only on fresh async GPU packets) tracks that
-  center of mass 1:1 — naturally drifting from centre at rest to centering the active node by Bar 8
-  without fake pan multipliers. Post-swarm camera projection runs in `swarm_display.wgsl`, so camera
-  pan/zoom/twist/bounce causes zero swarm raster churn.
+  center of mass 1:1, with no forced pans: at landing it is moved onto the exit zone (where the landing
+  flow carries the mass, and the bloom-out pivot) keeping its momentum (`moveTo`), and simply follows the
+  swarm from there. A slow seamless idle wander (`CAMERA_WANDER = 0.025`, Lissajous, whole cycles) is
+  layered on top so the frame never rests; it fades in after landing and out through the Bar 8 coil. The offline
+  track (`buildKalmanTrack`, used by tests/export) mirrors this with an acquisition- and crisis-weighted
+  centroid, sampled by a C1 Catmull-Rom spline that never interpolates across a re-seed. Focus-pull zoom
+  engages only after emergence (`FOCUS_ENGAGE_BEATS`). Live and offline share one tuning,
+  `CAMERA_Q_ACC = 0.28` / `CAMERA_R_MEAS = 0.2` (half-covers a step in ~1.6 s, no overshoot); the slow
+  whole-loop rest twist peaks just under ±7°.
+- **Physical camera roll** (`buildAlignTrack`, a periodic per-frame simulation): the dive pumps in angular
+  momentum (`ROLL_DIVE_TORQUE`, in the dive's twist direction) that carries through the landing and
+  coasts with light friction (`ROLL_FRICTION`); late in each segment (`ROLL_SERVO_FRAC = 0.6`) a damped
+  spring servos the roll to square the camera up `ALIGN_STRENGTH = 0.6` of the way to the world's nearest
+  landscape orientation, releasing again before the next dive. The overscan was raised to 2.0 so the
+  rolled viewport still has pan headroom. Post-swarm camera projection runs in
+  `swarm_display.wgsl`, so camera pan/zoom/twist/bounce causes zero swarm raster churn.
+- **Crisis follows the active zone**: the crisis (zone flare, drain of the rest, suction `targetPull`,
+  crisis sprouts and branching, flaring current) runs on per-zone weights. The exit zone hosts it from
+  landing; at `ACTIVE_HANDOVER = 0.5` (mid-segment) it crossfades to the new target over
+  `HANDOVER_BEATS = 2`, the suction centre gliding across so the mass streams to the target.
+- **Pass-through wormhole flow**: during the dive the singularity sweeps tens of cells/frame through
+  chamber space (the pan unwinds to centre), far past the tracking ceiling. The flow is therefore the
+  exact frame-to-frame map `p' = w + zoomRatio·R·(p − w_prev)`, starting on the first dive frame, so
+  the dense mass rides the singularity and the camera passes straight through it.
 
 ### WebGPU scene & particle swarm (`src/gpu/`)
 - **Scene renderer (`sceneRenderer.ts`, `scene.wgsl`, `postShaders.ts`)**: evaluates nested `XfOp`
@@ -150,8 +195,17 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
     centroid, and diagnostic invariants (`VIS / FLY / PRK`, `NEG / LST / OOB / DRK`).
 
 ### Overlay (`src/overlay/glitch.ts`, `src/overlay/overlayRenderer.ts`)
-- Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane text on a
+- Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane Hershey Simplex stroke text (`hershey.ts`, laid out by `hersheyText.ts`, stroked 2px, no bold; two sizes only: `TEXT_LARGE` zone numerals, `TEXT_MEDIUM` everything else) on a
   separate Canvas 2D layer driven by live GPU zone telemetry (confidence = `resolved / (resolved + flying)`).
+- **Active zone** (`ZoneAnchor.active`): outside startup there is always exactly one: the dive target
+  while diving (outer box, then its inset via the zero-gap handoff); otherwise the crisis zone: the zone
+  we came through, then the new target once the crisis there has become visible (its level
+  `pre · x` reaches `ACTIVE_VISIBLE = 0.2`), so the reticle trails the handover like a detector
+  catching up with the flow (beat ~17.3 of 32; ~31 in the long first segment). Its reticle is always drawn, even
+  while the rest of the overlay has lost lock, never drops out, keeps a legible minimum size
+  (`ACTIVE_MIN_R`), and is drawn as a double box (second box 4px outside the first).
+- `overlayLocked(frame)` gates the rest of the layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),
+  and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, from `g > PHASE_SPLIT = 0.2`).
 
 ### Export (`src/export/exporter.ts`)
 - Deterministic offline WebGPU render-and-capture for PNG stills, 5 s clips, and seamless 48 s MP4

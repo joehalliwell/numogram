@@ -218,7 +218,7 @@ export class WebGpuSceneRenderer {
     });
 
     this.frameUniformBuf = device.createBuffer({
-      size: 16,
+      size: 48,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.wholeXfBuf = device.createBuffer({
@@ -529,7 +529,21 @@ export class WebGpuSceneRenderer {
     this.device.queue.writeBuffer(
       this.frameUniformBuf,
       0,
-      new Float32Array([frame.aspect, frame.t, travel(frame.t, 56), this.gridHeight]),
+      new Float32Array([
+        frame.aspect,
+        frame.t,
+        travel(frame.t, 56),
+        this.gridHeight,
+        // Post-landing acquisition front (chamber space); radius 1e6 = whole diagram tracked
+        frame.acquire?.x ?? 0,
+        frame.acquire?.y ?? 0,
+        frame.acquire?.r ?? 1e6,
+        frame.acquire?.soft ?? 1,
+        frame.acquire?.gain ?? 1,
+        0,
+        0,
+        0,
+      ]),
     );
     this.packWholeXfs(frame);
     const sproutCount = this.packSprouts(frame);
@@ -741,12 +755,13 @@ export class WebGpuSceneRenderer {
       for (let si = 0; si < SYZYGIES.length; si++) {
         const s = SYZYGIES[si];
         const isDom = si === w.dominantIdx;
-        const flare = si === w.flareCurrentIdx ? w.flareEnv : 0.0;
+        const flare = w.flareEnv * (w.currentFlare[si] ?? 0.0);
         const col = isDom || flare > 0.25 ? PALE : AMBER;
         const c = current(s);
         const curBaseAlpha = flare > 0.01 ? alpha : calmAlpha;
         const ca =
           curBaseAlpha *
+          w.currentFade *
           Math.min(1.0, 0.6 + 0.25 * wave(frame.t, c) + (isDom ? 0.15 : 0) + 0.65 * flare);
         drawStatic(
           wi,
@@ -756,9 +771,9 @@ export class WebGpuSceneRenderer {
         drawStatic(
           wi,
           wg.currentArrows[si],
-          pushStyle(col[0], col[1], col[2], Math.min(1.0, ca * 0.95 + 0.2 * flare), wi, 0),
+          pushStyle(col[0], col[1], col[2], Math.min(1.0, ca * 0.95 + 0.2 * flare * w.currentFade), wi, 0),
         );
-        if (w.detail > 0 && dyn.vertexCount < MAX_DYNAMIC_VERTS - 800) {
+        if (w.detail > 0 && w.currentFade > 0.01 && dyn.vertexCount < MAX_DYNAMIC_VERTS - 800) {
           const key = syzygyKey(s);
           const path = lay.currents.get(key)!;
           const head = Math.min(0.45, (lay.r * 0.6) / path.length);
@@ -786,7 +801,7 @@ export class WebGpuSceneRenderer {
               PALE[0],
               PALE[1],
               PALE[2],
-              alpha * w.detail * Math.min(1.0, 0.88 + 0.2 * flare),
+              alpha * w.detail * w.currentFade * Math.min(1.0, 0.88 + 0.2 * flare),
               wi,
               0,
             ),
