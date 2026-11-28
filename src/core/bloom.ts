@@ -43,7 +43,7 @@ import type {
 } from "./types";
 
 export const HOLD = 0.15;
-export const CHAMBER_OVERSCAN = 1.62;
+export const CHAMBER_OVERSCAN = 1.72;
 export const DIVE_IMPACT_VEL = 0.36; // physical log-depth velocity at g = 1 impact (beats^-1)
 export const SPRING_OMEGA_N = 8.4;   // heavy stiff damped detent natural frequency (rad / beat, ~3.1 Hz)
 export const SPRING_ZETA = 0.30;     // underdamped mechanical spring ratio
@@ -109,8 +109,8 @@ export function diveCurve(u: number, hold: number): number {
   if (u <= hold) return 0.0;
   if (u >= 1.0) return 1.0;
   const s = (u - hold) / (1.0 - hold);
-  const k = 6.2;
-  const s0 = 0.44;
+  const k = 5.4;
+  const s0 = 0.34;
   const t0 = Math.tanh(-s0 * k);
   const t1 = Math.tanh((1.0 - s0) * k);
   const sig = (Math.tanh((s - s0) * k) - t0) / (t1 - t0);
@@ -206,35 +206,66 @@ export class KalmanTracker2D {
 }
 
 /**
- * Whole-section sprout crisis envelope tied to the 32-beat (8-bar) macro cycle:
+ * Whole-section sprout crisis crescendo tied to the 32-beat (8-bar) macro cycle:
  * - Bar 1 (beats 0..4.5): calm post-dive settle with whole-system sprouting (0)
- * - Bars 2-8 Beat 2 (beats 4.5..29, 24.5 beats): atrophy elsewhere + compacting/intensifying flourish at target (0 -> 0.80)
- * - Bar 8 Beat 2->3 (beats 29..30): surges to peak compaction & intensity (0.80 -> 1.0)
- * - Bar 8 Beat 3 (beats 30..31): peak 1.0 + snappy 1-beat reticle lock
- * - Bar 8 Beat 4 (beats 31..32, g > 0): collapses rapidly as the 1-beat wormhole dive resolves it.
+ * - Bars 2-8 Beat 3 (beats 4.5..31): monotonic accelerating crescendo (0 -> 1.0) with ZERO plateau before launch
+ * - Bar 8 Beat 4 (beats 31..32, g in (0, 1)): stays at peak 1.0 through the 1-beat dive until Beat 1
+ *   of the next 32-beat segment releases all tension suddenly (g = 1 -> 0).
  */
 export function precursorEnv(u: number, hold: number, g: number, segBeats = PHRASE_BEATS): number {
-  if (g > 0.0) {
-    return 1.0 - ramp(g, 0.0, 0.24);
-  }
+  if (g >= 1.0) return 0.0;
+  if (g > 0.0) return 1.0;
   const beatsBeforeLaunch = (hold - u) * segBeats;
   if (beatsBeforeLaunch >= 26.5) return 0.0; // Bar 1 (beats 0..4.5) + Dive 0 cold-boot intro completely clear
-  if (beatsBeforeLaunch <= 1.0) return 1.0;  // Bar 8 Beat 3: peak crisis & lock
-  if (beatsBeforeLaunch >= 2.0) {
-    // Bars 2-8 Beat 2 (26.5 -> 2.0 beats before launch = beats 4.5..29): steady whole-section buildup
-    const s = ramp(26.5 - beatsBeforeLaunch, 0.0, 24.5);
-    return 0.8 * Math.pow(s, 1.35);
-  }
-  // Bar 8 Beat 2->3 (2.0 -> 1.0 beats before launch = beats 29..30): surges to fever pitch
-  return 0.8 + 0.2 * ramp(2.0 - beatsBeforeLaunch, 0.0, 1.0);
+  const s = Math.min(1.0, Math.max(0.0, (26.5 - beatsBeforeLaunch) / 26.5));
+  return Math.pow(s, 1.75);
 }
 
-/** Phase B (Bar 8 Beat 3 Lock *BAM*): 1-beat snappy bracket slam (beats 30..31) right into Bar 8 Beat 4 dive. */
+/** Phase B (Bar 8 Beat 3 Lock): accelerating 1-beat bracket slam (beats 30..31) with zero flat tail into dive. */
 export function lockEnv(u: number, hold: number, g: number, segBeats = PHRASE_BEATS): number {
   if (g > 0.0) return 1.0;
   const beatsBeforeLaunch = (hold - u) * segBeats;
   if (beatsBeforeLaunch >= 1.0) return 0.0;
-  return ramp(1.0 - beatsBeforeLaunch, 0.0, 1.0);
+  return Math.pow(Math.min(1.0, Math.max(0.0, 1.0 - beatsBeforeLaunch)), 1.4);
+}
+
+/**
+ * Deterministic analog overdrive crescendo -> 1 exact white frame on Beat 1 -> black quench -> gain stabilization ramp:
+ * - Bars 3 .. 7: clean 1.0
+ * - Bar 8 Beats 1-3 (3.5 -> 0 beats before launch): sharp overdrive surge 1.0 -> 1.78 (particles blaze on black)
+ * - Bar 8 Beat 4 (1-beat dive, g: 0 -> 1): pushes right to preamp rail edge 1.78 -> 1.98 (strictly < 2.0)
+ * - Beat 1 of next segment (beatsSinceLand < 1 frame at 30 Hz = 112/1440 beats): exact 1 perfect white frame (3.0)
+ * - Immediate quench (beatsSinceLand < 0.75 beats, ~0.32s): dead black (0.0)
+ * - Gain stabilization ramp (0.75 -> 8.0 beats, Bars 1-2, ~3.1s): runs the exact same `stutterRamp` lock-on curve
+ *   as cold boot / chamber shock (smooth u^0.55 ramp by default, or 140 BPM AGC hunting when gainFlicker is on),
+ *   crossing MIN_OVERLAY_GAIN (0.68) at Bar 2 Beat 1 and settling cleanly at 1.0 by Bar 3 Beat 1.
+ */
+export function climaxGain(
+  beatsBeforeLaunch: number,
+  beatsSinceLand: number,
+  g: number,
+  allowRecovery = true,
+  seed = 0,
+  stutter = false,
+): number {
+  if (g > 0.0) {
+    return 1.78 + 0.2 * Math.pow(Math.min(1.0, g), 1.3);
+  }
+  const oneFrameBeats = LOOP_BEATS / (LOOP_SECONDS * 30); // exact 1 frame at 30 Hz (0.07778 beats)
+  const quenchBeats = 0.75; // ~0.32s black quench matching bootGain
+  const stabilizeEndBeats = 8.0; // exact 2 bars (~3.1s ramp)
+  if (allowRecovery && beatsSinceLand < stabilizeEndBeats) {
+    if (beatsSinceLand < oneFrameBeats) return 3.0; // exact 1 solid white frame on Beat 1
+    if (beatsSinceLand < quenchBeats) return 0.0;   // immediate black quench
+    const r = (beatsSinceLand - quenchBeats) / (stabilizeEndBeats - quenchBeats);
+    const sec = 0.65 + Math.min(1.0, Math.max(0.0, r)) * (BOOT_SECONDS - 0.65);
+    return stutterRamp(sec, seed, stutter);
+  }
+  if (beatsBeforeLaunch < 3.5) {
+    const c = Math.pow(Math.min(1.0, Math.max(0.0, (3.5 - beatsBeforeLaunch) / 3.5)), 2.0);
+    return 1.0 + 0.78 * c;
+  }
+  return 1.0;
 }
 
 function stutterRamp(sec: number, seed: number, stutter = true): number {
@@ -808,7 +839,7 @@ export class BloomScene implements Scene {
     stageXf: Xf,
     allowBounce: boolean,
     trackedCentroid?: Vec2,
-  ): Xf {
+  ): { cam: Xf; sceneZoom: number; zoomPivot: Vec2 } {
     const [cx, cy] = this.lay.centre;
     const plunge = g > 0.0 && g < 1.0 ? Math.sin(Math.PI * g) : 0.0;
     const judder = plunge * plunge;
@@ -827,41 +858,64 @@ export class BloomScene implements Scene {
     const prevTwist =
       STAGE_ANGLES[seg % nStage] - STAGE_ANGLES[prevSeg] - this.zoom.zoneAngle(prevTarget);
     const prevSign = prevTwist >= 0 ? 1 : -1;
+    const nextTwist =
+      STAGE_ANGLES[(seg + 1) % nStage] - STAGE_ANGLES[seg % nStage] - this.zoom.zoneAngle(target);
+    const nextSign = nextTwist >= 0 ? 1 : -1;
 
-    const rot = this.cameraAngle(t) + 0.78 * prevSign * bounce + jRot;
-    // Slow whole-cycle camera zoom breathe even in rest
+    // Accelerating Bar 8 pull-in crescendo (3.5 -> 0 beats before launch): draws camera into the
+    // collapsing singularity and holds full zoom through the throat pinch before handing off to Zoom.child.
+    const beatsBeforeLaunch = (SEG_HOLDS[seg] - u) * SEG_BEATS[seg];
+    const camCoil =
+      g > 0.0
+        ? 1.0 - ramp(g, 0.45, 0.98)
+        : Math.pow(Math.min(1.0, Math.max(0.0, (3.5 - beatsBeforeLaunch) / 3.5)), 2.0);
+
+    const rot =
+      this.cameraAngle(t) +
+      0.78 * prevSign * bounce +
+      0.13 * nextSign * camCoil * (1 - g) +
+      jRot;
+    // Slow whole-cycle zoom breathe in rest + crisis pull-in, applied PRE-SWARM to chamber geometry
+    // so particles keep constant screen-space pixel size and never grow larger as we zoom in!
     const restZoom = 1.025 + 0.045 * osc(t, 2) + 0.018 * osc(t, 3);
 
-    // Pure 1:1 Kalman tracking of the intensity-weighted particle center of mass (zero fake gain
-    // multiplier or partial pan cap). During the 1-beat dive, rides Zoom's q(g) 1:1 back to centre.
+    // Pure 1:1 Kalman tracking of the intensity-weighted particle center of mass across Bars 1-7;
+    // during Bar 8 lock-in (camCoil -> 1) and the 1-beat singularity plunge (g > 0), tightens
+    // smoothly onto the singularity barrel so the camera punches dead-center through the core.
     const kfPt = trackedCentroid ?? this.sampleKalmanTrack(t);
     let panOffX = 0;
     let panOffY = 0;
     let focusPull = 0;
     if (g > 0.0) {
       const qWorld = stageXf.pt(this.zoom.params(g, target).q);
-      // Seamless C0 handoff from live Kalman position onto the portal path over the first 12% of the dive
-      const portalHand = ramp(g, 0.0, 0.12);
+      // Seamless C0 handoff from Bar 8 lock-in (0.65 at g=0) to exact singularity center by g=0.15
+      const portalHand = 0.65 + 0.35 * ramp(g, 0.0, 0.15);
       const px = kfPt[0] + (qWorld[0] - kfPt[0]) * portalHand;
       const py = kfPt[1] + (qWorld[1] - kfPt[1]) * portalHand;
       panOffX = px - cx;
       panOffY = py - cy;
-      focusPull = 1.0 - ramp(g, 0.2, 0.92);
+      focusPull = 1.0 - ramp(g, 0.45, 0.96);
     } else {
       // Smoothly engage Kalman tracking after the stiff landing spring rings (exact 0 at b=0 -> seamless seam)
       const landTrackBlend = ramp(beatsSinceLand, 0.35, 1.8);
-      panOffX = (kfPt[0] - cx) * landTrackBlend;
-      panOffY = (kfPt[1] - cy) * landTrackBlend;
+      const tgtWorld = stageXf.pt(this.lay.pos[target]);
+      const aimBlend = 0.65 * camCoil * camCoil;
+      const px = kfPt[0] + (tgtWorld[0] - kfPt[0]) * aimBlend;
+      const py = kfPt[1] + (tgtWorld[1] - kfPt[1]) * aimBlend;
+      panOffX = (px - cx) * landTrackBlend;
+      panOffY = (py - cy) * landTrackBlend;
       focusPull = Math.min(1.0, Math.hypot(panOffX, panOffY) / 0.28 + 0.25 * pre);
     }
 
     const size0 = this.zoom.k * this.zoom.lamRest * Math.tanh(this.zoom.R / this.zoom.lamRest);
     const logZoomSpan = Math.log(this.zoom.R / size0);
     const springScale = Math.exp(logZoomSpan * DIVE_IMPACT_VEL * bounce);
-    const sc =
-      (restZoom + 0.24 * focusPull + 0.03 * lock * lock * (1 - g) + jSc) * springScale;
+    // Chamber-space scene zoom: constant particle size on screen, higher real grid detail on zoom-in!
+    const sceneZoom = restZoom + 0.24 * focusPull + 0.78 * camCoil + 0.06 * lock * lock * (1 - g);
+    // Post-swarm camera scale stays strictly 1.0 during rest & zoom-in (only brief spring catch & dive judder)
+    const sc = (1.0 + jSc) * springScale;
 
-    // Physical chamber-wall guard only (never fires on 16:9 ROUTE nodes inside 1.62x overscan,
+    // Physical chamber-wall guard only (never fires on 16:9 ROUTE nodes inside 1.72x overscan,
     // guarantees zero black borders on any aspect ratio or extreme shock).
     const halfViewW = (0.5 * this.lay.aspect * Math.abs(Math.cos(rot)) + 0.5 * Math.abs(Math.sin(rot))) / sc;
     const halfViewH = (0.5 * this.lay.aspect * Math.abs(Math.sin(rot)) + 0.5 * Math.abs(Math.cos(rot))) / sc;
@@ -877,7 +931,11 @@ export class BloomScene implements Scene {
     const dy = -(sr * panOffX + cr * panOffY) + jy;
     const tx = cx + dx - (cr * cx - sr * cy);
     const ty = cy + dy - (sr * cx + cr * cy);
-    return Xf.affine(cr, -sr, sr, cr, tx, ty);
+    return {
+      cam: Xf.affine(cr, -sr, sr, cr, tx, ty),
+      sceneZoom,
+      zoomPivot: [cx + panOffX, cy + panOffY],
+    };
   }
 
   buildFrame(
@@ -926,8 +984,9 @@ export class BloomScene implements Scene {
     const crossingProg = rawProg * rawProg * (3 - 2 * rawProg);
     const stage = this.stagePose(seg, g);
     const allowBounce = !(coldBoot && loopCount === 0 && seg === 0);
-    // Independent camera transform: Kalman-tracks particle mass in rest/crisis, locks on Beat 3, elastic catch on Bar 1
-    const cam = this.camera(
+    // Independent camera transform: post-swarm cam keeps scale = 1.0 (constant particle size!),
+    // while sceneZoom magnifies the chamber-space geometry around zoomPivot (higher real resolution on zoom-in!).
+    const { cam, sceneZoom, zoomPivot } = this.camera(
       t,
       frameIdx,
       seg,
@@ -940,10 +999,26 @@ export class BloomScene implements Scene {
       allowBounce,
       trackedCentroid,
     );
+    const zoomStageXf =
+      Math.abs(sceneZoom - 1.0) > 1e-6
+        ? stage.xf.then(
+            Xf.affine(
+              sceneZoom,
+              0,
+              0,
+              sceneZoom,
+              zoomPivot[0] * (1 - sceneZoom),
+              zoomPivot[1] * (1 - sceneZoom),
+            ),
+          )
+        : stage.xf;
     const cameraOp = cam.ops[0] as AffineOp;
     const cameraInv = invertAffine(cameraOp);
 
-    // Wormhole radial + angular flow for chamber-space particle advection during the 1-beat dive
+    // Two-phase singularity transit during the 1-beat dive (Bar 8 Beat 4):
+    // Phase A (g <= 0.48): final violent inward pinch (zoomRatio 0.76..0.84) crushes cloud into a pinpoint.
+    // Phase B (g > 0.48): camera punches THROUGH the singularity (zoomRatio 1.08..1.38) whipping outer
+    // singularity streaks radially past the lens while keeping the dense inner core well inside the frame.
     let wormhole: WormholeFlow | null = null;
     if (g > 0.0 && g < 1.0) {
       const dtStep = 1 / (LOOP_SECONDS * 30);
@@ -952,12 +1027,11 @@ export class BloomScene implements Scene {
       if (dPrev.seg === seg && dPrev.g > 0.0) {
         const prevStage = this.stagePose(seg, dPrev.g);
         const pCur = this.zoom.params(g, target);
-        const pPrev = this.zoom.params(dPrev.g, target);
-        const qWorld = stage.xf.pt(pCur.q);
-        const zoomRatio = Math.max(
-          1.0,
-          Math.min(1.68, (pCur.z * stage.scale) / Math.max(1e-6, pPrev.z * prevStage.scale)),
-        );
+        const qWorld = zoomStageXf.pt(pCur.q);
+        const zoomRatio =
+          g <= 0.48
+            ? 0.76 + 0.08 * (g / 0.48)
+            : 1.08 + 0.3 * Math.pow((g - 0.48) / 0.52, 1.3);
         const rotDelta =
           stage.theta +
           this.zoom.childAngle(g, target) -
@@ -992,7 +1066,23 @@ export class BloomScene implements Scene {
     const sproutAnchors: SproutAnchor[] = [];
     const graphEdges: GraphEdgeOverlay[] = [];
     const texts: TextOp[] = [];
-    const targetPull: TargetPull | null = null;
+    // Early-onset monotonic peripheral tracking loss & inward suction into the active capsule:
+    // 0 in Bar 1 -> already active on the furthest periphery in Bar 3 -> strong across Bars 5-7 -> 1.0 in Bar 8.
+    const beatsToLaunch = (SEG_HOLDS[seg] - u) * SEG_BEATS[seg];
+    const bar8Coil =
+      g > 0.0
+        ? 1.0
+        : Math.pow(Math.min(1.0, Math.max(0.0, (3.5 - beatsToLaunch) / 3.5)), 2.0);
+    const peelStrength = Math.min(1.0, Math.pow(pre, 0.72) * 0.78 + bar8Coil * 0.22);
+    let targetPull: TargetPull | null = null;
+    if (g <= 0.0 && peelStrength > 0.02) {
+      const [px, py] = zoomStageXf.pt(this.lay.pos[target]);
+      targetPull = { x: px, y: py, strength: peelStrength };
+    } else if (g > 0.0 && g <= 0.48) {
+      // Keep the gravitational pinch locked at full strength through Phase A of the dive
+      const [px, py] = zoomStageXf.pt(this.zoom.params(g, target).q);
+      targetPull = { x: px, y: py, strength: 1.0 };
+    }
     let copies = 0;
 
     const pushText = (
@@ -1066,7 +1156,7 @@ export class BloomScene implements Scene {
           0.3 * touched +
           (inDom ? 0.15 : 0.0) +
           0.16 * kickPulse +
-          1.25 * flare;
+          1.75 * flare;
         if (rs > 0.012) {
           dialSpins[z] =
             T.angle(p) +
@@ -1176,25 +1266,34 @@ export class BloomScene implements Scene {
             ? lock
             : undefined;
         if (depth === 0 && (isDiveTarget || (sigma > 0.3 && alpha > 0.3))) {
+          // Attenuate drained non-active zones during crisis so their reticles & numerals drop out cleanly at low local gain
+          const zoneVisAlpha =
+            isDiveTarget || isFlareTarget ? 1.0 : alpha * (1.0 - 0.88 * flareEnv);
           zoneAnchors.push({
             zone: z,
             x,
             y,
             r: rs,
-            alpha: isDiveTarget ? 1.0 : alpha,
+            alpha: zoneVisAlpha,
             chamberX: chX,
             chamberY: chY,
             chamberR: chR,
             ...(isDiveTarget ? { diveTarget: true } : {}),
             ...(lockLevel !== undefined ? { lockLevel } : {}),
+            ...(isFlareTarget ? { activeLevel: flareEnv } : {}),
           });
         }
         const onScreen =
           x + rs > -0.18 && x - rs < aspect + 0.18 && y + rs > -0.18 && y - rs < 1.18;
         if (z !== suppress && rs > 0.014 && onScreen) {
+          // As Bar 8 sucks sprouts & particles into the active capsule, the alternate universe
+          // miniature inside that capsule ignites (0.24 -> 0.96) ready to pull the camera through!
+          const miniScale = isFlareTarget
+            ? 0.24 + 0.72 * bar8Coil
+            : 0.24 * (1.0 - 0.82 * flareEnv);
           emitWhole(
             this.zoom.mini(z).then(T),
-            0.24 * alpha * ramp(rs, 0.014, 0.032),
+            miniScale * alpha * ramp(rs, 0.014, 0.032),
             null,
             depth + 1,
           );
@@ -1239,29 +1338,17 @@ export class BloomScene implements Scene {
       }
 
       if (depth === 0) {
-        // Organic activation: post-dive settles with healthy whole-system sprouting; across Bars 2-7
-        // non-active zones die away while the active node flourishes openly (Gen 1 -> Gen 4 recursion);
-        // on the final crisis beat (lock), the entire fractal crown pulls tightly inward around the
-        // active node so the 1-beat dive launches out of that coiled core like an explosion.
+        // Organic activation: post-dive settles with healthy whole-system sprouting; across Bars 2-8
+        // non-active zones die away while the active node flourishes openly in undistorted 4-gen recursion;
+        // GPU tracking loss & inward suction physically pull particles off distant parts and outer sprouts
+        // into the igniting capsule without distorting or shrinking the geometry itself.
         const baseVis = 0.52 * alpha * sproutVisibility(sigma) * sproutBoot;
         if (baseVis > 0.005) {
-          const crisisActive = flareTarget !== null ? flareEnv * (1.0 - g) : 0.0;
+          const crisisActive = flareTarget !== null ? flareEnv : 0.0;
           const otherAlphaMult = 1.0 - 0.94 * crisisActive;
           const otherSizeMult = 1.0 - 0.58 * crisisActive;
-          const targetAlphaMult = 1.0 + 1.65 * crisisActive;
-          const targetOrigin = flareTarget !== null ? this.lay.pos[flareTarget] : null;
-          // Smooth 4-beat pre-dive coil across Bar 8 (beatsBeforeLaunch 4.0 -> 0.0):
-          // stays well below TRACK_R (~1.2 cells/frame) so settled particles glide inward smoothly
-          // with zero jerky re-matching, then stays coiled as outer explodes on dive.
-          const beatsBeforeLaunch = (SEG_HOLDS[seg] - u) * SEG_BEATS[seg];
-          const coil =
-            flareTarget !== null
-              ? g > 0.0
-                ? 1.0
-                : Math.pow(ramp(4.0 - beatsBeforeLaunch, 0.0, 4.0), 1.4)
-              : 0.0;
-          const coilReach = 1.0 - 0.36 * coil;
-          const coilRad = 1.0 - 0.16 * coil;
+          const targetAlphaMult = 1.0 + 2.15 * crisisActive;
+          const absorbedFade = g > 0.0 ? 1.0 - ramp(g, 0.0, 0.18) : 1.0;
 
           const extra =
             flareTarget !== null && crisisActive > 0.03
@@ -1270,34 +1357,15 @@ export class BloomScene implements Scene {
           const allSprouts = extra.length > 0 ? [...sprouts, ...extra] : sprouts;
           const sorted = allSprouts.slice().sort((a, b) => b.u - a.u);
 
-          const pullPt = (p: Vec2, o: Vec2, k: number): Vec2 => [
-            o[0] + (p[0] - o[0]) * k,
-            o[1] + (p[1] - o[1]) * k,
-          ];
-          const contractSprout = (sp: Sprout, o: Vec2, k: number, rk: number): Sprout => ({
-            ...sp,
-            origin: pullPt(sp.origin, o, k),
-            ctrl: pullPt(sp.ctrl, o, k),
-            end: pullPt(sp.end, o, k),
-            centre: pullPt(sp.centre, o, k),
-            radius: sp.radius * rk,
-          });
-
           for (const sp of sorted) {
             const isTarget = flareTarget !== null && sp.zone === flareTarget && crisisActive > 0.01;
-            const aMult = isTarget ? targetAlphaMult * (1.0 + 0.25 * coil) : otherAlphaMult;
+            const aMult = isTarget ? targetAlphaMult * absorbedFade : otherAlphaMult;
             const sMult = isTarget ? 1.0 : otherSizeMult;
             const vis = baseVis * aMult;
             if (vis <= 0.004) continue;
 
             const emitTarget = (s: Sprout, detail: boolean, v: number, rScale = 1.0) => {
-              const outSp =
-                isTarget && targetOrigin !== null && coil > 0.001
-                  ? contractSprout(s, targetOrigin, coilReach, coilRad * rScale)
-                  : rScale === 1.0
-                    ? s
-                    : { ...s, radius: s.radius * rScale };
-              emitSprout(wholeIndex, TScreen, outSp, detail, v, 1.0);
+              emitSprout(wholeIndex, TScreen, s, detail, v, rScale);
             };
 
             let spBuds: Sprout[];
@@ -1401,14 +1469,14 @@ export class BloomScene implements Scene {
     };
 
     if (g <= 0.0) {
-      emitWhole(stage.xf, 1.0, null, 0, target);
+      emitWhole(zoomStageXf, 1.0, null, 0, target);
     } else {
       const outerA = 1.0 - ramp(g, 0.35, 0.8);
       if (outerA > 0.01) {
-        emitWhole(this.zoom.outer(g, target).then(stage.xf), outerA, target, 0, target);
+        emitWhole(this.zoom.outer(g, target).then(zoomStageXf), outerA, target, 0, target);
       } else if (g < 0.96) {
         // Keep the dive-portal anchor alive past outer fade until the inset matching zone takes over
-        const outerChamber = this.zoom.outer(g, target).then(stage.xf);
+        const outerChamber = this.zoom.outer(g, target).then(zoomStageXf);
         const outerScreen = outerChamber.then(cam);
         const p = this.lay.pos[target];
         const [x, y] = outerScreen.pt(p);
@@ -1428,8 +1496,8 @@ export class BloomScene implements Scene {
           lockLevel: 1.0,
         });
       }
-      const childA = 0.24 + 0.76 * ramp(g, 0.0, 0.25);
-      emitWhole(this.zoom.child(g, target).then(stage.xf), childA, null, 0, null);
+      const childA = 0.96 + 0.04 * ramp(g, 0.0, 0.15);
+      emitWhole(this.zoom.child(g, target).then(zoomStageXf), childA, null, 0, null);
     }
 
     // Portal-driven timeloop log:
@@ -1493,16 +1561,25 @@ export class BloomScene implements Scene {
       );
     }
 
-    // Crisis peaks at fever pitch right at lock (g = 0), then the 2-beat dive RESOLVES it cleanly into Beat 1 static hold
-    const crisis = pre * (1.0 - g);
-    const launchWake = g > 0.0 ? (1.0 - ramp(g, 0.0, 0.32)) * 0.55 : 0.0;
-    const turbulence = Math.max(
-      crisis * crisis * (1.45 + 0.15 * (seg % ROUTE.length)),
-      launchWake,
-    );
+    // Everything crescendos monotonically across the section AND through the 1-beat dive right up to
+    // Beat 1 of the next 32-beat segment, when all tension suddenly releases into the stiff spring catch.
+    const crisis = g > 0.0 ? 1.0 + 0.35 * g : pre;
+    const turbulence = crisis * crisis * (1.45 + 0.15 * (seg % ROUTE.length));
     const lockPulse = lock >= 0.95 && g < 0.04;
     const agc = this.gainFlicker ? agcGain(t, turbulence, crisis, lockPulse, this.seed) : 1.0;
-    const signalGain = inBoot ? bootG : agc;
+    const climaxG = climaxGain(
+      beatsToLaunch,
+      u * SEG_BEATS[seg],
+      g,
+      allowBounce,
+      this.seed + seg * 131,
+      this.gainFlicker,
+    );
+    const signalGain = inBoot
+      ? bootG
+      : climaxG >= 3.0 || climaxG <= 0.0
+        ? climaxG
+        : climaxG * agc;
     const rawFlicker =
       1.0 +
       0.025 * wave(t, 28) -

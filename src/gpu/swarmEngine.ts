@@ -34,7 +34,7 @@ import displayWgsl from "./shaders/swarm_display.wgsl?raw";
 const TELEMETRY_U32 = 80;
 const TELEMETRY_BYTES = TELEMETRY_U32 * 4;
 const MAX_ANCHORS = 32;
-const CHAMBER_OVERSCAN = 1.62;
+const CHAMBER_OVERSCAN = 1.72;
 
 export class WebGpuSwarmEngine implements SwarmEngine {
   public readonly backend = "webgpu" as const;

@@ -46,6 +46,7 @@ export interface ZoneAnchor {
   readonly alpha: number;
   readonly diveTarget?: boolean;
   readonly lockLevel?: number;
+  readonly activeLevel?: number;
   readonly chamberX?: number;
   readonly chamberY?: number;
   readonly chamberR?: number;

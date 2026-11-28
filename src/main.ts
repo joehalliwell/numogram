@@ -498,7 +498,8 @@ async function main(): Promise<void> {
       lastFrame.turbulence,
     );
     if (aboutLink) {
-      const txt = lastFrame.signalGain >= 0.15 ? lastFrame.timeloopText : null;
+      const txt =
+        lastFrame.signalGain >= 0.68 && lastFrame.signalGain < 2.0 ? lastFrame.timeloopText : null;
       if (aboutLink.textContent !== (txt ?? "")) {
         aboutLink.textContent = txt ?? "";
       }

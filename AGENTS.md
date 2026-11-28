@@ -7,19 +7,21 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Where things stand
 - The project is a standalone **TypeScript + WebGPU** web app (Vite + Vitest + `@webgpu/types` +
   `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
-- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (97 Vitest unit +
+- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (99 Vitest unit +
   WGSL static hygiene tests); production check: `just build` (`tsc --noEmit && vite build`).
 - Loop & pacing: `48 s` = `112 beats` at `140 BPM` (`1440` exact frames at `30 fps`), 3 dives
-  closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1 stiff
-  spring settle + balanced whole-system sprouting → Bars 2–7 atrophy elsewhere + open 4-generation
-  crisis recursion on the active node → Bar 8 smooth 4-beat coil + lock → Bar 8 Beat 4 blazing
-  1-beat dive.
+  closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1–2 stiff
+  spring settle + 2-bar gain stabilization ramp + whole-system sprouting → Bars 2–7 atrophy elsewhere
+  + open 4-generation crisis recursion on the active node + early peripheral tracking loss/suction →
+  Bar 8 gravitational singularity collapse + lock → Bar 8 Beat 4 two-phase singularity pass-through
+  dive → Beat 1 exact 1-frame whiteout + quench.
 - Camera: heavy constant-velocity `KalmanTracker2D` tracks the live GPU intensity-weighted
-  (`prio²`) particle center of mass 1:1 inside a `1.62×` overscanned chamber (predict every tick,
-  update only on fresh async telemetry packets). Post-swarm camera projection in `swarm_display.wgsl`
-  prevents ±1-cell raster churn.
+  (`prio²`) particle center of mass 1:1 inside a `1.72×` overscanned chamber (predict every tick,
+  update only on fresh async telemetry packets). `sceneZoom` runs pre-swarm in chamber space so
+  screen-space particle size stays constant on zoom-in; post-swarm camera projection in
+  `swarm_display.wgsl` prevents ±1-cell raster churn.
 - Swarm transport: 100% GPU-resident `tracked-curved` default (`0.1:0.4` speed, `density` optical
-  depth capped at `0.78`, `densityScale = 0.38` controlling particle count while keeping constant
+  depth capped at `0.92`, `densityScale = 0.38` controlling particle count while keeping constant
   ~580 viewport vertical cells).
 - Audio (`140 BPM` Web Audio synth) and mid-loop gain flicker (`FLICKER`) both default **OFF** and
   live inside the `Tab` debug pane. Cold boot keeps its crisp 1-frame white rail flash + quench +
@@ -54,7 +56,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   in `swarm_claim.wgsl` (`-1` has bit 30 set in two's complement!).
 - **WebGPU storage buffer limit:** keep every compute/render pipeline strictly `<= 7` storage
   buffers (8 is the WebGPU default max).
-- **Grid sharpness vs overscan:** keep `CHAMBER_OVERSCAN` (`1.62`) matched across `src/core/bloom.ts`,
+- **Grid sharpness vs overscan:** keep `CHAMBER_OVERSCAN` (`1.72`) matched across `src/core/bloom.ts`,
   `src/gpu/shaders/scene.wgsl`, and `src/gpu/swarmEngine.ts`, and always scale `gh` by
   `CHAMBER_OVERSCAN` in `src/main.ts` so particles stay sharp regardless of overscan or `densityScale`.
 - **Tracking velocity ceiling (`TRACK_R = 4.0`):** any rapid crisis pull-in or geometry shift must
