@@ -8,12 +8,13 @@ import type {
   TextAnchor,
   TextOp,
 } from "../core/types";
+import { TEXT_MEDIUM } from "../core/droste";
 import { computeGlitch, overlayLocked, resolveReticles } from "./glitch";
 import { layoutHershey } from "./hersheyText";
 
 const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
-const T_LABEL = 0.0135;
-const T_READ = 0.0125;
+const T_LABEL = TEXT_MEDIUM;
+const T_READ = TEXT_MEDIUM;
 
 function snap(v: number, h: number): number {
   return Math.floor(v * h) + 0.5;
@@ -27,7 +28,6 @@ function drawText(
   yNorm: number,
   sizeNorm: number,
   alpha: number,
-  bold = false,
   anchor: TextAnchor = "left",
   halo = false,
 ): void {
@@ -36,7 +36,7 @@ function drawText(
   const { strokes } = layoutHershey(text, px, anchor);
   const x = Math.round(xNorm * h);
   const y = Math.round(yNorm * h);
-  const lw = bold ? 3 : 2;
+  const lw = 2;
   // Odd widths sit on pixel centres, even widths on pixel edges, so strokes stay crisp.
   const half = lw % 2 === 1 ? 0.5 : 0;
   const path = new Path2D();
@@ -216,7 +216,6 @@ export function renderOverlay(
           cy,
           ret.zoneLabelSize,
           ret.zoneLabelAlpha,
-          true,
           "centre",
           true,
         );
@@ -232,7 +231,6 @@ export function renderOverlay(
         topY,
         T_LABEL,
         1,
-        false,
         "left",
         true,
       );
@@ -244,7 +242,6 @@ export function renderOverlay(
         botY,
         T_READ,
         1,
-        false,
         "left",
         true,
       );
@@ -265,7 +262,6 @@ export function renderOverlay(
           sp.y - sp.r - 0.006,
           T_LABEL,
           1,
-          false,
           "left",
           true,
         );
@@ -274,6 +270,6 @@ export function renderOverlay(
   }
 
   for (const op of frame.texts as readonly TextOp[]) {
-    drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.bold, op.anchor, op.halo);
+    drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.anchor, op.halo);
   }
 }

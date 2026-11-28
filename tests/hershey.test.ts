@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { HERSHEY_CAP, SIMPLEX } from "../src/overlay/hershey";
 import { HERSHEY_CAP_EM, layoutHershey } from "../src/overlay/hersheyText";
+import { BloomScene } from "../src/core/bloom";
+import { ROLE_SIZE, TEXT_LARGE, TEXT_MEDIUM } from "../src/core/droste";
+import { computeReticle } from "../src/overlay/glitch";
 
 const bounds = (strokes: readonly (readonly number[])[]) => {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -54,5 +57,23 @@ describe("Hershey Simplex labels", () => {
     const b = layoutHershey("7→5", px, "left");
     expect(b.width).toBeCloseTo(a.width, 6);
     expect(b.strokes.length).toBe(a.strokes.length);
+  });
+  it("uses only two label sizes: large for zone numerals, medium for everything else", () => {
+    expect(TEXT_LARGE).toBeGreaterThan(TEXT_MEDIUM);
+    expect(ROLE_SIZE.zone).toBe(TEXT_LARGE);
+    for (const role of ["gate", "demon", "mesh"] as const) expect(ROLE_SIZE[role]).toBe(TEXT_MEDIUM);
+    const ret = computeReticle(
+      { zone: 7, x: 0.88, y: 0.5, r: 0.1, alpha: 1.0 },
+      16 / 9,
+      { conf: 0.95, dropped: false, label: 7, dx: 0, dy: 0, ds: 0, jit: 0 },
+    );
+    expect(ret!.zoneLabelSize).toBe(TEXT_LARGE);
+    const scene = new BloomScene(0);
+    const sizes = new Set<number>();
+    for (let k = 0; k < 1440; k += 7) {
+      for (const op of scene.buildFrame(k / 1440, k, 16 / 9, 1, false).texts) sizes.add(op.size);
+    }
+    expect(sizes.size).toBeGreaterThan(0);
+    for (const sz of sizes) expect([TEXT_LARGE, TEXT_MEDIUM]).toContain(sz);
   });
 });

@@ -14,6 +14,7 @@ import {
 import {
   ROLE_MIN,
   ROLE_SIZE,
+  TEXT_MEDIUM,
   ROUTE,
   Xf,
   Zoom,
@@ -1120,14 +1121,13 @@ export class BloomScene implements Scene {
       size: number,
       rgb: RGB,
       alpha: number,
-      bold = false,
       anchor: TextAnchor = "left",
       halo = false,
       role?: TextRole,
     ) => {
       const finalAlpha = alpha * textGate;
       if (finalAlpha <= 0.01 || size < 0.003) return;
-      let finalSize = size;
+      let finalSize = TEXT_MEDIUM;
       if (role !== undefined) {
         if (size < ROLE_MIN[role]) return;
         if (role === "tiny") return;
@@ -1140,7 +1140,6 @@ export class BloomScene implements Scene {
         size: finalSize,
         rgb,
         alpha: finalAlpha,
-        bold,
         anchor,
         halo,
       });
@@ -1226,7 +1225,6 @@ export class BloomScene implements Scene {
             br * 0.95,
             AMBER,
             alpha * detail,
-            true,
             "centre",
             false,
             "gate",
@@ -1259,7 +1257,6 @@ export class BloomScene implements Scene {
             0.034 * sigma,
             PALE,
             alpha * crossingEnv * detail,
-            true,
             "centre",
             true,
             "demon",
@@ -1273,7 +1270,6 @@ export class BloomScene implements Scene {
             0.015 * sigma,
             PALE,
             alpha * crossingEnv * detail,
-            false,
             "middle",
             true,
             "mesh",
@@ -1587,7 +1583,6 @@ export class BloomScene implements Scene {
         0.016,
         AMBER,
         1.0,
-        true,
         "right",
         true,
       );
