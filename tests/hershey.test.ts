@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { HERSHEY_CAP, SIMPLEX } from "../src/overlay/hershey";
+import { HERSHEY_CAP_EM, layoutHershey } from "../src/overlay/hersheyText";
+
+const bounds = (strokes: readonly (readonly number[])[]) => {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const s of strokes) {
+    for (let i = 0; i < s.length; i += 2) {
+      x0 = Math.min(x0, s[i]); x1 = Math.max(x1, s[i]);
+      y0 = Math.min(y0, s[i + 1]); y1 = Math.max(y1, s[i + 1]);
+    }
+  }
+  return { x0, x1, y0, y1 };
+};
+
+describe("Hershey Simplex labels", () => {
+  it("covers printable ASCII with well-formed glyphs", () => {
+    expect(SIMPLEX).toHaveLength(95);
+    for (const [adv, strokes] of SIMPLEX) {
+      expect(adv).toBeGreaterThan(0);
+      for (const s of strokes) expect(s.length % 2).toBe(0);
+    }
+    expect(SIMPLEX[0][1]).toHaveLength(0); // space draws nothing
+  });
+
+  it("sits capitals on the baseline at the requested cap height, y down", () => {
+    const px = 20;
+    const { strokes, width } = layoutHershey("E", px, "left");
+    const b = bounds(strokes);
+    const cap = HERSHEY_CAP_EM * px;
+    expect(b.y1).toBeCloseTo(0, 6); // baseline
+    expect(b.y0).toBeCloseTo(-cap, 6); // cap top above it
+    expect(width).toBeCloseTo((SIMPLEX["E".charCodeAt(0) - 32][0] * cap) / HERSHEY_CAP, 6);
+    // descenders drop below the baseline
+    expect(bounds(layoutHershey("g", px, "left").strokes).y1).toBeGreaterThan(0);
+  });
+
+  it("anchors left, middle, right and centre around the given point", () => {
+    const px = 16;
+    const left = layoutHershey("MESH-36", px, "left");
+    const right = layoutHershey("MESH-36", px, "right");
+    const mid = layoutHershey("MESH-36", px, "middle");
+    const centre = layoutHershey("MESH-36", px, "centre");
+    expect(right.width).toBeCloseTo(left.width, 6);
+    expect(bounds(right.strokes).x0).toBeCloseTo(bounds(left.strokes).x0 - left.width, 6);
+    expect(bounds(mid.strokes).x0).toBeCloseTo(bounds(left.strokes).x0 - left.width / 2, 6);
+    const cb = bounds(centre.strokes);
+    expect(cb.y0 + cb.y1).toBeCloseTo(0, 6); // capitals/digits vertically centred on the point
+  });
+
+  it("advances unknown characters like a space instead of failing", () => {
+    const px = 16;
+    const a = layoutHershey("7 5", px, "left");
+    const b = layoutHershey("7→5", px, "left");
+    expect(b.width).toBeCloseTo(a.width, 6);
+    expect(b.strokes.length).toBe(a.strokes.length);
+  });
+});

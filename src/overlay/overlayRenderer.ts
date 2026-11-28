@@ -9,10 +9,9 @@ import type {
   TextOp,
 } from "../core/types";
 import { computeGlitch, overlayLocked, resolveReticles } from "./glitch";
+import { layoutHershey } from "./hersheyText";
 
 const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
-const FONT_FAMILY =
-  '"Cascadia Mono", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace';
 const T_LABEL = 0.0135;
 const T_READ = 0.0125;
 
@@ -34,26 +33,31 @@ function drawText(
 ): void {
   if (alpha < 0.5) return;
   const px = Math.max(8, sizeNorm * h);
-  ctx.font = `${bold ? "700" : "400"} ${px.toFixed(1)}px ${FONT_FAMILY}`;
-  ctx.textBaseline = anchor === "centre" ? "middle" : "alphabetic";
-  ctx.textAlign =
-    anchor === "middle" || anchor === "centre"
-      ? "center"
-      : anchor === "right"
-        ? "right"
-        : "left";
-
+  const { strokes } = layoutHershey(text, px, anchor);
   const x = Math.round(xNorm * h);
   const y = Math.round(yNorm * h);
-
-  if (halo) {
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(2, px * 0.22);
-    ctx.strokeStyle = "#000000";
-    ctx.strokeText(text, x, y);
+  const lw = bold ? 2 : 1;
+  // Odd widths sit on pixel centres, even widths on pixel edges, so strokes stay crisp.
+  const half = lw % 2 === 1 ? 0.5 : 0;
+  const path = new Path2D();
+  for (const s of strokes) {
+    path.moveTo(Math.round(x + s[0]) + half, Math.round(y + s[1]) + half);
+    if (s.length === 2) path.lineTo(Math.round(x + s[0]) + half + 0.01, Math.round(y + s[1]) + half);
+    for (let i = 2; i < s.length; i += 2) {
+      path.lineTo(Math.round(x + s[i]) + half, Math.round(y + s[i + 1]) + half);
+    }
   }
-  ctx.fillStyle = ORANGE_CSS;
-  ctx.fillText(text, x, y);
+  ctx.lineJoin = "miter";
+  ctx.lineCap = "square";
+  if (halo) {
+    ctx.lineWidth = lw + 2;
+    ctx.strokeStyle = "#000000";
+    ctx.stroke(path);
+  }
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = ORANGE_CSS;
+  ctx.stroke(path);
+  ctx.lineCap = "butt";
 }
 
 function drawBox(

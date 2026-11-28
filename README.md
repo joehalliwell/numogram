@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 103 Vitest unit + WGSL hygiene tests
+just test      # 107 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -40,7 +40,7 @@ crisp analysis superimposed.** Two layers, never confused:
 
 | | The data (the space) | The instrument (the overlay) |
 |---|---|---|
-| Medium | a fixed GPU swarm of particles | vector text and 1px lines |
+| Medium | a fixed GPU swarm of particles | Hershey Simplex stroke text (OpenCV's `FONT_HERSHEY_SIMPLEX`) and 1px lines |
 | Colour | monochrome translucent grey → pale | a single orange (`#ff9424`) |
 | Opacity | optical-depth density capped below white (`0.88`) | fully on or off; no semi-transparency, no antialiasing |
 | Resolution | crisp coarse grid (~580 vertical viewport cells inside a `1.72×` overscanned chamber) | pixel-snapped, extremely crisp |
@@ -159,7 +159,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
     centroid, and diagnostic invariants (`VIS / FLY / PRK`, `NEG / LST / OOB / DRK`).
 
 ### Overlay (`src/overlay/glitch.ts`, `src/overlay/overlayRenderer.ts`)
-- Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane text on a
+- Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane Hershey Simplex stroke text (`hershey.ts`, laid out by `hersheyText.ts`) on a
   separate Canvas 2D layer driven by live GPU zone telemetry (confidence = `resolved / (resolved + flying)`).
 - `overlayLocked(frame)` gates the whole layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),
   and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`).
