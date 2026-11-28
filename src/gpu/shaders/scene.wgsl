@@ -25,6 +25,7 @@ struct FrameUniforms {
   dashPhase: f32,
   gridH: f32,
   acquire: vec4<f32>, // post-landing acquisition front: centre.xy, radius, soft (chamber space)
+  acquireGain: vec4<f32>, // x: tracking strength inside the front (emergence fade-in)
 };
 
 struct DrawStyle {
@@ -136,7 +137,7 @@ fn fs_scene(in: SceneVertOut) -> @location(0) vec4<f32> {
   }
   // Post-landing tracking acquisition: priority exists only inside the spreading front
   let acqD = distance(in.chamberP, frame.acquire.xy);
-  col.a = col.a * (1.0 - smoothstep(frame.acquire.z - frame.acquire.w, frame.acquire.z, acqD));
+  col.a = col.a * frame.acquireGain.x * (1.0 - smoothstep(frame.acquire.z - frame.acquire.w, frame.acquire.z, acqD));
   return vec4<f32>(col.rgb * col.a, col.a);
 }
 

@@ -5,6 +5,7 @@ import {
   CHAMBER_OVERSCAN,
   ACQUIRE_BEATS,
   FORM_LAG,
+  TRACK_RAMP_START,
   DIVE_IMPACT_VEL,
   EXPAND_BEATS,
   EXPAND_FROM,
@@ -1277,6 +1278,34 @@ describe("bloom garden and scene", () => {
         best = Math.max(best, run);
       }
       expect(best).toBeGreaterThanOrEqual(4);
+    }
+  });
+  it("ramps tracking up gently on emergence, even for the structures nearest the singularity", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (const seg of [1, 2]) {
+      const zone = ROUTE[seg - 1];
+      const at = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+      };
+      expect(at(0.5).acquire!.gain).toBe(0); // nothing tracked while the quench is black
+      const g125 = at(1.25).acquire!.gain;
+      expect(g125).toBeGreaterThan(0.05);
+      expect(g125).toBeLessThan(0.5);
+      expect(at(3.0).acquire!.gain).toBe(1);
+      let prev = 0;
+      for (let b = 0.1; b < 3.0; b += 0.1) {
+        const gn = at(b).acquire!.gain;
+        expect(gn).toBeGreaterThanOrEqual(prev);
+        prev = gn;
+      }
+      // Even the remerged zone's own reticle waits for its form to fade in
+      for (let b = 0.1; b < TRACK_RAMP_START + FORM_LAG + 0.3; b += 0.1) {
+        const own = at(b).zoneAnchors.find((a) => a.zone === zone);
+        if (own) expect(own.alpha).toBeLessThan(0.35);
+      }
     }
   });
 });

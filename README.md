@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 114 Vitest unit + WGSL hygiene tests
+just test      # 116 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -138,7 +138,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   `ACQUIRE_BEATS = 4` a radial front (`frame.acquire.r`, masked per fragment in `scene.wgsl`) spreads from
   the remerged zone; priority, and so particles, exist only inside it. Zone reticles follow a lagged
   `formed` radius (`FORM_LAG = 0.75` beats), so each appears once its form has taken shape, outward from
-  the remerged zone, never all at once. While acquiring, idle particles wait at the singularity
+  the remerged zone, never all at once. Tracking also fades in over time: priority inside the front is
+  scaled by `gain` (`TRACK_RAMP_START = 0.75` → full 2 beats later), so even the structures nearest the
+  singularity emerge gradually, strongest first. While acquiring, idle particles wait at the singularity
   (`frame.fountain`) and fountain out as they are recruited, so every segment has a clear window where
   the whole diagram is formed before the crisis drains it. The camera hands back from the zone to
   whole-diagram tracking in step, with the Kalman held (predict only) until acquisition completes.

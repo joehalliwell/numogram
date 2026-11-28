@@ -150,6 +150,10 @@ export interface SceneFrame {
     /** Lagged radius inside which forms have taken shape: zone reticles appear only within it. */
     readonly formed: number;
     readonly soft: number;
+    /** Tracking strength inside the front (0 -> 1 over the emergence ramp). */
+    readonly gain: number;
+    /** `gain` lagged by FORM_LAG: zone reticles follow it. */
+    readonly formedGain: number;
   } | null;
   /** While tracking is acquired after landing: idle particles wait here (chamber space) to fountain out. */
   readonly fountain: Vec2 | null;

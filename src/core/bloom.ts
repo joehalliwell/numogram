@@ -49,6 +49,8 @@ export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact 
 export const ACQUIRE_START = 1.0; // the front starts spreading once the unfurled diagram is in view...
 export const FORM_LAG = 0.75;     // ...and a zone's reticle appears this long after the front reaches it
 export const ACQUIRE_BEATS = 4.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1)
+export const TRACK_RAMP_START = 0.75; // tracking fades in as the black quench lifts...
+export const TRACK_RAMP_BEATS = 2.0;  // ...reaching full strength 2 beats later (strongest structure first)
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_START = 0.5;   // unfurl begins as the black quench lifts...
 export const EXPAND_BEATS = 2.5;   // ...and the forms are fully open by mid Bar 1
@@ -674,7 +676,7 @@ export class BloomScene implements Scene {
     u: number,
     g: number,
     landed: boolean,
-  ): { zone: number; r: number; formed: number; soft: number } | null {
+  ): { zone: number; r: number; formed: number; soft: number; gain: number; formedGain: number } | null {
     const b = u * SEG_BEATS[seg];
     if (!landed || g > 0.0 || b >= ACQUIRE_BEATS + FORM_LAG) return null;
     const zone = this.remergeZone(seg);
@@ -690,6 +692,9 @@ export class BloomScene implements Scene {
       // Forms take shape behind the front: reticles follow this lagged radius
       formed: r0 + (r1 - r0) * ramp(b - FORM_LAG, ACQUIRE_START, ACQUIRE_BEATS),
       soft: ACQUIRE_SOFT,
+      // Temporal fade-in of tracking inside the front: even the nearest structures emerge gradually
+      gain: ramp(b, TRACK_RAMP_START, TRACK_RAMP_START + TRACK_RAMP_BEATS),
+      formedGain: ramp(b - FORM_LAG, TRACK_RAMP_START, TRACK_RAMP_START + TRACK_RAMP_BEATS),
     };
   }
 
@@ -1147,6 +1152,8 @@ export class BloomScene implements Scene {
           r: front.r * acquireScale,
           formed: front.formed * acquireScale,
           soft: front.soft * acquireScale,
+          gain: front.gain,
+          formedGain: front.formedGain,
         }
       : null;
     if (g > 0.0 && g < 1.0) {
@@ -1400,7 +1407,7 @@ export class BloomScene implements Scene {
         if (depth === 0 && (isDiveTarget || (sigma > 0.3 && alpha > 0.3))) {
           // Attenuate drained non-active zones during crisis so their reticles & numerals drop out cleanly at low local gain
           const acqVis = acquire
-            ? acquireMask(Math.hypot(chX - acquire.x, chY - acquire.y), acquire.formed, acquire.soft)
+            ? acquire.formedGain * acquireMask(Math.hypot(chX - acquire.x, chY - acquire.y), acquire.formed, acquire.soft)
             : 1.0;
           const zoneVisAlpha =
             (isDiveTarget || isFlareTarget ? 1.0 : alpha * (1.0 - 0.88 * flareEnv)) * acqVis;

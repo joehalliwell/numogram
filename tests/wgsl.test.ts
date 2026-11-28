@@ -121,4 +121,8 @@ describe("WGSL static hygiene", () => {
     expect(stepWgsl).toMatch(/u\.fountainOn\s*==\s*1u/);
     expect(stepWgsl).toMatch(/lostState\[i\]\s*=\s*vec4<f32>/);
   });
+
+  it("scene.wgsl fades post-landing tracking in: acquisition mask scaled by the emergence gain", () => {
+    expect(sceneWgsl).toMatch(/frame\.acquireGain\.x\s*\*\s*\(1\.0\s*-\s*smoothstep\(frame\.acquire\.z/);
+  });
 });

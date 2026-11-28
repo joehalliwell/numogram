@@ -218,7 +218,7 @@ export class WebGpuSceneRenderer {
     });
 
     this.frameUniformBuf = device.createBuffer({
-      size: 32,
+      size: 48,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.wholeXfBuf = device.createBuffer({
@@ -539,6 +539,10 @@ export class WebGpuSceneRenderer {
         frame.acquire?.y ?? 0,
         frame.acquire?.r ?? 1e6,
         frame.acquire?.soft ?? 1,
+        frame.acquire?.gain ?? 1,
+        0,
+        0,
+        0,
       ]),
     );
     this.packWholeXfs(frame);
