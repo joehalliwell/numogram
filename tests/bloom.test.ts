@@ -160,7 +160,7 @@ describe("bloom garden and scene", () => {
     // Landing white flash is optional and off by default: Beat 1 drops straight into the quench
     expect(climaxGain(31.0, 0.0, 0.0)).toBe(0.0);
     expect(climaxGain(31.0, 0.0, 0.0, true, 0, false, true)).toBeGreaterThanOrEqual(3.0);
-    expect(climaxGain(30.6, 0.4, 0.0)).toBe(0.0);
+    expect(climaxGain(30.6, 0.4, 0.0)).toBeGreaterThan(0.0); // black for the landing frame only
     // Bar 1 Beat 2 opens below MIN_OVERLAY_GAIN (0.68) while concentrated particles unfurl
     expect(climaxGain(30.0, 1.0, 0.0)).toBeGreaterThan(0.15);
     expect(climaxGain(30.0, 1.0, 0.0)).toBeLessThan(0.68);
@@ -183,7 +183,7 @@ describe("bloom garden and scene", () => {
     const fLand0Flash = new BloomScene(0, false, true).buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     expect(fLand0Flash.signalGain).toBeGreaterThanOrEqual(3.0); // opt-in: 1 perfect white frame on Beat 1
     const fLandQuench = scene.buildFrame((baseBeat + 0.25) / LOOP_BEATS, Math.round(((baseBeat + 0.25) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
-    expect(fLandQuench.signalGain).toBe(0); // immediate black quench
+    expect(fLandQuench.signalGain).toBeGreaterThan(0); // picture already returning after one frame
     let prevStabilizeGain = 0;
     for (const beatOff of [1.0, 1.6]) {
       const t = (baseBeat + beatOff) / LOOP_BEATS;
@@ -335,7 +335,7 @@ describe("bloom garden and scene", () => {
     expect(fNextBeat1.signalGain).toBe(0); // white flash off by default
     const tNextQuench = (baseBeat + 32.25) / LOOP_BEATS;
     const fNextQuench = scene.buildFrame(tNextQuench, Math.round(tNextQuench * totalFrames), 16 / 9, 1, false);
-    expect(fNextQuench.signalGain).toBe(0);
+    expect(fNextQuench.signalGain).toBeGreaterThan(0); // black for the landing frame only
   });
 
   it("keeps resting miniature sprouts invisible", () => {
@@ -1180,8 +1180,14 @@ describe("bloom garden and scene", () => {
         );
         const sp = [c.m00 * zc[0] + c.m01 * zc[1] + c.tx, c.m10 * zc[0] + c.m11 * zc[1] + c.ty];
         if (f.signalGain > 0.05) {
-          // Landing spring has rung out inside the black quench before the picture returns
-          expect(Math.abs(Math.hypot(c.m00, c.m10) - 1)).toBeLessThan(0.01);
+          // The landing spring's kick moves nothing visibly: what matters on screen is its scale error
+          // times the diagram's on-screen size (collapsed to a dot at the pivot while the kick fires)
+          let rad = 0;
+          for (const p of lay.pos) {
+            const q = f.wholes[0].ops.reduce<[number, number]>((a, op) => applyXfOp(op, a[0], a[1]), [p[0], p[1]]);
+            rad = Math.max(rad, Math.hypot(q[0] - zc[0], q[1] - zc[1]));
+          }
+          expect(Math.abs(Math.hypot(c.m00, c.m10) - 1) * rad).toBeLessThan(0.01);
           if (prev) speeds.push(Math.hypot(sp[0] - prev[0], sp[1] - prev[1]));
         }
         prev = sp;
@@ -1290,11 +1296,13 @@ describe("bloom garden and scene", () => {
         const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
         return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
       };
-      expect(at(0.5).acquire!.gain).toBe(0); // nothing tracked while the quench is black
+      // Strongest structure visible straight away, the rest still fading in over two beats
+      expect(at(0.1).acquire!.gain).toBeGreaterThanOrEqual(0.02);
+      expect(at(0.25).acquire!.gain).toBeLessThan(0.3);
       const g125 = at(1.25).acquire!.gain;
-      expect(g125).toBeGreaterThan(0.05);
-      expect(g125).toBeLessThan(0.5);
-      expect(at(3.0).acquire!.gain).toBe(1);
+      expect(g125).toBeGreaterThan(0.5);
+      expect(g125).toBeLessThan(0.95);
+      expect(at(2.05).acquire!.gain).toBe(1);
       let prev = 0;
       for (let b = 0.1; b < 3.0; b += 0.1) {
         const gn = at(b).acquire!.gain;
@@ -1371,6 +1379,23 @@ describe("bloom garden and scene", () => {
       };
       for (let b = 0.05; b <= ACQUIRE_BEATS; b += 0.1) expect(off(b)).toBeLessThan(0.01);
       expect(off(ACQUIRE_BEATS + 3.0)).toBeGreaterThan(0.05);
+    }
+  });
+  it("goes black for at most one frame at each landing", () => {
+    // Black = no display gain, or tracking too weak for even full-priority structure to clear the
+    // swarm's VISIBLE (0.02) threshold, so nothing is drawn.
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (const seg of [0, 1, 2]) {
+      const kLand = Math.ceil(SEG_BOUNDS[seg] * N - 1e-9);
+      let black = 0;
+      for (let k = kLand; k < kLand + 30; k++) {
+        const f = scene.buildFrame(k / N, k, A, 1, false);
+        const tracking = f.acquire ? f.acquire.gain : 1;
+        if (f.signalGain <= 0 || tracking < 0.02) black++;
+      }
+      expect(black).toBeLessThanOrEqual(1);
     }
   });
 });

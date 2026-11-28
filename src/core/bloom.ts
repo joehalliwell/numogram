@@ -50,8 +50,8 @@ export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact 
 export const ACQUIRE_START = 1.0; // the front starts spreading once the unfurled diagram is in view...
 export const FORM_LAG = 0.75;     // ...and a zone's reticle appears this long after the front reaches it
 export const ACQUIRE_BEATS = 4.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1)
-export const TRACK_RAMP_START = 0.75; // tracking fades in as the black quench lifts...
-export const TRACK_RAMP_BEATS = 2.0;  // ...reaching full strength 2 beats later (strongest structure first)
+export const TRACK_RAMP_START = 0.0;  // tracking fades in from the landing frame (eased out, so the
+export const TRACK_RAMP_BEATS = 2.0;  // strongest structure shows at once and the rest fills in over 2 beats)
 export const HANDBACK_BEATS = 2.5; // camera sweep from the exit zone back to the whole, once acquired
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_START = 0.5;   // unfurl begins as the black quench lifts...
@@ -59,7 +59,8 @@ export const EXPAND_BEATS = 2.5;   // ...and the forms are fully open by mid Bar
 export const EXPAND_FROM = 0.04;   // diagram scale at the instant of landing
 export const DIVE_LAUNCH_VEL = 0.25; // log-depth velocity leaving the Bar 8 coil (beats^-1)
 export const SPRING_OMEGA_N = 8.4;   // heavy stiff damped detent natural frequency (rad / beat, ~3.1 Hz)
-export const SPRING_ZETA = 0.75;     // damped so the catch rings out inside the black quench
+export const SPRING_ZETA = 0.75;     // damped: a single firm catch, no ringing
+export const LANDING_KICK = 0.5;     // fraction of the dive impact the camera catch shows (it is now in view)
 export const PHRASE_BEATS = 32; // 8-bar 140 BPM macro cycle (~13.71 s)
 export const SWOOP_BEATS = 1;   // Bar 8 Beat 4: snappy 1-beat wormhole dive (~0.43 s)
 export const LOOP_BEATS = 112;  // 48.0 s = 1440 exact frames at 30 fps
@@ -132,6 +133,12 @@ export function diveCurve(u: number, hold: number): number {
  * u(0) = 0, u'(0) = 1) catching the dive's impact velocity at g = 1 with C1 velocity continuity:
  * u(b) = exp(-zeta * omega_n * b) * sin(omega_d * b) / omega_d, tapered cleanly to 0 by beat 2.6.
  */
+/** Post-landing tracking strength: ease-out 0 -> 1 over TRACK_RAMP_BEATS from TRACK_RAMP_START. */
+function trackRamp(b: number): number {
+  const u = Math.min(1.0, Math.max(0.0, (b - TRACK_RAMP_START) / TRACK_RAMP_BEATS));
+  return 1.0 - (1.0 - u) * (1.0 - u);
+}
+
 /** Acquisition front: 1 well inside radius r, fading to 0 at r over `soft` (reverse of crisis drain). */
 export function acquireMask(d: number, r: number, soft: number): number {
   return 1.0 - ramp(d, r - soft, r);
@@ -269,7 +276,7 @@ export function climaxGain(
     return 1.78 + 0.2 * Math.pow(Math.min(1.0, g), 1.3);
   }
   const oneFrameBeats = LOOP_BEATS / (LOOP_SECONDS * 30); // exact 1 frame at 30 Hz (0.07778 beats)
-  const quenchBeats = 0.75; // ~0.32s black quench matching bootGain
+  const quenchBeats = oneFrameBeats; // just the landing frame: the picture starts returning on the next
   const stabilizeEndBeats = 2.0; // full intensity on Bar 1 Beat 3 (~0.54s ramp)
   if (allowRecovery && beatsSinceLand < stabilizeEndBeats) {
     if (beatsSinceLand < oneFrameBeats) return whiteFlash ? 3.0 : 0.0; // optional 1 solid white frame on Beat 1
@@ -695,8 +702,8 @@ export class BloomScene implements Scene {
       formed: r0 + (r1 - r0) * ramp(b - FORM_LAG, ACQUIRE_START, ACQUIRE_BEATS),
       soft: ACQUIRE_SOFT,
       // Temporal fade-in of tracking inside the front: even the nearest structures emerge gradually
-      gain: ramp(b, TRACK_RAMP_START, TRACK_RAMP_START + TRACK_RAMP_BEATS),
-      formedGain: ramp(b - FORM_LAG, TRACK_RAMP_START, TRACK_RAMP_START + TRACK_RAMP_BEATS),
+      gain: trackRamp(b),
+      formedGain: trackRamp(b - FORM_LAG),
     };
   }
 
@@ -982,7 +989,8 @@ export class BloomScene implements Scene {
 
     const size0 = this.zoom.k * this.zoom.lamRest * Math.tanh(this.zoom.R / this.zoom.lamRest);
     const logZoomSpan = Math.log(this.zoom.R / size0);
-    const springScale = Math.exp(logZoomSpan * DIVE_IMPACT_VEL * bounce);
+    // No black quench hides the catch any more: keep the visible kick gentle
+    const springScale = Math.exp(logZoomSpan * DIVE_IMPACT_VEL * LANDING_KICK * bounce);
     // Post-landing unfurl: the fresh diagram opens out of the singularity on the remerged zone (the zoom
     // pivot), in view, at a smooth log-zoom rate; the swarm is carried with it (see "carry" flow).
     const expand =

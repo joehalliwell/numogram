@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 119 Vitest unit + WGSL hygiene tests
+just test      # 120 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -150,10 +150,10 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   dive child carry `0`, so each world arrives with its currents already at zero.
 - **Plunge dive + stiff spring catch**: `diveCurve` is a cubic Hermite in log-depth `g` leaving the
   coil at `DIVE_LAUNCH_VEL = 0.25 / beat` and accelerating all the way down (`g'' > 0`, no braking
-  crawl) into `g = 1` at a steep `DIVE_IMPACT_VEL = 1.8 / beat`; the spring's overshoot peaks inside
-  the black quench.
+  crawl) into `g = 1` at a steep `DIVE_IMPACT_VEL = 1.8 / beat`. Landing is black for exactly one frame
+  (the landing frame), then the picture ramps straight back.
   `landingBounce(b)` is the exact unit-impulse response of a stiff damped harmonic oscillator
-  (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.75`, ringing out inside the black quench), matched $C^1$ in log-scale and twist
+  (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.75`, a single damped catch shown at `LANDING_KICK = 0.5` of the impact), matched $C^1$ in log-scale and twist
   velocity across the landing and returning to exact `0` at `b = 0` for seam closure.
 - **Heavy 2D Kalman camera**: `swarm_step.wgsl` reduces the live intensity-weighted ($\text{prio}^2$)
   center of mass of active particles in chamber space (`1.72×` overscanned chamber). A constant-velocity
