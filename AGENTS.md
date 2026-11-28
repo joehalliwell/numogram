@@ -21,7 +21,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   screen-space particle size stays constant on zoom-in; post-swarm camera projection in
   `swarm_display.wgsl` prevents ±1-cell raster churn.
 - Swarm transport: 100% GPU-resident `tracked-curved` default (`0.1:0.4` speed, `density` optical
-  depth capped at `0.92`, `densityScale = 0.38` controlling particle count while keeping constant
+  depth capped at `0.88`, `densityScale = 0.38` controlling particle count while keeping constant
   ~580 viewport vertical cells).
 - Audio (`140 BPM` Web Audio synth), mid-loop gain flicker (`FLICKER`) and white flashes (`FLASH`,
   `?flash=1`) all default **OFF** and live inside the `Tab` debug pane.

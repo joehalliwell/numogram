@@ -1499,7 +1499,7 @@ export class BloomScene implements Scene {
     };
 
     // Thick current arrows fade up across each segment; a world arrives with them at zero.
-    const currentFade = ramp(u, 0.0, SEG_HOLDS[seg]);
+    const currentFade = Math.pow(ramp(u, 0.0, SEG_HOLDS[seg]), 1.5);
     if (g <= 0.0) {
       emitWhole(zoomStageXf, 1.0, null, 0, target, currentFade);
     } else {

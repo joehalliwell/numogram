@@ -999,8 +999,8 @@ describe("bloom garden and scene", () => {
       }
       expect(at(1.0).wholes[0].currentFade).toBeLessThan(0.05); // subdued at the start
       const mid = at(launchBeat / 2).wholes[0].currentFade;
-      expect(mid).toBeGreaterThan(0.3);
-      expect(mid).toBeLessThan(0.7);
+      expect(mid).toBeGreaterThan(0.25);
+      expect(mid).toBeLessThan(0.45);
       expect(at(launchBeat - 0.05).wholes[0].currentFade).toBeGreaterThan(0.98); // full by the dive
       // During the dive the child (next root) already carries zero, so landing is continuous
       const dive = at(launchBeat + 0.5);

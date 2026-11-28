@@ -42,7 +42,7 @@ crisp analysis superimposed.** Two layers, never confused:
 |---|---|---|
 | Medium | a fixed GPU swarm of particles | vector text and 1px lines |
 | Colour | monochrome translucent grey → pale | a single orange (`#ff9424`) |
-| Opacity | optical-depth density capped below white (`0.92`) | fully on or off; no semi-transparency, no antialiasing |
+| Opacity | optical-depth density capped below white (`0.88`) | fully on or off; no semi-transparency, no antialiasing |
 | Resolution | crisp coarse grid (~580 vertical viewport cells inside a `1.72×` overscanned chamber) | pixel-snapped, extremely crisp |
 | Behaviour | flows, whorls, locks tightly on crisis, loses tracking on shock | jitters, drops out, misclassifies |
 
@@ -127,7 +127,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   Across Bar 8 (`beatsBeforeLaunch: 4 → 0`) the entire 4-generation crown smoothly coils inward
   below `TRACK_R` before the 1-beat dive launches out of it.
 - **Current fade-up**: the thick current arrows (bands, heads, flow dots) scale by
-  `currentFade = ramp(u, 0, hold)`, rising from `0` at landing to full by launch. Miniatures and the
+  `currentFade = ramp(u, 0, hold)^1.5`, rising from `0` at landing to full by launch. Miniatures and the
   dive child carry `0`, so each world arrives with its currents already at zero.
 - **Plunge dive + stiff spring catch**: `diveCurve` is a cubic Hermite in log-depth `g` leaving the
   coil at `DIVE_LAUNCH_VEL = 0.25 / beat` and accelerating all the way down (`g'' > 0`, no braking

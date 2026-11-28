@@ -100,10 +100,12 @@ describe("WGSL static hygiene", () => {
     const settledLine = evalLvl((w0 + 2 * w1) * visS);
     const denseSettled = evalLvl((w0 + 4 * w1 + 4 * w2) * visS);
 
-    // Settled/tracked particles reach crisp high intensity; flying trails stay clearly dimmer & translucent
-    expect(singleSettled).toBeGreaterThan(0.65);
-    expect(settledLine).toBeGreaterThan(0.74);
-    expect(denseSettled).toBeGreaterThan(0.8);
+    // Settled/tracked particles reach crisp high intensity relative to the opacity cap (the cap itself
+    // is the overall brightness dial, kept below white); flying trails stay clearly dimmer & translucent
+    expect(cap).toBeLessThan(1.0);
+    expect(singleSettled).toBeGreaterThan(0.7 * cap);
+    expect(settledLine).toBeGreaterThan(0.8 * cap);
+    expect(denseSettled).toBeGreaterThan(0.87 * cap);
     expect(singleFly).toBeLessThan(singleSettled * 0.75);
     // Crispness guard: halo skirt stays << center so hollow zones & moats don't fuse
     expect(w1 / w0).toBeLessThan(0.2);
