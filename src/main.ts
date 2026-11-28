@@ -466,8 +466,8 @@ async function main(): Promise<void> {
         trackedCentroid,
       );
       if (lastFrame.kalmanReset) {
-        // Fresh world landed: re-seed the tracker on the exit zone, where the swarm's mass now is
-        liveKalman.reset(lastFrame.kalmanReset[0], lastFrame.kalmanReset[1]);
+        // Fresh world landed: move the tracker onto the exit zone (where the mass is), keeping its momentum
+        liveKalman.moveTo(lastFrame.kalmanReset[0], lastFrame.kalmanReset[1]);
       }
       const isLast = s === steps - 1;
       sceneRenderer.encode(enc, scene, lastFrame);

@@ -47,6 +47,7 @@ export const HOLD = 0.15;
 export const CHAMBER_OVERSCAN = 1.72;
 export const CAMERA_Q_ACC = 0.28;  // camera tracker process noise: lower = heavier, more inertial...
 export const CAMERA_R_MEAS = 0.2;  // ...measurement noise: higher = trusts each centroid less (t50 ~1.6 s)
+export const CAMERA_WANDER = 0.025; // idle drift amplitude (viewport heights) layered on the tracker
 export const PHASE_SPLIT = 0.2;    // dive depth g where the pinch (Phase A) hands over to the punch-through (B)
 export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
 export const ACQUIRE_START = 1.0; // the front starts spreading once the unfurled diagram is in view...
@@ -62,11 +63,11 @@ export const FOCUS_ENGAGE_BEATS = 2.5; // tracking focus-pull zoom engages over 
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_START = 0.5;   // unfurl begins as the black quench lifts...
 export const EXPAND_BEATS = 2.5;   // ...and the forms are fully open by mid Bar 1
-export const EXPAND_FROM = 0.04;   // diagram scale at the instant of landing
+export const EXPAND_FROM = 0.35;   // diagram scale at the instant of landing
 export const DIVE_LAUNCH_VEL = 0.25; // log-depth velocity leaving the Bar 8 coil (beats^-1)
 export const SPRING_OMEGA_N = 8.4;   // heavy stiff damped detent natural frequency (rad / beat, ~3.1 Hz)
 export const SPRING_ZETA = 0.75;     // damped: a single firm catch, no ringing
-export const LANDING_KICK = 0.5;     // fraction of the dive impact the camera catch shows (it is now in view)
+export const LANDING_KICK = 0.1;     // fraction of the dive impact the camera catch shows (it is now in view)
 export const PHRASE_BEATS = 32; // 8-bar 140 BPM macro cycle (~13.71 s)
 export const SWOOP_BEATS = 1;   // Bar 8 Beat 4: snappy 1-beat wormhole dive (~0.43 s)
 export const LOOP_BEATS = 112;  // 48.0 s = 1440 exact frames at 30 fps
@@ -191,6 +192,11 @@ export class KalmanTracker2D {
 
   get position(): Vec2 {
     return [this.x, this.y];
+  }
+  /** Move the tracked point (e.g. onto where the landing flow put the mass) keeping its velocity & covariance. */
+  moveTo(x: number, y: number): void {
+    this.x = x;
+    this.y = y;
   }
 
   /** Time-update / inertial coasting step (run every tick even while async GPU readback is in flight). */
@@ -755,10 +761,10 @@ export class BloomScene implements Scene {
     let xSum = cx * wSum;
     let ySum = cy * wSum;
     if (fc) {
-      // The remerged zone holds the mass from the instant of landing
-      wSum += 10.0;
-      xSum += fc[0] * 10.0;
-      ySum += fc[1] * 10.0;
+      // A light anchor on the remerged zone (where the mass lands); the rest follows the acquired mass
+      wSum += 1.0;
+      xSum += fc[0];
+      ySum += fc[1];
     }
 
     // Crisis nodes + their flaring currents carry full un-drained priority
@@ -817,16 +823,18 @@ export class BloomScene implements Scene {
     for (let i = 0; i < N; i++) {
       raw[i] = this.measureMassCentroid(i / N);
     }
-    // Mirror the live loop (main.ts): the tracker re-seeds on the exit zone, where the landing flow carries
-    // the swarm's mass, then simply follows the mass.
+    // Mirror the live loop (main.ts): the tracker is moved onto the exit zone at landing (momentum kept),
+    // then simply follows the mass.
     const landsAt = (i: number) =>
       this.descent(((i - 1 + N) % N) / N).g > 0.0 && this.descent(i / N).g <= 0.0;
     const step = (i: number): Vec2 => {
       if (landsAt(i)) {
+        // The landing flow carries the mass onto the exit zone (already at screen centre): move the
+        // tracker there, keeping its momentum so the camera drifts on through the landing
         this.kalmanResets.add(i);
         const d = this.descent(i / N);
         const [rx, ry] = this.stagePose(d.seg, 0).xf.pt(this.lay.pos[this.remergeZone(d.seg)]);
-        kf.reset(rx, ry);
+        kf.moveTo(rx, ry);
       }
       return kf.update(raw[i][0], raw[i][1], dt);
     };
@@ -1039,6 +1047,11 @@ export class BloomScene implements Scene {
       const track = allowBounce ? 1.0 : landTrackBlend;
       panOffX = (px - cx) * track;
       panOffY = (py - cy) * track;
+      // Idle wander: a slow seamless drift so the frame never rests even when the swarm's mass is still.
+      // Fades in after landing and out through the Bar 8 coil (no fight with the dive's forced pan).
+      const wanderEnv = (allowBounce ? ramp(beatsSinceLand, 0.0, 2.0) : landTrackBlend) * (1.0 - camCoil);
+      panOffX += CAMERA_WANDER * wanderEnv * (0.65 * osc(t, 3, 0.11) + 0.35 * osc(t, 7, 0.37));
+      panOffY += CAMERA_WANDER * wanderEnv * (0.65 * osc(t, 4, 0.29) + 0.35 * osc(t, 5, 0.71));
       // Focus-pull zoom only engages once emergence is done
       const focusGate = allowBounce
         ? ramp(beatsSinceLand, ACQUIRE_BEATS, ACQUIRE_BEATS + FOCUS_ENGAGE_BEATS)
@@ -1241,7 +1254,7 @@ export class BloomScene implements Scene {
         const qPrev = this.diveCentre(tPrev, frameIdx - 1, trackedCentroid);
         const zoomRatio =
           g <= PHASE_SPLIT
-            ? 0.76 + 0.08 * (g / PHASE_SPLIT)
+            ? 0.9 + 0.05 * (g / PHASE_SPLIT)
             : 1.08 + 0.3 * Math.pow((g - PHASE_SPLIT) / (1.0 - PHASE_SPLIT), 1.3);
         const rotDelta =
           stage.theta +

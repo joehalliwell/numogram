@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 124 Vitest unit + WGSL hygiene tests
+just test      # 125 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -128,7 +128,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   below `TRACK_R` before the 1-beat dive launches out of it.
 - **Remerge + post-landing bloom-out**: on the landing frame a one-frame flow carries the particle mass
   from the singularity onto the zone the dive passed through, which sits at screen centre and is the
-  zoom pivot. The diagram then unfurls out of it in view: `sceneZoom` is multiplied by `EXPAND_FROM → 1`
+  zoom pivot. The diagram then unfurls out of it in view, from a partly open start (never a point):
+  `sceneZoom` is multiplied by `EXPAND_FROM = 0.35 → 1`
   with a log-space smoothstep over beats `EXPAND_START = 0.5` → `EXPAND_BEATS = 2.5` (sparse emergence,
   forms open by mid Bar 1). Each unfurl frame emits
   a `"carry"` flow, the exact frame-to-frame map `p' = w + (s_k / s_{k-1})·(p − w_prev)`, so the swarm
@@ -157,8 +158,10 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Heavy 2D Kalman camera**: `swarm_step.wgsl` reduces the live intensity-weighted ($\text{prio}^2$)
   center of mass of active particles in chamber space (`1.72×` overscanned chamber). A constant-velocity
   `KalmanTracker2D` (`predict` every tick, `update` only on fresh async GPU packets) tracks that
-  center of mass 1:1, with no forced pans: at landing it re-seeds on the exit zone (where the landing
-  flow carries the mass, and the bloom-out pivot) and simply follows the swarm from there. The offline
+  center of mass 1:1, with no forced pans: at landing it is moved onto the exit zone (where the landing
+  flow carries the mass, and the bloom-out pivot) keeping its momentum (`moveTo`), and simply follows the
+  swarm from there. A slow seamless idle wander (`CAMERA_WANDER = 0.025`, Lissajous, whole cycles) is
+  layered on top so the frame never rests; it fades in after landing and out through the Bar 8 coil. The offline
   track (`buildKalmanTrack`, used by tests/export) mirrors this with an acquisition- and crisis-weighted
   centroid, sampled by a C1 Catmull-Rom spline that never interpolates across a re-seed. Focus-pull zoom
   engages only after emergence (`FOCUS_ENGAGE_BEATS`). Live and offline share one tuning,

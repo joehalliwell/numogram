@@ -161,7 +161,7 @@ export interface SceneFrame {
   } | null;
   /** While tracking is acquired after landing: idle particles wait here (chamber space) to fountain out. */
   readonly fountain: Vec2 | null;
-  /** On the landing frame: where the live Kalman tracker re-seeds (the exit zone, holding the mass). */
+  /** On the landing frame: where the live tracker moves to (the exit zone, holding the mass); momentum kept. */
   readonly kalmanReset: Vec2 | null;
   readonly cameraOp: AffineOp;
   readonly cameraInv: AffineOp;

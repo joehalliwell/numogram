@@ -4,6 +4,7 @@ import {
   BloomScene,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
+  CAMERA_WANDER,
   CHAMBER_OVERSCAN,
   ACQUIRE_BEATS,
   ACTIVE_HANDOVER,
@@ -328,8 +329,8 @@ describe("bloom garden and scene", () => {
     const tEarlyDive = (baseBeat + 31.2) / LOOP_BEATS;
     const fEarlyDive = scene.buildFrame(tEarlyDive, Math.round(tEarlyDive * totalFrames), 16 / 9, 1, false);
     expect(fEarlyDive.wormhole).not.toBeNull();
-    expect(fEarlyDive.wormhole!.zoomRatio).toBeLessThan(0.88);
-    expect(fEarlyDive.wormhole!.zoomRatio).toBeGreaterThan(0.72);
+    expect(fEarlyDive.wormhole!.zoomRatio).toBeLessThan(1.0); // compresses...
+    expect(fEarlyDive.wormhole!.zoomRatio).toBeGreaterThan(0.85); // ...but never to a point
     const tMidDive = (baseBeat + 31.8) / LOOP_BEATS;
     const fMidDive = scene.buildFrame(tMidDive, Math.round(tMidDive * totalFrames), 16 / 9, 1, false);
     expect(fMidDive.wormhole).not.toBeNull();
@@ -923,7 +924,7 @@ describe("bloom garden and scene", () => {
     expect(fDivePinch.targetPull).not.toBeNull();
     expect(fDivePinch.targetPull!.strength).toBeGreaterThan(0.95);
     expect(fDivePinch.wormhole).not.toBeNull();
-    expect(fDivePinch.wormhole!.zoomRatio).toBeLessThan(0.88);
+    expect(fDivePinch.wormhole!.zoomRatio).toBeLessThan(1.0);
     expect(fDivePunch.targetPull).toBeNull();
     expect(fDivePunch.wormhole).not.toBeNull();
     expect(fDivePunch.wormhole!.zoomRatio).toBeGreaterThan(1.08);
@@ -1079,7 +1080,7 @@ describe("bloom garden and scene", () => {
       const land = SEG_BOUNDS[seg];
       const at = (beat: number) => land + beat / LOOP_BEATS;
       const full = spread(at(EXPAND_BEATS + 1.0));
-      expect(spread(at(0.05))).toBeLessThan(0.15 * full);
+      expect(spread(at(0.05))).toBeLessThan(0.5 * full); // starts partly open
       let prev = 0;
       for (let b = 0.1; b <= EXPAND_BEATS; b += 0.1) {
         const sp = spread(at(b));
@@ -1261,7 +1262,7 @@ describe("bloom garden and scene", () => {
         const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
         return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
       };
-      expect(at(1.0).wholes[0].sigma).toBeLessThan(0.15); // sparse emergence
+      expect(at(1.0).wholes[0].sigma).toBeLessThan(0.75); // still opening
       expect(at(2.0).wholes[0].sigma).toBeGreaterThan(0.3); // forms well under way by Beat 3
       expect(at(EXPAND_BEATS + 0.05).wholes[0].sigma).toBeGreaterThan(0.95);
     }
@@ -1491,11 +1492,12 @@ describe("bloom garden and scene", () => {
       const tt = SEG_BOUNDS[seg] + b / LOOP_BEATS;
       const k = Math.round(tt * N);
       const f = scene.buildFrame(tt, k, A, 1, false, undefined, 0, tracked);
-      const ci = f.cameraInv; // screen -> chamber: the screen centre must land on the tracked mass
-      const sx = 0.5 * A;
+      const ci = f.cameraInv; // screen -> chamber: the screen centre sits on the tracked mass, give or take
+      const sx = 0.5 * A; //    only the camera's idle wander (no other forced pan)
       const sy = 0.5;
-      expect(ci.m00 * sx + ci.m01 * sy + ci.tx).toBeCloseTo(tracked[0], 6);
-      expect(ci.m10 * sx + ci.m11 * sy + ci.ty).toBeCloseTo(tracked[1], 6);
+      const ex = ci.m00 * sx + ci.m01 * sy + ci.tx - tracked[0];
+      const ey = ci.m10 * sx + ci.m11 * sy + ci.ty - tracked[1];
+      expect(Math.hypot(ex, ey)).toBeLessThanOrEqual(CAMERA_WANDER * Math.SQRT2 + 1e-9);
     }
   });
   it("drives a heavy, inertial camera with a gentle rotational drift", () => {
@@ -1516,5 +1518,57 @@ describe("bloom garden and scene", () => {
     for (let k = 0; k < 1440; k += 3) maxTwist = Math.max(maxTwist, Math.abs(scene.cameraAngle(k / 1440)));
     expect(maxTwist).toBeGreaterThan((6.3 * Math.PI) / 180);
     expect(scene.cameraAngle(0)).toBe(0);
+  });
+  it("keeps the camera drifting through landings and never collapses the swarm to a point", () => {
+    // Moving the tracker onto the landed mass keeps its momentum exactly
+    const kfA = new KalmanTracker2D(0, 0, CAMERA_Q_ACC, CAMERA_R_MEAS);
+    const kfB = new KalmanTracker2D(0, 0, CAMERA_Q_ACC, CAMERA_R_MEAS);
+    for (let i = 0; i < 60; i++) {
+      kfA.update(i / 60, 0, 1 / 30);
+      kfB.update(i / 60, 0, 1 / 30);
+    }
+    kfB.moveTo(0.3, -0.2);
+    const a0 = kfA.position;
+    const a1 = kfA.predict(1 / 30);
+    const b1 = kfB.predict(1 / 30);
+    expect(b1[0] - 0.3).toBeCloseTo(a1[0] - a0[0], 12);
+    expect(a1[0] - a0[0]).toBeGreaterThan(0); // and it was moving
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (const seg of [1, 2]) {
+      // The camera keeps moving through emergence and on into the segment: it never rests for a beat
+      // (momentary turning points are fine; any 1-beat window must travel a visible distance)
+      const steps: number[] = [];
+      let prev: [number, number] | null = null;
+      for (let bt = 0.1; bt < 14; bt += 1 / 30) {
+        const tt = SEG_BOUNDS[seg] + bt / LOOP_BEATS;
+        const f = scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+        const ci = f.cameraInv;
+        // A point a third of the way out from the centre sees pan and rotational drift together
+        const sx = 0.5 * A + 0.3;
+        const sy = 0.5 - 0.2;
+        const c: [number, number] = [ci.m00 * sx + ci.m01 * sy + ci.tx, ci.m10 * sx + ci.m11 * sy + ci.ty];
+        if (prev) steps.push(Math.hypot(c[0] - prev[0], c[1] - prev[1]));
+        prev = c;
+      }
+      const perBeat = Math.round(30 * (LOOP_SECONDS / LOOP_BEATS));
+      for (let i = 0; i + perBeat <= steps.length; i++) {
+        const travel = steps.slice(i, i + perBeat).reduce((x, y) => x + y, 0);
+        expect(travel).toBeGreaterThan(0.001); // ~1 px/beat at 1080p: below that reads as resting
+      }
+      // Emergence starts from a partly open diagram, not a point
+      const land = SEG_BOUNDS[seg] + 0.05 / LOOP_BEATS;
+      expect(scene.buildFrame(land, Math.round(land * N), A, 1, false).wholes[0].sigma).toBeGreaterThan(0.3);
+      // The dive's pinch squeezes the cloud but keeps at least half its radius
+      const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
+      const kL = Math.floor((SEG_BOUNDS[seg] + SEG_HOLDS[seg] * span) * N);
+      let squeeze = 1;
+      for (let k = kL; k < Math.ceil(SEG_BOUNDS[seg + 1] * N - 1e-9); k++) {
+        const w = scene.buildFrame(k / N, k, A, 1, false).wormhole;
+        if (w && w.kind === "dive" && w.zoomRatio < 1) squeeze *= w.zoomRatio;
+      }
+      expect(squeeze).toBeGreaterThan(0.5);
+    }
   });
 });
