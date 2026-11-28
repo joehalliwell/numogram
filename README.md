@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 118 Vitest unit + WGSL hygiene tests
+just test      # 119 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -142,8 +142,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   scaled by `gain` (`TRACK_RAMP_START = 0.75` → full 2 beats later), so even the structures nearest the
   singularity emerge gradually, strongest first. While acquiring, idle particles wait at the singularity
   (`frame.fountain`) and fountain out as they are recruited, so every segment has a clear window where
-  the whole diagram is formed before the crisis drains it. The camera hands back from the zone to
-  whole-diagram tracking in step, with the Kalman held (predict only) until acquisition completes.
+  the whole diagram is formed before the crisis drains it. The camera holds the exit zone dead centre
+  while tracking is acquired from it, then sweeps back to whole-diagram tracking over
+  `HANDBACK_BEATS = 2.5` once acquired, with the Kalman held (predict only) until acquisition completes.
 - **Current fade-up**: the thick current arrows (bands, heads, flow dots) scale by
   `currentFade = ramp(u, 0, hold)^1.5`, rising from `0` at landing to full by launch. Miniatures and the
   dive child carry `0`, so each world arrives with its currents already at zero.

@@ -727,7 +727,7 @@ describe("bloom garden and scene", () => {
     const angles: number[] = [];
 
     for (let seg = 0; seg < SEG_HOLDS.length; seg++) {
-      const tHold = SEG_BOUNDS[seg] + 4.2 / LOOP_BEATS; // resting: after bloom-out + acquisition
+      const tHold = SEG_BOUNDS[seg] + 7.0 / LOOP_BEATS; // resting: after acquisition + camera hand-back
       const f = scene.buildFrame(tHold, Math.round(tHold * totalFrames), 16 / 9, 1, false);
       const z0 = f.zoneAnchors.find((a) => a.zone === 0)!;
       const z6 = f.zoneAnchors.find((a) => a.zone === 6)!;
@@ -1352,5 +1352,25 @@ describe("bloom garden and scene", () => {
     const boot = scene.buildFrame(1.0 / LOOP_SECONDS, 30, A, 0, true);
     expect(boot.inBoot).toBe(true);
     expect(boot.zoneAnchors.some((a) => a.active)).toBe(false);
+  });
+  it("holds the exit zone centred while tracking is acquired, then pans back to the whole", () => {
+    const A = 16 / 9;
+    const N = 1440;
+    const lay = new Layout(A);
+    const scene = new BloomScene(0);
+    const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
+      ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
+    for (const seg of [1, 2]) {
+      const zone = ROUTE[seg - 1];
+      const off = (beat: number) => {
+        const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
+        const f = scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
+        const c = f.cameraOp;
+        const zc = mapWhole(f.wholes[0].ops, lay.pos[zone]);
+        return Math.hypot(c.m00 * zc[0] + c.m01 * zc[1] + c.tx - 0.5 * A, c.m10 * zc[0] + c.m11 * zc[1] + c.ty - 0.5);
+      };
+      for (let b = 0.05; b <= ACQUIRE_BEATS; b += 0.1) expect(off(b)).toBeLessThan(0.01);
+      expect(off(ACQUIRE_BEATS + 3.0)).toBeGreaterThan(0.05);
+    }
   });
 });

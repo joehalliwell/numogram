@@ -52,6 +52,7 @@ export const FORM_LAG = 0.75;     // ...and a zone's reticle appears this long a
 export const ACQUIRE_BEATS = 4.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1)
 export const TRACK_RAMP_START = 0.75; // tracking fades in as the black quench lifts...
 export const TRACK_RAMP_BEATS = 2.0;  // ...reaching full strength 2 beats later (strongest structure first)
+export const HANDBACK_BEATS = 2.5; // camera sweep from the exit zone back to the whole, once acquired
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_START = 0.5;   // unfurl begins as the black quench lifts...
 export const EXPAND_BEATS = 2.5;   // ...and the forms are fully open by mid Bar 1
@@ -967,9 +968,12 @@ export class BloomScene implements Scene {
       const px = kfPt[0] + (tgtWorld[0] - kfPt[0]) * aimBlend;
       const py = kfPt[1] + (tgtWorld[1] - kfPt[1]) * aimBlend;
       // Real landings remerge centred on the zone we passed through (also the bloom-out pivot), then
-      // pull back to whole-diagram tracking in step with the acquisition front; cold boot settles from centre.
+      // pull back to whole-diagram tracking once acquired; cold boot settles from centre.
       const [ex, ey] = allowBounce ? stageXf.pt(this.lay.pos[prevTarget]) : [cx, cy];
-      const handBack = allowBounce ? ramp(beatsSinceLand, 0.0, ACQUIRE_BEATS) : landTrackBlend;
+      // Hold the exit zone centred while tracking is acquired from it, then sweep back to the whole
+      const handBack = allowBounce
+        ? ramp(beatsSinceLand, ACQUIRE_BEATS, ACQUIRE_BEATS + HANDBACK_BEATS)
+        : landTrackBlend;
       panOffX = ex - cx + (px - ex) * handBack;
       panOffY = ey - cy + (py - ey) * handBack;
       // Only the tracking component of the pan pulls focus (not the remerge offset)
