@@ -157,13 +157,13 @@ describe("bloom garden and scene", () => {
     expect(climaxGain(0.0, 31.99, 0.99)).toBeLessThan(2.0);
     expect(climaxGain(31.0, 0.0, 0.0)).toBeGreaterThanOrEqual(3.0);
     expect(climaxGain(30.6, 0.4, 0.0)).toBe(0.0);
-    // Bar 1 stabilization stays below MIN_OVERLAY_GAIN (0.68) while concentrated particles unfurl
-    expect(climaxGain(29.0, 2.0, 0.0)).toBeGreaterThan(0.15);
-    expect(climaxGain(29.0, 2.0, 0.0)).toBeLessThan(0.68);
-    // Bar 1 Beat 4 crosses MIN_OVERLAY_GAIN and locks cleanly to 1.0 by Bar 2 Beat 1 (beat 4.0)
-    expect(climaxGain(29.0, 3.0, 0.0)).toBeGreaterThan(0.68);
-    expect(climaxGain(29.0, 3.0, 0.0)).toBeLessThan(0.95);
-    expect(climaxGain(28.0, 4.0, 0.0)).toBe(1.0);
+    // Bar 1 Beat 2 opens below MIN_OVERLAY_GAIN (0.68) while concentrated particles unfurl
+    expect(climaxGain(30.0, 1.0, 0.0)).toBeGreaterThan(0.15);
+    expect(climaxGain(30.0, 1.0, 0.0)).toBeLessThan(0.68);
+    // ...crosses MIN_OVERLAY_GAIN late in Beat 2 and hits full intensity on Bar 1 Beat 3 (beat 2.0)
+    expect(climaxGain(29.4, 1.6, 0.0)).toBeGreaterThan(0.68);
+    expect(climaxGain(29.4, 1.6, 0.0)).toBeLessThan(0.95);
+    expect(climaxGain(30.0 - 1e-9, 2.0, 0.0)).toBe(1.0);
     // With stutter=true (gainFlicker), runs the 140 BPM AGC hunting stabilization ramp
     const stutterSamples = Array.from({ length: 40 }, (_, i) =>
       climaxGain(30.0 - i * 0.15, 0.8 + i * 0.15, 0.0, true, 0, true),
@@ -173,13 +173,13 @@ describe("bloom garden and scene", () => {
     // Inspect Dive 1 (beats 48..80, target = zone 5): pure 32-beat (8-bar) macro cycle
     const baseBeat = 48;
 
-    // Bar 1-2 (beats 0..8): 1 perfect white frame on Beat 1 -> black quench -> gain stabilization ramp -> full 1.0
+    // Bar 1 (beats 0..2): 1 perfect white frame on Beat 1 -> black quench -> gain stabilization ramp -> full 1.0 on Beat 3
     const fLand0 = scene.buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     expect(fLand0.signalGain).toBeGreaterThanOrEqual(3.0); // 1 perfect white frame on Beat 1
     const fLandQuench = scene.buildFrame((baseBeat + 0.25) / LOOP_BEATS, Math.round(((baseBeat + 0.25) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     expect(fLandQuench.signalGain).toBe(0); // immediate black quench
     let prevStabilizeGain = 0;
-    for (const beatOff of [2.5, 3.8]) {
+    for (const beatOff of [1.0, 1.6]) {
       const t = (baseBeat + beatOff) / LOOP_BEATS;
       const k = Math.round(t * totalFrames);
       const f = scene.buildFrame(t, k, 16 / 9, 1, false);
