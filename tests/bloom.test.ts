@@ -1,0 +1,737 @@
+import { describe, expect, it } from "vitest";
+import { LOOP_SECONDS } from "../src/core/anim";
+import {
+  BloomScene,
+  CHAMBER_OVERSCAN,
+  DIVE_IMPACT_VEL,
+  Garden,
+  KalmanTracker2D,
+  LOOP_BEATS,
+  SEG_BOUNDS,
+  SEG_HOLDS,
+  bootGain,
+  diveCurve,
+  landingBounce,
+  precursorEnv,
+  shockGain,
+  sproutVisibility,
+} from "../src/core/bloom";
+import { ROUTE } from "../src/core/droste";
+import { Layout } from "../src/core/layout";
+import { SYZYGIES, ZONES, current } from "../src/core/model";
+import { computeReticle, resolveReticles } from "../src/overlay/glitch";
+
+describe("bloom garden and scene", () => {
+  const lay = new Layout(16 / 9);
+  const garden = new Garden(lay, 3);
+
+  it("sprouts are periodic over the loop", () => {
+    for (const t of [0.0, 0.13, 0.5, 0.91]) {
+      const a = garden.sprouts(t);
+      const b = garden.sprouts(t + 1.0);
+      expect(a).toHaveLength(b.length);
+      for (let i = 0; i < a.length; i++) {
+        expect(a[i].zone).toBe(b[i].zone);
+        expect(a[i].centre[0]).toBeCloseTo(b[i].centre[0], 5);
+        expect(a[i].centre[1]).toBeCloseTo(b[i].centre[1], 5);
+        expect(a[i].radius).toBeCloseTo(b[i].radius, 5);
+      }
+    }
+  });
+
+  it("starts a sprout at its zone with zero radius", () => {
+    const sp = garden.sprout(4, 1, 2, 0.0);
+    expect(sp.centre[0]).toBeCloseTo(lay.pos[4][0], 6);
+    expect(sp.centre[1]).toBeCloseTo(lay.pos[4][1], 6);
+    expect(sp.radius).toBe(0);
+  });
+
+  it("grows then fades every sprout and sprouts abundantly across all zones", () => {
+    const life = Array.from({ length: 40 }, (_, i) =>
+      garden.sprout(7, 0, 0, (i / 39) * 0.99),
+    );
+    expect(life[10].radius).toBeGreaterThan(life[1].radius);
+    expect(life[life.length - 1].alpha).toBeLessThan(0.2);
+    expect(Math.max(...life.map((s) => s.alpha))).toBeCloseTo(1.0, 1);
+
+    const live = garden.sprouts(0.37);
+    expect(new Set(live.map((s) => s.zone))).toEqual(new Set(ZONES));
+    expect(live.length).toBeGreaterThanOrEqual(25);
+  });
+
+  it("keeps the stage upright during holds and applies transient plunge torque only during dives", () => {
+    const scene = new BloomScene(1);
+    // Exact loop closure & upright canonical orientation at t = 0 and t = 1
+    expect(scene.cameraAngle(0.0)).toBeCloseTo(0.0, 6);
+    expect(scene.cameraAngle(1.0)).toBeCloseTo(0.0, 6);
+    // Slow continuous twist & zoom drift even during resting hold (zero judder, exact loop closure)
+    const holdAngles = [0.04, 0.08, 0.14, 0.22].map((t) => scene.cameraAngle(t));
+    expect(Math.max(...holdAngles.map(Math.abs))).toBeGreaterThan(0.02);
+    expect(Math.max(...holdAngles.map(Math.abs))).toBeLessThan(0.14);
+    // Transient torque twists into the dive and rebounds slightly through 0 (orientation correction) before landing
+    let maxPos = 0;
+    let maxNeg = 0;
+    const act1Span = SEG_BOUNDS[1] - SEG_BOUNDS[0];
+    for (let i = 1; i < 200; i++) {
+      const a = scene.cameraAngle(SEG_BOUNDS[0] + (i / 200) * act1Span);
+      if (a > maxPos) maxPos = a;
+      if (a < maxNeg) maxNeg = a;
+    }
+    expect(maxPos).toBeGreaterThan(0.08);
+    expect(maxNeg).toBeLessThan(-0.01); // damped orientation-correction rebound on catch
+
+    // Camera moves independently of chamber-space swarm geometry:
+    // 1. Chamber geometry (wholes[0].ops) has ZERO frame-to-frame judder (no ±1-cell churn!)
+    // 2. frame.cameraOp carries the live microscopic judder & exact inverse frame.cameraInv
+    // 3. frame.wormhole provides radial + angular advection during the 8-beat swoop
+    const holdF0 = scene.buildFrame(0.04, 108, 16 / 9, 1, false);
+    const holdF1 = scene.buildFrame(0.04, 109, 16 / 9, 1, false);
+    expect(holdF0.cameraOp).toEqual(holdF1.cameraOp);
+    expect(holdF0.wormhole).toBeNull();
+
+    const tPlunge = (SEG_HOLDS[0] + 0.35 * (1 - SEG_HOLDS[0])) * act1Span;
+    const plungeF0 = scene.buildFrame(tPlunge, 500, 16 / 9, 1, false);
+    const plungeF1 = scene.buildFrame(tPlunge, 501, 16 / 9, 1, false);
+    expect(plungeF0.wholes[0].ops).toEqual(plungeF1.wholes[0].ops);
+    const delta = Math.hypot(
+      plungeF0.cameraOp.tx - plungeF1.cameraOp.tx,
+      plungeF0.cameraOp.ty - plungeF1.cameraOp.ty,
+    );
+    expect(delta).toBeGreaterThan(0.001);
+    expect(plungeF0.wormhole).not.toBeNull();
+    expect(plungeF0.wormhole!.zoomRatio).toBeGreaterThan(1.01);
+
+    // cameraInv is the exact inverse of cameraOp
+    const c = plungeF0.cameraOp;
+    const ci = plungeF0.cameraInv;
+    const px = 1.1;
+    const py = 0.37;
+    const sx = c.m00 * px + c.m01 * py + c.tx;
+    const sy = c.m10 * px + c.m11 * py + c.ty;
+    expect(ci.m00 * sx + ci.m01 * sy + ci.tx).toBeCloseTo(px, 6);
+    expect(ci.m10 * sx + ci.m11 * sy + ci.ty).toBeCloseTo(py, 6);
+  });
+
+  it("follows the 32-beat (8-bar) macro cycle: elastic settle -> whole-section crisis & Kalman tracking -> Bar 8 lock & 1-beat dive", () => {
+    const scene = new BloomScene(0);
+    const totalFrames = LOOP_SECONDS * 30;
+    expect(precursorEnv(0.0, SEG_HOLDS[1], 0.0, 32)).toBe(0);
+    expect(precursorEnv(SEG_HOLDS[1], SEG_HOLDS[1], 0.0, 32)).toBeCloseTo(1.0, 5);
+    expect(precursorEnv(1.0, SEG_HOLDS[1], 1.0, 32)).toBe(0);
+
+    // Stiff physical damped spring catch: u(0)=0, exact unit initial slope u'(0)=1 (for C1 velocity match),
+    // heavy stiff ringing (half-period ~0.39 beats), geometric exponential decay, exact 0 by beat 2.6
+    expect(landingBounce(0)).toBe(0);
+    const slope0 = (landingBounce(1e-4) - landingBounce(0)) / 1e-4;
+    expect(slope0).toBeCloseTo(1.0, 2);
+    const peak1 = Math.max(...Array.from({ length: 24 }, (_, i) => landingBounce(i * 0.015)));
+    const trough1 = Math.min(...Array.from({ length: 24 }, (_, i) => landingBounce(0.38 + i * 0.015)));
+    const peak2 = Math.max(...Array.from({ length: 24 }, (_, i) => landingBounce(0.76 + i * 0.015)));
+    expect(peak1).toBeGreaterThan(0.06);
+    expect(trough1).toBeLessThan(-0.02);
+    expect(peak2).toBeGreaterThan(0.007);
+    expect(Math.abs(trough1)).toBeLessThan(peak1 * 0.55);
+    expect(peak2).toBeLessThan(Math.abs(trough1) * 0.55);
+    expect(landingBounce(2.6)).toBe(0);
+
+    // KalmanTracker2D: heavy inertial 2nd-order tracking + predict() coasting between async GPU packets
+    const kf = new KalmanTracker2D(0.5, 0.5);
+    const step1 = kf.update(1.0, 0.5, 1 / 30);
+    expect(step1[0]).toBeGreaterThan(0.5);
+    expect(step1[0]).toBeLessThan(0.55);
+    const coast = kf.predict(1 / 30);
+    expect(coast[0]).toBeGreaterThanOrEqual(step1[0]);
+    let cur: [number, number] = coast;
+    for (let i = 0; i < 180; i++) cur = kf.update(1.0, 0.5, 1 / 30);
+    expect(cur[0]).toBeGreaterThan(0.95);
+    expect(cur[1]).toBeCloseTo(0.5, 4);
+
+    // Inspect Dive 1 (beats 48..80, target = zone 5): pure 32-beat (8-bar) macro cycle
+    const baseBeat = 48;
+
+    // Bar 1 (beats 0..4): clean steady breath with settled whole-system sprouting, zero judder, elastic catch
+    const restScales: number[] = [];
+    const restAngles: number[] = [];
+    for (const beatOff of [0.0, 1.0, 2.5, 3.8]) {
+      const t = (baseBeat + beatOff) / LOOP_BEATS;
+      const k = Math.round(t * totalFrames);
+      const f = scene.buildFrame(t, k, 16 / 9, 1, false);
+      const fNextFrameSameT = scene.buildFrame(t, k + 1, 16 / 9, 1, false);
+      expect(f.wholes[0].flareEnv).toBe(0);
+      expect(f.turbulence).toBe(0);
+      expect(f.cameraOp).toEqual(fNextFrameSameT.cameraOp); // zero judder in rest
+      expect(f.signalGain).toBe(1.0);
+      expect(f.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
+      expect(f.sprouts.length).toBeGreaterThan(80);
+      const activeZones = new Set(f.sprouts.filter((s) => s.detail).map((s) => s.zone));
+      expect(activeZones.size).toBeGreaterThanOrEqual(8);
+    }
+
+    // Check slow resting camera zoom + twist across calm opening (beats 4..18 of Dive 0) and overscan containment across Dive 1
+    for (const beatOff of [0.3, 1.0, 5.0, 11.0, 17.0, 24.0, 30.5]) {
+      const tCalm = (4 + beatOff * 0.45) / LOOP_BEATS;
+      const fc = scene.buildFrame(tCalm, Math.round(tCalm * totalFrames), 16 / 9, 1, false);
+      restScales.push(Math.hypot(fc.cameraOp.m00, fc.cameraOp.m10));
+      restAngles.push(Math.atan2(fc.cameraOp.m10, fc.cameraOp.m00));
+
+      const t = (baseBeat + beatOff) / LOOP_BEATS;
+      const f = scene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false);
+      const aspect = 16 / 9;
+      const ci = f.cameraInv;
+      for (const [sx, sy] of [
+        [0, 0],
+        [aspect, 0],
+        [0, 1],
+        [aspect, 1],
+      ]) {
+        const chX = ci.m00 * sx + ci.m01 * sy + ci.tx;
+        const chY = ci.m10 * sx + ci.m11 * sy + ci.ty;
+        const gxNorm = (chX / aspect - 0.5) / CHAMBER_OVERSCAN + 0.5;
+        const gyNorm = (chY - 0.5) / CHAMBER_OVERSCAN + 0.5;
+        expect(gxNorm).toBeGreaterThanOrEqual(0);
+        expect(gxNorm).toBeLessThanOrEqual(1);
+        expect(gyNorm).toBeGreaterThanOrEqual(0);
+        expect(gyNorm).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(Math.max(...restScales) - Math.min(...restScales)).toBeGreaterThan(0.02);
+    expect(Math.max(...restAngles) - Math.min(...restAngles)).toBeGreaterThan(0.02);
+
+    // Whole-section crisis buildup: already rising in Bar 3 (beat 11), strong by Bar 6 (beat 23), peak by Bar 8
+    const tEarly = (baseBeat + 11.0) / LOOP_BEATS;
+    const fEarly = scene.buildFrame(tEarly, Math.round(tEarly * totalFrames), 16 / 9, 1, false);
+    expect(fEarly.wholes[0].flareEnv).toBeGreaterThan(0.05);
+    expect(fEarly.wholes[0].flareEnv).toBeLessThan(0.45);
+    expect(fEarly.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
+
+    const tCrisis = (baseBeat + 23.0) / LOOP_BEATS;
+    const fCrisis = scene.buildFrame(tCrisis, Math.round(tCrisis * totalFrames), 16 / 9, 1, false);
+    expect(fCrisis.wholes[0].flareEnv).toBeGreaterThan(0.4);
+    expect(current(SYZYGIES[fCrisis.wholes[0].flareCurrentIdx])).toBe(5);
+    expect(fCrisis.wholes[0].zoneLums[5]).toBeGreaterThan(1.1);
+    expect(fCrisis.turbulence).toBeGreaterThan(0.2);
+    expect(fCrisis.targetPull).toBeNull();
+    expect(fCrisis.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
+
+    // Pure 1:1 Kalman tracking centers the active crisis node right near screen center before launch (no fake partial pan)
+    const fBar1 = scene.buildFrame((baseBeat + 2.5) / LOOP_BEATS, Math.round(((baseBeat + 2.5) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
+    const fPreLaunch = scene.buildFrame((baseBeat + 30.6) / LOOP_BEATS, Math.round(((baseBeat + 30.6) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
+    const zRest = fBar1.zoneAnchors.find((a) => a.zone === 5)!;
+    const zPeak = fPreLaunch.zoneAnchors.find((a) => a.zone === 5)!;
+    const distRest = Math.hypot(zRest.x - (16 / 9) * 0.5, zRest.y - 0.5);
+    const distPeak = Math.hypot(zPeak.x - (16 / 9) * 0.5, zPeak.y - 0.5);
+    expect(distPeak).toBeLessThan(distRest * 0.25);
+
+    // Bar 8 Beats 1-3 (beats 28.5..31): default gainFlicker=false stays clean 1.0; when toggled on, fever pitch spikes/dips
+    const calmFeverGains: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const t = (baseBeat + 28.5 + (i / 40) * 2.4) / LOOP_BEATS;
+      calmFeverGains.push(scene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false).signalGain);
+    }
+    expect(scene.gainFlicker).toBe(false);
+    expect(Math.max(...calmFeverGains)).toBe(1.0);
+    expect(Math.min(...calmFeverGains)).toBe(1.0);
+
+    const flickerScene = new BloomScene(0, true);
+    const feverGains: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const t = (baseBeat + 28.5 + (i / 40) * 2.4) / LOOP_BEATS;
+      feverGains.push(flickerScene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false).signalGain);
+    }
+    expect(Math.max(...feverGains)).toBeGreaterThan(1.15);
+    expect(Math.min(...feverGains)).toBeLessThan(0.85);
+
+    const tLock = (baseBeat + 30.95) / LOOP_BEATS;
+    const fLock = scene.buildFrame(tLock, Math.round(tLock * totalFrames), 16 / 9, 1, false);
+    expect(fLock.wholes[0].flareEnv).toBeGreaterThan(0.95);
+    expect(fLock.turbulence).toBeGreaterThan(1.2);
+    expect(fLock.zoneAnchors.find((a) => a.zone === 5)?.lockLevel).toBeGreaterThan(0.9);
+    expect(fLock.zoneAnchors.find((a) => a.zone === 0)?.lockLevel ?? 0).toBe(0);
+
+    // Bar 8 Beat 4 (beats 31..32): 1-beat wormhole dive resolves the crisis cleanly
+    const tMidDive = (baseBeat + 31.45) / LOOP_BEATS;
+    const fMidDive = scene.buildFrame(tMidDive, Math.round(tMidDive * totalFrames), 16 / 9, 1, false);
+    expect(fMidDive.wormhole).not.toBeNull();
+    expect(fMidDive.wormhole!.zoomRatio).toBeGreaterThan(1.08);
+    expect(fMidDive.wholes[0].flareEnv).toBe(0);
+    expect(fMidDive.turbulence).toBeLessThan(0.25);
+  });
+
+  it("keeps resting miniature sprouts invisible", () => {
+    expect(sproutVisibility(0.13)).toBe(0);
+    expect(sproutVisibility(1.0)).toBe(1);
+  });
+
+  it("drives timeloop construction from portal crossings ([?] before first dive, closes on return)", () => {
+    const scene = new BloomScene(1);
+    const getHud = (t: number, k: number, loopCount = 0, coldBoot = false) =>
+      scene
+        .buildFrame(t, k, 16 / 9, loopCount, coldBoot)
+        .texts.find((op) => op.anchor === "right" && op.y > 0.9);
+
+    // During initial cold boot (< 2.5s): bottom-right is blank before [?] appears.
+    expect(getHud(1.0 / LOOP_SECONDS, 30, 0, true)).toBeUndefined();
+    // Before the first dive crosses zone 7's rim (past ~2.5s): shows "[?]".
+    expect(getHud(4.5 / LOOP_SECONDS, 135, 0, true)?.text).toBe("[?]");
+    expect(getHud(8.0 / LOOP_SECONDS, 240, 0, false)?.text).toBe("[?]");
+    expect(scene.buildFrame(8.0 / LOOP_SECONDS, 240, 16 / 9, 0, false).timeloopText).toBe("[?]");
+
+    // After crossing 7's portal (holding at start of dive 1): "[7]" is committed.
+    const act2Hold = SEG_BOUNDS[1] + 0.01;
+    const act3Hold = SEG_BOUNDS[2] + 0.01;
+    const hAfter7 = getHud(act2Hold, Math.round(act2Hold * 1440), 0);
+    expect(hAfter7?.text).toBe("[7]");
+    // After crossing 5's portal: "7 > [5]".
+    expect(getHud(act3Hold, Math.round(act3Hold * 1440), 0)?.text).toBe("7 > [5]");
+    // After crossing 1's portal (start of loop 1): "7 > 5 > [1]".
+    expect(getHud(0.01, 14, 1)?.text).toBe("7 > 5 > [1]");
+    // After crossing 7's portal a SECOND time (loop 1 dive 1): loop closes -> "7 > 5 > 1 > [7]".
+    expect(getHud(act2Hold, Math.round(act2Hold * 1440), 1)?.text).toBe("7 > 5 > 1 > [7]");
+    // Steady-state loop (loopCount >= 2) is strictly periodic across t = 0 and t = 1 - eps.
+    expect(getHud(0.0, 0, 2)?.text).toBe("1 > 7 > 5 > [1]");
+    expect(getHud(0.999, 1439, 2)?.text).toBe("1 > 7 > 5 > [1]");
+
+    const frameHold = scene.buildFrame(0.03, 81, 16 / 9, 0, false);
+    const joined = frameHold.texts.map((op) => op.text).join(" ");
+    for (const forbidden of ["LABYRINTH", "SPROUTS", "=9", "PHASE", "DESCENT"]) {
+      expect(joined).not.toContain(forbidden);
+    }
+    expect(new Set(frameHold.zoneAnchors.map((a) => a.zone))).toEqual(new Set(ZONES));
+
+    // Across portal crossings: ONLY the final/current segment varies (prefix is locked in by the journey).
+    // Test both growing trail (loop 0 dive 1: prefix "7 > ") and full 4-step window (loop 1 dive 1: prefix "5 > 1 > 7 > ").
+    for (const [loopIdx, expectedPrefix, expectedFinal] of [
+      [0, "7 > ", "7 > [5]"],
+      [1, "5 > 1 > 7 > ", "5 > 1 > 7 > [5]"],
+    ] as const) {
+      let stateChanges = 0;
+      const seenTails = new Set<string>();
+      const totalFrames = LOOP_SECONDS * 30;
+      const segSpan = SEG_BOUNDS[2] - SEG_BOUNDS[1];
+      const kStart = Math.round((SEG_BOUNDS[1] + (SEG_HOLDS[1] - 0.02) * segSpan) * totalFrames);
+      const kEnd = Math.round((SEG_BOUNDS[2] - 0.001) * totalFrames);
+      for (let k = kStart; k < kEnd; k += 1) {
+        const h = getHud(k / totalFrames, k, loopIdx);
+        expect(h).toBeDefined();
+        expect(h!.x).toBeCloseTo(hAfter7!.x, 6);
+        expect(h!.y).toBeCloseTo(hAfter7!.y, 6);
+        expect(h!.text).not.toContain("::");
+        expect(h!.text).not.toContain(">>");
+        // Once past portal entry (prefix present), the locked prefix NEVER changes or shifts width
+        if (h!.text.startsWith(expectedPrefix)) {
+          const tail = h!.text.slice(expectedPrefix.length);
+          expect(tail).toMatch(/^\[[54_]\]$/);
+          seenTails.add(tail);
+          if (h!.text !== expectedFinal) stateChanges++;
+        } else {
+          // Before portal entry (g < 0.45): strictly the prior locked state, never flickering after entry
+          expect(seenTails.size).toBe(0);
+        }
+      }
+      expect(stateChanges).toBeGreaterThan(0);
+      expect(seenTails.has("[5]")).toBe(true);
+    }
+
+    // Labels live in screen plane: gate cumulation sizes stay identical resting vs mid-dive.
+    const frameDive = scene.buildFrame(0.28, 756, 16 / 9, 0, false);
+    const sizes = new Set<number>();
+    for (const f of [frameHold, frameDive]) {
+      for (const op of f.texts) {
+        if (["10", "15", "21", "28", "36", "45"].includes(op.text)) {
+          sizes.add(op.size);
+        }
+      }
+    }
+    expect(sizes.size).toBe(1);
+    expect(frameHold.texts.some((op) => op.text === "7")).toBe(false);
+  });
+
+  it("accelerates across segments with crisp 10-beat swoops", () => {
+    expect(SEG_BOUNDS[0]).toBe(0);
+    expect(SEG_BOUNDS[SEG_BOUNDS.length - 1]).toBe(1);
+    // Monotonically non-increasing segment durations (accelerating pace across the loop)
+    for (let i = 1; i < SEG_HOLDS.length; i++) {
+      const prevDur = SEG_BOUNDS[i] - SEG_BOUNDS[i - 1];
+      const curDur = SEG_BOUNDS[i + 1] - SEG_BOUNDS[i];
+      expect(prevDur).toBeGreaterThanOrEqual(curDur - 1e-9);
+    }
+
+    // Physical rapid-accel / rapid-decel dive profile arriving at g=1 with exact DIVE_IMPACT_VEL
+    expect(diveCurve(0.0, 0.2)).toBe(0);
+    expect(diveCurve(0.2, 0.2)).toBe(0);
+    expect(diveCurve(0.6, 0.2)).toBeGreaterThan(0.55);
+    expect(diveCurve(0.88, 0.2)).toBeGreaterThan(0.92);
+    expect(diveCurve(1.0, 0.2)).toBe(1);
+    const impactSlope = (diveCurve(1.0, 0.0) - diveCurve(1.0 - 1e-4, 0.0)) / 1e-4;
+    expect(impactSlope).toBeCloseTo(DIVE_IMPACT_VEL, 2);
+    let prev = 0;
+    let maxSlope = 0;
+    for (let i = 1; i <= 100; i++) {
+      const g = diveCurve(i / 100, 0.15);
+      expect(g).toBeGreaterThanOrEqual(prev - 1e-12);
+      maxSlope = Math.max(maxSlope, (g - prev) * 100 * 0.85);
+      prev = g;
+    }
+    expect(maxSlope).toBeGreaterThan(2.3);
+  });
+
+  it("flashes on startup with smooth lock-on by default, and adds AGC stutters when gainFlicker is enabled", () => {
+    // Default (gainFlicker = false): keeps the crisp 1-frame startup rail flash + quench, then smooth monotonic ramp (no stutter)
+    const cleanScene = new BloomScene(0);
+    expect(cleanScene.gainFlicker).toBe(false);
+    expect(cleanScene.buildFrame(0.0, 0, 16 / 9, 0, true).signalGain).toBe(0);
+    expect(cleanScene.buildFrame(0.31 / LOOP_SECONDS, 9, 16 / 9, 0, true).signalGain).toBeGreaterThan(2.5);
+    expect(cleanScene.buildFrame(0.45 / LOOP_SECONDS, 14, 16 / 9, 0, true).signalGain).toBe(0);
+    const cleanRampGains = Array.from({ length: 35 }, (_, i) =>
+      cleanScene.buildFrame((0.7 + i * 0.1) / LOOP_SECONDS, 21 + i * 3, 16 / 9, 0, true).signalGain,
+    );
+    expect(Math.max(...cleanRampGains)).toBeLessThanOrEqual(1.0);
+    for (let i = 1; i < cleanRampGains.length; i++) {
+      expect(cleanRampGains[i]).toBeGreaterThanOrEqual(cleanRampGains[i - 1] - 1e-9);
+    }
+
+    const scene = new BloomScene(0, true);
+    // Pure black display at frame 0 during cold boot (signalGain=0, bootReveal=0, no overlay),
+    // while underlying scene priority stays alive so pre-settled particles stay structured.
+    expect(bootGain(0, 0)).toBe(0);
+    const f0 = scene.buildFrame(0, 0, 16 / 9, 0, true);
+    expect(f0.signalGain).toBe(0);
+    expect(f0.bootReveal).toBe(0);
+    expect(f0.flicker).toBeGreaterThan(0.9);
+    expect(f0.texts).toHaveLength(0);
+
+    // Mid-boot (~1.5s): particles are progressively phasing in (0 < bootReveal < 1)
+    const fMid = scene.buildFrame(1.5 / LOOP_SECONDS, 45, 16 / 9, 0, true);
+    expect(fMid.bootReveal).toBeGreaterThan(0.1);
+    expect(fMid.bootReveal).toBeLessThan(0.9);
+
+    // Early lock-on (0.3s..0.6s): brief white preamp saturation flash out of black
+    const earlyGains = Array.from({ length: 30 }, (_, i) => bootGain(0.25 + i * 0.015, 0));
+    expect(Math.max(...earlyGains)).toBeGreaterThan(1.2);
+
+    // Mid-boot (1.5s..2.5s): partial rising signal with stutter dips
+    const midGains = Array.from({ length: 60 }, (_, i) => bootGain(0.6 + i / 30, 0));
+    expect(Math.max(...midGains)).toBeGreaterThan(0.6);
+    expect(midGains.some((g, i) => i > 0 && g < midGains[i - 1] - 0.05)).toBe(true);
+
+    // By 4.5s..5.5s: locked at full strength on the pure canonical numogram (sprouts held back for recognition)
+    expect(bootGain(4.5, 0)).toBe(1);
+    const fRecog = scene.buildFrame(5.2 / LOOP_SECONDS, 156, 16 / 9, 0, true);
+    expect(fRecog.flicker).toBeGreaterThan(0.95);
+    expect(fRecog.bootReveal).toBe(1);
+    expect(fRecog.texts.length).toBeGreaterThan(0);
+    expect(fRecog.sprouts).toHaveLength(0);
+    expect(fRecog.graphEdges.filter((e) => e.kind === "syzygy")).toHaveLength(5);
+    expect(fRecog.graphEdges.filter((e) => e.kind === "current")).toHaveLength(5);
+
+    // By 8.0s: sprouts have erupted abundantly (before crisis drain peaks)
+    const fBloom = scene.buildFrame(8.0 / LOOP_SECONDS, 240, 16 / 9, 0, true);
+    expect(fBloom.sprouts.length).toBeGreaterThan(100);
+
+    // Loop export mode (coldBoot = false) starts at full strength with sprouts & graph edges immediately
+    const fLoop = scene.buildFrame(0, 0, 16 / 9, 2, false);
+    expect(fLoop.flicker).toBeGreaterThan(0.95);
+    expect(fLoop.bootReveal).toBe(1);
+    expect(fLoop.sprouts.length).toBeGreaterThan(100);
+    expect(fLoop.graphEdges.length).toBeGreaterThanOrEqual(10);
+
+    // Mid-loop shock/shake: 1-frame full-screen white rail flash -> immediate quench -> stuttering re-lock
+    expect(shockGain(0.0, 0)).toBeGreaterThanOrEqual(3.0);
+    expect(shockGain(0.04, 0)).toBe(0);
+    expect(shockGain(0.25, 0)).toBe(0);
+    expect(shockGain(4.5, 0)).toBe(1);
+
+    const fFlash = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 0.0, 1);
+    expect(fFlash.inBoot).toBe(true);
+    expect(fFlash.signalGain).toBeGreaterThanOrEqual(3.0);
+
+    const fQuench = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 0.04, 1);
+    expect(fQuench.inBoot).toBe(true);
+    expect(fQuench.flicker).toBeGreaterThan(0.9);
+    expect(fQuench.signalGain).toBe(0);
+    expect(fQuench.bootReveal).toBe(1);
+    expect(fQuench.texts).toHaveLength(0);
+    expect(fQuench.graphEdges).toHaveLength(0);
+
+    const fRelocked = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 4.5, 1);
+    expect(fRelocked.inBoot).toBe(false);
+    expect(fRelocked.flicker).toBeGreaterThan(0.7);
+    expect(fRelocked.texts.length).toBeGreaterThan(0);
+
+    // Mid-loop AGC gain stabilization hunts (both dips & overshoots) during plunges and syzygetic surges
+    const loopGains: number[] = [];
+    for (let k = 0; k < 2700; k += 3) {
+      loopGains.push(scene.buildFrame(k / 2700, k, 16 / 9, 2, false).signalGain);
+    }
+    expect(Math.min(...loopGains)).toBeLessThan(0.82);
+    expect(Math.max(...loopGains)).toBeGreaterThan(1.15);
+  });
+
+  it("keeps whole and sprout counts within GPU staging caps across all dive phases", () => {
+    const scene = new BloomScene(0);
+    let maxWholes = 0;
+    let maxSprouts = 0;
+    for (let i = 0; i < 60; i++) {
+      const f = scene.buildFrame(i / 60, i, 16 / 9);
+      maxWholes = Math.max(maxWholes, f.wholes.length);
+      maxSprouts = Math.max(maxSprouts, f.sprouts.length);
+      // Every dive phase must keep a full-opacity child whole alive
+      expect(f.wholes.some((w) => w.alpha >= 0.99)).toBe(true);
+    }
+    expect(maxWholes).toBeLessThan(128);
+    expect(maxSprouts).toBeLessThan(4096);
+  });
+
+  it("keeps the dive-target reticle and numeral visible with zero gap until the inset takes over", () => {
+    const scene = new BloomScene(0);
+    for (const aspect of [16 / 9, 9 / 16]) {
+      for (let seg = 0; seg < ROUTE.length; seg++) {
+        const target = ROUTE[seg];
+        const t0 = SEG_BOUNDS[seg];
+        const t1 = SEG_BOUNDS[seg + 1];
+        const tLaunch = t0 + SEG_HOLDS[seg] * (t1 - t0);
+        let sawOuter = false;
+        let sawInset = false;
+        let handedOff = false;
+
+        // Sample densely across the full 2-beat dive window (plus 1 pre-launch frame)
+        for (let step = -1; step < 60; step++) {
+          const t =
+            step < 0
+              ? tLaunch - 0.002
+              : tLaunch + ((step + 0.5) / 60) * (t1 - tLaunch);
+          const f = scene.buildFrame(t, step + 10, aspect, 1, false);
+          // Must stay strictly within GPU MAX_ANCHORS (32) — only depth-0 wholes emit anchors/edges
+          expect(f.zoneAnchors.length).toBeLessThanOrEqual(20);
+          expect(f.graphEdges.length).toBeLessThanOrEqual(20);
+          // Simulate ideal lock (high resolved, zero flying) to verify geometric handoff has zero gap
+          const telemetryZones = f.zoneAnchors.slice(0, 32).map((anchor) => ({
+            anchor,
+            resolved: 400,
+            coverage: 0.9,
+            flying: 0,
+          }));
+          const active = resolveReticles(telemetryZones, aspect, 0, step);
+          const matching = active.filter(
+            (r) => r.anchor.zone === target && r.reticle.zoneLabel !== null,
+          );
+          expect(matching.length).toBeGreaterThanOrEqual(1);
+          // Never show both outer diveTarget AND inset target simultaneously once inset takes over
+          const hasOuter = matching.some((r) => r.anchor.diveTarget);
+          const hasInset = matching.some((r) => !r.anchor.diveTarget);
+          expect(hasOuter && hasInset).toBe(false);
+          if (hasOuter) sawOuter = true;
+          if (hasInset) {
+            sawInset = true;
+            if (sawOuter) handedOff = true;
+          }
+        }
+        expect(sawOuter).toBe(true);
+        expect(sawInset).toBe(true);
+        expect(handedOff).toBe(true);
+      }
+    }
+    // Sanity check computeReticle keeps diveTarget numeral alive at large radius
+    const bigDive = computeReticle(
+      { zone: 7, x: 0.88, y: 0.5, r: 0.55, alpha: 1.0, diveTarget: true },
+      16 / 9,
+      { conf: 0.95, dropped: false, label: 7, dx: 0, dy: 0, ds: 0, jit: 0 },
+    );
+    expect(bigDive).not.toBeNull();
+    expect(bigDive!.zoneLabel).toBe("7");
+  });
+
+  it("emits complete demon and MESH labels immediately without typing-out prefixes", () => {
+    const scene = new BloomScene(0);
+    let checkedDemon = false;
+    let checkedMesh = false;
+    const phases = scene.schedule.crossings.length;
+
+    for (let k = 0; k < phases; k++) {
+      const c = scene.schedule.crossings[k];
+      // Early in the crossing window (local = 0.08, well inside old 0.35 typing ramp, env > 0.5)
+      const t = (k + 0.08) / phases;
+      const f = scene.buildFrame(t, Math.round(t * 2700), 16 / 9, 1, false);
+      if (c.syzygetic && c.name) {
+        const expected = c.name.toLowerCase();
+        const hit = f.texts.find((op) => op.text === expected);
+        if (hit) checkedDemon = true;
+        // Must never emit a partial prefix of the demon name
+        const partial = f.texts.find(
+          (op) =>
+            op.size === 0.022 &&
+            op.text !== expected &&
+            expected.startsWith(op.text),
+        );
+        expect(partial).toBeUndefined();
+      } else {
+        const expected = `MESH-${String(c.mesh).padStart(2, "0")}  ${c.pair[0]}::${c.pair[1]}`;
+        const hit = f.texts.find((op) => op.text === expected);
+        if (hit) checkedMesh = true;
+        const partial = f.texts.find(
+          (op) =>
+            op.size === 0.015 &&
+            op.text !== expected &&
+            expected.startsWith(op.text),
+        );
+        expect(partial).toBeUndefined();
+      }
+    }
+    expect(checkedDemon).toBe(true);
+    expect(checkedMesh).toBe(true);
+  });
+
+  it("varies resting numogram orientation across dives with a slight continuous twist and zero clipping", () => {
+    const scene = new BloomScene(0);
+    const totalFrames = LOOP_SECONDS * 30;
+    const angles: number[] = [];
+
+    for (let seg = 0; seg < SEG_HOLDS.length; seg++) {
+      const tHold = SEG_BOUNDS[seg] + 0.01;
+      const f = scene.buildFrame(tHold, Math.round(tHold * totalFrames), 16 / 9, 1, false);
+      const z0 = f.zoneAnchors.find((a) => a.zone === 0)!;
+      const z6 = f.zoneAnchors.find((a) => a.zone === 6)!;
+      angles.push(Math.atan2(z6.y - z0.y, z6.x - z0.x));
+
+      // All 10 zones stay strictly inside the viewport in both landscape and portrait
+      for (const aspect of [16 / 9, 9 / 16]) {
+        const fa = scene.buildFrame(tHold, Math.round(tHold * totalFrames), aspect, 1, false);
+        for (const a of fa.zoneAnchors) {
+          expect(a.x - a.r).toBeGreaterThan(-0.02);
+          expect(a.x + a.r).toBeLessThan(aspect + 0.02);
+          expect(a.y - a.r).toBeGreaterThan(-0.02);
+          expect(a.y + a.r).toBeLessThan(1.02);
+        }
+      }
+    }
+
+    // All 3 resting segments have genuinely distinct orientations (> 0.3 rad apart mod 2pi)
+    const angDiff = (a: number, b: number) =>
+      Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    expect(angDiff(angles[0], angles[1])).toBeGreaterThan(0.3);
+    expect(angDiff(angles[1], angles[2])).toBeGreaterThan(0.3);
+    expect(angDiff(angles[2], angles[0])).toBeGreaterThan(0.3);
+
+    // Exact loop seam: t = 0 and t = 1 - eps land on the same canonical orientation
+    const fStart = scene.buildFrame(0, 0, 16 / 9, 2, false);
+    const fEnd = scene.buildFrame(1 - 1e-6, totalFrames - 1, 16 / 9, 2, false);
+    const s0 = fStart.zoneAnchors.find((a) => a.zone === 7)!;
+    const e0 = fEnd.zoneAnchors.find((a) => a.zone === 7)!;
+    expect(e0.x).toBeCloseTo(s0.x, 2);
+    expect(e0.y).toBeCloseTo(s0.y, 2);
+
+    // Every dive keeps GPU WholeXf ops <= 4 and applies a crisp slight wormhole twist (not a wild spin)
+    for (let seg = 0; seg < SEG_HOLDS.length; seg++) {
+      const tLaunch = SEG_BOUNDS[seg] + SEG_HOLDS[seg] * (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]);
+      const tSpan = SEG_BOUNDS[seg + 1] - tLaunch;
+      const diveFrames = Math.max(1, Math.round(tSpan * totalFrames));
+      let totalRot = 0;
+      for (let k = 1; k < diveFrames; k++) {
+        const t = tLaunch + (k / diveFrames) * tSpan;
+        const f = scene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false);
+        for (const w of f.wholes) expect(w.ops.length).toBeLessThanOrEqual(4);
+        if (f.wormhole) totalRot += f.wormhole.rotDelta;
+      }
+      expect(Math.abs(totalRot)).toBeGreaterThan(0.3);
+      expect(Math.abs(totalRot)).toBeLessThan(1.1);
+    }
+  });
+
+  it("keeps Droste echoes subordinate to primary forms, with only rare ghostly larger echoes", () => {
+    const scene = new BloomScene(0);
+    const totalFrames = LOOP_SECONDS * 30;
+    const tStable = 10.0 / LOOP_SECONDS; // stable hold after sprout boot
+    const f = scene.buildFrame(tStable, Math.round(tStable * totalFrames), 16 / 9, 1, false);
+    expect(f.sprouts.length).toBeGreaterThan(50);
+
+    // Sample across Bar 1 calm holds (before crisis buildup starts) to check common small sprouts vs rare large echoes
+    let totalMainSprouts = 0;
+    let largeEchoCount = 0;
+    for (const beat of [15.0, 18.0, 49.0, 50.5, 81.0, 82.5]) {
+      const t = beat / LOOP_BEATS;
+      const fs = scene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false);
+      const pR = Math.min(...fs.zoneAnchors.map((a) => a.r));
+      for (const sp of fs.sprouts) {
+        expect(sp.alpha).toBeLessThanOrEqual(0.55);
+        if (sp.detail) {
+          totalMainSprouts++;
+          if (sp.screenR >= pR * 0.92) {
+            largeEchoCount++;
+            // Any rare larger echo must stay ghostly & strictly weaker than primary forms
+            expect(sp.alpha).toBeLessThanOrEqual(0.32);
+            expect(sp.screenR).toBeLessThan(pR * 2.2);
+          }
+        }
+      }
+    }
+    // Sparing: at least 1 rare larger echo exists across the loop, but strictly <= 20% of main sprouts
+    expect(largeEchoCount).toBeGreaterThanOrEqual(1);
+    expect(largeEchoCount / Math.max(1, totalMainSprouts)).toBeLessThanOrEqual(0.2);
+
+    // Primary whole is at full strength (1.0); nested resting lens miniatures (wholes[1..])
+    // stay whisper-faint (<= 0.30) with no depth-2 sub-pixel mush so zone interiors stay crisp & hollow
+    expect(f.wholes[0].alpha).toBe(1.0);
+    expect(f.wholes.length).toBe(11);
+    for (let i = 1; i < f.wholes.length; i++) {
+      expect(f.wholes[i].sigma).toBeLessThan(0.25);
+      expect(f.wholes[i].alpha).toBeLessThanOrEqual(0.3);
+    }
+  });
+
+  it("flourishes openly on the active node while others die away, then pulls in tightly on the final beat before dive", () => {
+    const scene = new BloomScene(0);
+    const totalFrames = LOOP_SECONDS * 30;
+    const baseBeat = 48; // Dive 1 -> target zone 5
+    const tCalm = (baseBeat + 2.5) / LOOP_BEATS;
+    const tFlourish = (baseBeat + 24.0) / LOOP_BEATS; // Bar 7: lush open flourishing while others atrophy
+    const tPullIn = (baseBeat + 30.85) / LOOP_BEATS;  // Bar 8 final beat: coiled pull-in right before dive
+
+    const fCalm = scene.buildFrame(tCalm, Math.round(tCalm * totalFrames), 16 / 9, 1, false);
+    const fFlourish = scene.buildFrame(tFlourish, Math.round(tFlourish * totalFrames), 16 / 9, 1, false);
+    const fPeak = scene.buildFrame(tPullIn, Math.round(tPullIn * totalFrames), 16 / 9, 1, false);
+
+    const calmTargetMain = fCalm.sprouts.filter((s) => s.detail && s.zone === 5);
+    const flourishTargetMain = fFlourish.sprouts.filter((s) => s.detail && s.zone === 5);
+    const peakTargetMain = fPeak.sprouts.filter((s) => s.detail && s.zone === 5);
+    const peakOtherMain = fPeak.sprouts.filter((s) => s.detail && s.zone !== 5);
+
+    // Density & deeper recursion: target zone emits coherent branching fronds + multi-generation buds/twigs
+    expect(peakTargetMain.length).toBeGreaterThanOrEqual(calmTargetMain.length + 5);
+    const peakBuds = fPeak.sprouts.filter((s) => !s.detail);
+    expect(peakBuds.length).toBeGreaterThan(150);
+    expect(peakBuds.length).toBeLessThan(900);
+    // Deep recursion check: distinct recursive generations span small twigs (< 0.008) up to primary fronds (> 0.02)
+    const minBranchR = Math.min(...peakBuds.map((s) => s.radius));
+    const maxMainR = Math.max(...peakTargetMain.map((s) => s.radius));
+    expect(minBranchR).toBeLessThan(0.008);
+    expect(maxMainR).toBeGreaterThan(0.02);
+    // Temporal coherence: consecutive 30fps frames keep crisis fronds smoothly tracking (no strobing noise)
+    const tPeakNext = tPullIn + 1 / totalFrames;
+    const fPeakNext = scene.buildFrame(tPeakNext, Math.round(tPeakNext * totalFrames), 16 / 9, 1, false);
+    const nextMain = fPeakNext.sprouts.filter((s) => s.detail && s.zone === 5);
+    expect(Math.abs(nextMain.length - peakTargetMain.length)).toBeLessThanOrEqual(1);
+    const motions = peakTargetMain
+      .map((s) => Math.min(...nextMain.map((n) => Math.hypot(n.cx - s.cx, n.cy - s.cy))))
+      .sort((a, b) => a - b);
+    const medianMotion = motions[Math.floor(motions.length / 2)];
+    // Smooth 4-beat pull-in stays well inside particle TRACK_R (zero jerky leaps at climax)
+    expect(medianMotion).toBeLessThan(0.0022);
+    // Strength: target zone sprouts flourish far stronger than atrophied sprouts elsewhere
+    const maxTargetAlpha = Math.max(...peakTargetMain.map((s) => s.alpha));
+    const maxOtherAlpha = Math.max(0, ...peakOtherMain.map((s) => s.alpha));
+    expect(maxTargetAlpha).toBeGreaterThan(0.85);
+    expect(maxOtherAlpha).toBeLessThan(0.12);
+    expect(maxTargetAlpha).toBeGreaterThan(maxOtherAlpha * 6);
+    // Arc: Bar 7 flourishes openly (reach >= 0.14), then Bar 8 smoothly coils/pulls in (< 0.78x flourish reach)
+    const lay = scene.getLayout(16 / 9).lay;
+    const z5 = lay.pos[5];
+    const meanReach = (arr: typeof peakTargetMain) =>
+      arr.reduce((acc, s) => acc + Math.hypot(s.cx - z5[0], s.cy - z5[1]), 0) /
+      Math.max(1, arr.length);
+    const flourishReach = meanReach(flourishTargetMain);
+    const pullInReach = meanReach(peakTargetMain);
+    expect(flourishReach).toBeGreaterThan(0.14);
+    expect(pullInReach).toBeLessThan(flourishReach * 0.78);
+    expect(pullInReach).toBeLessThan(0.13);
+  });
+});

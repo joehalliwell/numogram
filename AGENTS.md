@@ -1,0 +1,63 @@
+# CLAUDE.md
+
+A seamless looping realtime WebGPU motion-graphics piece of the CCRU numogram. `README.md` is the
+source of truth for the **aesthetic principles** (§1) and the **algorithms** (§2). Read §1 before
+any visual change, and §2 before touching zoom, bloom, swarm, camera, or overlay code.
+
+## Where things stand
+- The project is a standalone **TypeScript + WebGPU** web app (Vite + Vitest + `@webgpu/types` +
+  `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
+- Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (97 Vitest unit +
+  WGSL static hygiene tests); production check: `just build` (`tsc --noEmit && vite build`).
+- Loop & pacing: `48 s` = `112 beats` at `140 BPM` (`1440` exact frames at `30 fps`), 3 dives
+  closing `[7, 5, 1]` over `[48, 32, 32]` beats. Inside each 32-beat (8-bar) cycle: Bar 1 stiff
+  spring settle + balanced whole-system sprouting → Bars 2–7 atrophy elsewhere + open 4-generation
+  crisis recursion on the active node → Bar 8 smooth 4-beat coil + lock → Bar 8 Beat 4 blazing
+  1-beat dive.
+- Camera: heavy constant-velocity `KalmanTracker2D` tracks the live GPU intensity-weighted
+  (`prio²`) particle center of mass 1:1 inside a `1.62×` overscanned chamber (predict every tick,
+  update only on fresh async telemetry packets). Post-swarm camera projection in `swarm_display.wgsl`
+  prevents ±1-cell raster churn.
+- Swarm transport: 100% GPU-resident `tracked-curved` default (`0.1:0.4` speed, `density` optical
+  depth capped at `0.78`, `densityScale = 0.38` controlling particle count while keeping constant
+  ~580 viewport vertical cells).
+- Audio (`140 BPM` Web Audio synth) and mid-loop gain flicker (`FLICKER`) both default **OFF** and
+  live inside the `Tab` debug pane. Cold boot keeps its crisp 1-frame white rail flash + quench +
+  smooth lock-on even with `FLICKER` off.
+- `MESH-nn` numbering uses `mesh = a(a−1)/2 + b`; it matches two remembered anchors but is
+  unverified. Check a CCRU source before treating it as lore.
+
+## How Joe works on this
+- He runs `just dev` (`http://localhost:5173`) and judges live by eye, refining in small sharp notes.
+- Fold each note cleanly (Test First), verify `just test && just build`, and report concisely so he
+  can refresh and check.
+- Overlay taste, in brief: allusive rather than explanatory, plain rather than Hollywood, one
+  orange (`#ff9424`), opaque and aliased, labels in the screen plane, larger rather than smaller.
+  The full rules are in `README.md` §1.
+
+## Invariants that keep the loop seamless
+- Animate with whole numbers of cycles per loop (`anim.wave/osc/travel` enforce this).
+- Derive randomness from `hnoise(seed, …)`; never call `Math.random()`.
+- Decide what recursive scenes draw from **screen-space size** (lens radius, label size), never
+  recursion depth.
+- Keep `landingBounce(0) === 0` and `landTrackBlend(0) === 0` so `t = 0` and `t = 1` match
+  continuously across the loop seam.
+- Keep chamber-space geometry (`WholeDraw.ops`) free of camera jitter; apply camera pan, zoom,
+  twist, judder, and landing bounce post-swarm via `cameraInv` in `swarm_display.wgsl`.
+- Every invariant has a test in `tests/` (`bloom.test.ts`, `zoom.test.ts`, `layout.test.ts`,
+  `swarm.test.ts`, `audio.test.ts`, `wgsl.test.ts`, `model.test.ts`, `tx.test.ts`, `anim.test.ts`).
+  Write the failing test first.
+
+## Gotchas
+- **WGSL reserved keywords & two's-complement bitmasks:** `tests/wgsl.test.ts` checks all WGSL
+  shaders for reserved keywords (`ref`, `target`, `self`, etc.) and guards `prev >= 0 && (prev & FAR_BIT) != 0`
+  in `swarm_claim.wgsl` (`-1` has bit 30 set in two's complement!).
+- **WebGPU storage buffer limit:** keep every compute/render pipeline strictly `<= 7` storage
+  buffers (8 is the WebGPU default max).
+- **Grid sharpness vs overscan:** keep `CHAMBER_OVERSCAN` (`1.62`) matched across `src/core/bloom.ts`,
+  `src/gpu/shaders/scene.wgsl`, and `src/gpu/swarmEngine.ts`, and always scale `gh` by
+  `CHAMBER_OVERSCAN` in `src/main.ts` so particles stay sharp regardless of overscan or `densityScale`.
+- **Tracking velocity ceiling (`TRACK_R = 4.0`):** any rapid crisis pull-in or geometry shift must
+  stay `< ~2 cells/frame` so settled particles ride smoothly without eviction/re-matching jerk.
+- **Async Kalman updates:** `pollTelemetryAsync` resolves asynchronously; call `liveKalman.update`
+  only when `telemetry.seq` increments and `liveKalman.predict` on in-between ticks.

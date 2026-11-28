@@ -1,0 +1,275 @@
+/** Crisp single-orange analysis overlay rendered on Canvas2D over the swarm. */
+
+import { hnoise } from "../core/anim";
+import type {
+  GraphEdgeOverlay,
+  SceneFrame,
+  SwarmTelemetry,
+  TextAnchor,
+  TextOp,
+} from "../core/types";
+import { computeGlitch, resolveReticles } from "./glitch";
+
+const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
+const FONT_FAMILY =
+  '"Cascadia Mono", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace';
+const T_LABEL = 0.0135;
+const T_READ = 0.0125;
+
+function snap(v: number, h: number): number {
+  return Math.floor(v * h) + 0.5;
+}
+
+function drawText(
+  ctx: CanvasRenderingContext2D,
+  h: number,
+  text: string,
+  xNorm: number,
+  yNorm: number,
+  sizeNorm: number,
+  alpha: number,
+  bold = false,
+  anchor: TextAnchor = "left",
+  halo = false,
+): void {
+  if (alpha < 0.5) return;
+  const px = Math.max(8, sizeNorm * h);
+  ctx.font = `${bold ? "700" : "400"} ${px.toFixed(1)}px ${FONT_FAMILY}`;
+  ctx.textBaseline = anchor === "centre" ? "middle" : "alphabetic";
+  ctx.textAlign =
+    anchor === "middle" || anchor === "centre"
+      ? "center"
+      : anchor === "right"
+        ? "right"
+        : "left";
+
+  const x = Math.round(xNorm * h);
+  const y = Math.round(yNorm * h);
+
+  if (halo) {
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(2, px * 0.22);
+    ctx.strokeStyle = "#000000";
+    ctx.strokeText(text, x, y);
+  }
+  ctx.fillStyle = ORANGE_CSS;
+  ctx.fillText(text, x, y);
+}
+
+function drawBox(
+  ctx: CanvasRenderingContext2D,
+  h: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): void {
+  const sx0 = snap(x0, h);
+  const sy0 = snap(y0, h);
+  const sx1 = snap(x1, h);
+  const sy1 = snap(y1, h);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = ORANGE_CSS;
+  ctx.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+}
+
+function drawTargetBrackets(
+  ctx: CanvasRenderingContext2D,
+  h: number,
+  cx: number,
+  cy: number,
+  half: number,
+): void {
+  const x0 = snap(cx - half, h);
+  const y0 = snap(cy - half, h);
+  const x1 = snap(cx + half, h);
+  const y1 = snap(cy + half, h);
+  const leg = Math.max(8, Math.min(28, Math.round(half * h * 0.34)));
+
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = ORANGE_CSS;
+  ctx.beginPath();
+  // Top-left
+  ctx.moveTo(x0, y0 + leg);
+  ctx.lineTo(x0, y0);
+  ctx.lineTo(x0 + leg, y0);
+  // Top-right
+  ctx.moveTo(x1 - leg, y0);
+  ctx.lineTo(x1, y0);
+  ctx.lineTo(x1, y0 + leg);
+  // Bottom-right
+  ctx.moveTo(x1, y1 - leg);
+  ctx.lineTo(x1, y1);
+  ctx.lineTo(x1 - leg, y1);
+  // Bottom-left
+  ctx.moveTo(x0 + leg, y1);
+  ctx.lineTo(x0, y1);
+  ctx.lineTo(x0, y1 - leg);
+  ctx.stroke();
+}
+
+function drawGraphEdge(
+  ctx: CanvasRenderingContext2D,
+  h: number,
+  edge: GraphEdgeOverlay,
+): void {
+  if (edge.alpha < 0.5 || edge.pts.length < 2) return;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = ORANGE_CSS;
+  ctx.setLineDash(edge.kind === "syzygy" ? [4, 4] : []);
+
+  ctx.beginPath();
+  ctx.moveTo(snap(edge.pts[0][0], h), snap(edge.pts[0][1], h));
+  for (let i = 1; i < edge.pts.length; i++) {
+    ctx.lineTo(snap(edge.pts[i][0], h), snap(edge.pts[i][1], h));
+  }
+  ctx.stroke();
+
+  if (edge.kind === "current") {
+    const n = edge.pts.length;
+    const tipX = edge.pts[n - 1][0] * h;
+    const tipY = edge.pts[n - 1][1] * h;
+    const prevX = edge.pts[n - 2][0] * h;
+    const prevY = edge.pts[n - 2][1] * h;
+    const dx = tipX - prevX;
+    const dy = tipY - prevY;
+    const len = Math.hypot(dx, dy);
+    if (len > 1e-4) {
+      const ux = dx / len;
+      const uy = dy / len;
+      const px = -uy;
+      const py = ux;
+      const headLen = Math.max(6, h * 0.0085);
+      const wing = headLen * 0.52;
+      ctx.beginPath();
+      ctx.moveTo(tipX - ux * headLen + px * wing, tipY - uy * headLen + py * wing);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(tipX - ux * headLen - px * wing, tipY - uy * headLen - py * wing);
+      ctx.stroke();
+    }
+  }
+
+  ctx.setLineDash([]);
+}
+
+export function renderOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  frame: SceneFrame,
+  telemetry: SwarmTelemetry | null,
+  seed: number,
+  clear = true,
+): void {
+  if (clear) {
+    ctx.clearRect(0, 0, width, height);
+  }
+  if (frame.signalGain < 0.15 || frame.signalGain >= 2.0) {
+    return;
+  }
+  const h = height;
+  const aspect = width / height;
+  const k = frame.frameIdx;
+
+  if (telemetry) {
+    const lockedZones = new Set<number>();
+    for (const zm of telemetry.zones) {
+      const g = computeGlitch(seed, zm.anchor.zone, k, zm.resolved, zm.flying);
+      if (!g.dropped && g.conf >= 0.45 && zm.anchor.alpha >= 0.35) {
+        lockedZones.add(zm.anchor.zone);
+      }
+    }
+
+    // Topology overlay: syzygy chords & directed currents gated by live zone lock
+    for (const edge of frame.graphEdges) {
+      if (edge.alpha < 0.5) continue;
+      let locked = true;
+      for (const z of edge.zones) {
+        if (!lockedZones.has(z)) {
+          locked = false;
+          break;
+        }
+      }
+      if (locked) {
+        drawGraphEdge(ctx, h, edge);
+      }
+    }
+
+    const activeReticles = resolveReticles(telemetry.zones, aspect, seed, k);
+    for (const item of activeReticles) {
+      const { measurement: zm, anchor: a, glitch: g, reticle: ret } = item;
+      const { cx, cy, halfBox: b } = ret;
+      drawBox(ctx, h, cx - b, cy - b, cx + b, cy + b);
+      if (ret.targetBracketHalf !== null) {
+        drawTargetBrackets(ctx, h, cx, cy, ret.targetBracketHalf);
+      }
+      if (ret.zoneLabel !== null) {
+        drawText(
+          ctx,
+          h,
+          ret.zoneLabel,
+          cx,
+          cy,
+          ret.zoneLabelSize,
+          ret.zoneLabelAlpha,
+          true,
+          "centre",
+          true,
+        );
+      }
+      const lx = a.diveTarget ? Math.max(0.015, cx - b) : cx - b;
+      const topY = a.diveTarget ? Math.max(0.024, cy - b - 0.006) : cy - b - 0.006;
+      const botY = a.diveTarget ? Math.min(0.985, cy + b + 0.02) : cy + b + 0.02;
+      drawText(
+        ctx,
+        h,
+        `z_${g.label} ${g.conf.toFixed(2)}`,
+        lx,
+        topY,
+        T_LABEL,
+        1,
+        false,
+        "left",
+        true,
+      );
+      drawText(
+        ctx,
+        h,
+        `${zm.resolved}  ${zm.coverage.toFixed(2)}  ${zm.flying}`,
+        lx,
+        botY,
+        T_READ,
+        1,
+        false,
+        "left",
+        true,
+      );
+    }
+
+    // Spurious sprout detections
+    const k3 = Math.floor(k / 3);
+    for (let j = 0; j < frame.sproutAnchors.length; j++) {
+      const sp = frame.sproutAnchors[j];
+      if (hnoise(seed, 77, j, k3) < 0.06 && sp.r < 0.2 && sp.alpha >= 0.5) {
+        const conf = 0.15 + 0.4 * hnoise(seed, 78, j, k3);
+        drawBox(ctx, h, sp.x - sp.r, sp.y - sp.r, sp.x + sp.r, sp.y + sp.r);
+        drawText(
+          ctx,
+          h,
+          `copy.Z${sp.zone} ${conf.toFixed(2)}`,
+          sp.x - sp.r,
+          sp.y - sp.r - 0.006,
+          T_LABEL,
+          1,
+          false,
+          "left",
+          true,
+        );
+      }
+    }
+  }
+
+  for (const op of frame.texts as readonly TextOp[]) {
+    drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.bold, op.anchor, op.halo);
+  }
+}

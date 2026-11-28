@@ -1,23 +1,32 @@
 # numogram
 
-A seamless, looping motion-graphics wallpaper of the CCRU numogram (the "decimal labyrinth"),
-rendered from its arithmetic rather than drawn by hand.
+A seamless, looping realtime WebGPU motion-graphics piece of the CCRU numogram (the "decimal
+labyrinth"), rendered from its arithmetic rather than drawn by hand.
 
-The current piece (`just movie`) is a 90-second 1440p loop: the canonical numogram, every zone
-sprouting copies of the whole, the camera diving through the Time-Circuit and turning once per
-loop, all of it resolved by a fixed swarm of particles and read by a crisp, glitching analysis
-overlay.
+The piece runs live in the browser at 30 Hz on a 48-second (112-beat at 140 BPM) loop: the
+canonical numogram settling with whole-system sprouting, non-active zones atrophying as the next
+Time-Circuit zone flourishes in 4-generation recursive branching, a heavy 2D Kalman gimbal tracking
+the live intensity-weighted particle center of mass, a smooth 4-beat pre-dive coil into a 1-beat
+wormhole dive caught by a stiff damped harmonic spring detent, all resolved by a fixed GPU particle
+swarm and read by a crisp, glitching analysis overlay.
 
 ```sh
-just test                    # 120+ tests: arithmetic, geometry, seams, swarm, overlay
-just movie                   # full render (≈17 min on 22 cores) -> out/numogram-swarm-1440p-0.mp4
-just seed=3 movie            # another variant: different dominant syzygy, demons, glitches
-uv run python -m numogram still --scene bloom --finish swarm --t 0.4 --out out/x.png
-uv run python -m numogram render --scene bloom --finish swarm --frames 60 \
-    --width 960 --height 540 --out out/quick.mp4      # first two seconds only
+just install   # install pnpm dependencies
+just dev       # live WebGPU dev server -> http://localhost:5173
+just test      # 97 Vitest unit + WGSL hygiene tests
+just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
-Python 3.13 via `uv`; dependencies are `pycairo` and `numpy` only. `ffmpeg` encodes.
+Zero UI frameworks: strict TypeScript, WebGPU (WGSL compute + render shaders), Canvas 2D aliased
+overlay, Web Audio 140 BPM synth (off by default, toggle in `Tab` debug pane), and deterministic
+in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
+
+### Controls
+- `Tab` — toggle the diagnostic & export drawer (transport, particle density, shade mode, `FLICKER`
+  toggle, `AUDIO` 140 BPM toggle, scrubber, PNG still / 5 s clip / 48 s seamless loop MP4 export)
+- `Space` — pause / resume
+- Click / device shake — mechanical isolation-chamber shock & re-lock
+- URL params: `?seed=0&transport=tracked-curved&speed=0.1:0.4&density=0.38&flicker=0`
 
 ---
 
@@ -31,58 +40,56 @@ crisp analysis superimposed.** Two layers, never confused:
 
 | | The data (the space) | The instrument (the overlay) |
 |---|---|---|
-| Medium | a fixed swarm of particles | vector text and 1px lines |
-| Colour | monochrome grey → white | a single orange |
-| Opacity | each particle fully on or off | fully on or off; no semi-transparency, no antialiasing |
-| Resolution | coarse (2×2-pixel cells at 1440p), noisy | pixel-snapped, extremely crisp |
-| Behaviour | flows, whorls, loses tracking | jitters, drops out, misclassifies |
+| Medium | a fixed GPU swarm of particles | vector text and 1px lines |
+| Colour | monochrome translucent grey → pale | a single orange (`#ff9424`) |
+| Opacity | optical-depth density capped below white (`0.78`) | fully on or off; no semi-transparency, no antialiasing |
+| Resolution | crisp coarse grid (~580 vertical viewport cells inside a `1.62×` overscanned chamber) | pixel-snapped, extremely crisp |
+| Behaviour | flows, whorls, locks tightly on crisis, loses tracking on shock | jitters, drops out, misclassifies |
 
 ### Hyperstition: allude, never explain
 - No text explains what you are seeing. Titles, taglines and didactic labels (`x+y=9`) were cut.
 - What stays is lore and measurement: zone numerals, gate cumulations (1 3 6 10 15 21 28 36 45),
-  demon names in lower case (`djynxx`), mesh crossings (`MESH-30 8::2`), bare readings, and terse
-  device codes (`CPY PTCL RSLV% FLT VEL`) rather than either words or opaque symbols.
-- Readouts such as `PHASE 4/9` and `DESCENT 7 > [5] > 1 > 7  34%` read as the device's state.
+  demon names in lower case (`djynxx`), mesh crossings (`MESH-30 8::2`), and portal-driven
+  timeloop logs (`7 > 5 > [1]`).
 - The detector's mistakes are numogrammatic: a low-confidence zone is misread as its syzygetic
-  twin (`zone_3` shows up as `zone_6`).
+  twin (`z_3` shows up as `z_6`), and portal entries classify through `[_]` / twin / `[z]`.
 
 ### Not Hollywood
-- No movie-HUD furniture: no reticles, corner brackets, leader lines or filled label plates.
-  Detections are a plain 1px box, a small `zone_7 0.87` label and a line of bare numbers, like a
-  computer-vision debug view.
+- Plain 1px computer-vision detections rather than glossy HUD furniture.
 - A little messiness in the labels is good for verité; overlaps are allowed.
 - **Labels live in the 2D screen plane.** They follow their element's position but never scale
   with the zoom: one fixed size per kind. Text never rotates; rotation acts on points, not on the
   drawing context.
 
-### Abundance and motion
-- Every zone sprouts copies of the whole, and those copies bud copies: an almost intimidating
-  abundance (≈500 live copies on screen).
-- The camera descends along the Time-Circuit current (7 → 5 → 1 → 7) and turns once per loop.
-- Particles whorl in flight and occasionally lose tracking. They should move *slowly*: fast flights
-  read as cheap.
+### Abundance, recursion, and motion
+- Post-dive rest settles with balanced sprouting across all 10 zones (mostly delicate subordinate
+  echoes, with rare ghostly larger echoes kept sparingly under 20%).
+- Across each 32-beat (8-bar) macro cycle, non-active zones die away while the active Time-Circuit
+  zone (`7 → 5 → 1 → 7`) flourishes in coherent 4-generation fractal recursion, coils smoothly over
+  Bar 8, and detonates into a 1-beat wormhole dive caught by a stiff damped spring detent.
+- Particles whorl in flight and move slowly (`0.1:0.4` by default): fast flights read as cheap.
 
 ### The numogram is arithmetic
 Geometry is derived, not decorated: syzygies sum to nine, currents are differences, gates are
 digitally reduced triangular numbers. Tests tie every drawn arrow to the arithmetic it depicts.
 
 ### Rejected along the way
-- **Amber CRT** (bloom, scanlines, chromatic offset): handsome but hackneyed. Still available as
-  `--finish crt`.
-- **Flat 1-bit dither**: the right idea (opacity as density) but no conservation, and too costly
-  to compress. Kept as `--finish dither`.
-- **Sliced optimal transport** for the swarm: theoretically tidier, visually a white dust storm.
-  Kept as `--transport sliced`.
-- **Labels scaled with the zoom** (text "in 3D"), **two-tone overlays**, **explanatory copy**.
+- **Amber CRT** (bloom, scanlines, chromatic offset): handsome but hackneyed.
+- **Flat 1-bit dither**: no particle conservation.
+- **Flow advection**: screen-fixed line rasterisation caused ±1-cell churn and grey haze.
+- **Superimposed coronal rays / synthetic vortex pull** on activating zones: looked superimposed
+  and shredded particles off the recursive branches.
+- **Labels scaled with the zoom**, **two-tone overlays**, **explanatory copy**, **auto-starting
+  audio or mid-loop gain flicker by default** (both live behind toggles in the `Tab` pane).
 
 ---
 
 ## 2. Algorithms
 
-### Model (`model.py`, `tx.py`)
+### Model (`src/core/model.ts`, `src/core/tx.ts`)
 - **Digital reduction**: repeated digit-sum to a single zone.
 - **Syzygies** `(9−z, z)`; **current** = difference; **current cycle** by following currents
-  (Time-Circuit 7 → 5 → 1, Warp 3 → 3, Plex 9 → 9).
+  (Time-Circuit `7 → 5 → 1`, Warp `3 → 3`, Plex `9 → 9`).
 - **Gates**: `Gt(n) = reduce(n(n+1)/2)`.
 - **Pandemonium**: 45 demons, one per pair `a > b`, numbered `mesh = a(a−1)/2 + b`. Only the five
   syzygetic demons are named. *The mesh formula matches Mesh-00 (1::0) and Mesh-36 (9::0) but is
@@ -90,118 +97,62 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Tic Xenotation** (Barker): `2 = ':'`, the k-th prime is `'(' tx(k) ')'`, products concatenate;
   a parser inverts it (round-trip tested to 499).
 
-### Geometry (`layout.py`)
+### Geometry (`src/core/layout.ts`)
 - The canonical upright diagram is authored in reference coordinates (zone centres, current and
-  gate Béziers), rotated 90° counter-clockwise (Warp left, Plex right) and fitted to the frame.
+  gate Béziers), rotated 90° counter-clockwise (Warp left, Plex right) and fitted to landscape or
+  portrait frames (`16:9`, `16:10`, `21:9`, `9:16`).
 - Paths are polylines sampled by arc length, trimmed to zone discs.
-- Tests: each current starts at its syzygy and ends on the zone its difference names; each gate
-  runs from `n` to `Gt(n)`, at 16:9, 16:10 and 21:9.
 
-### Seamless looping (`anim.py`)
-- Every frame is a function of loop phase `t ∈ [0, 1)` (or, for the swarm, of the state left by
-  the previous frame; see below).
+### Seamless looping (`src/core/anim.ts`)
+- Every frame is a function of loop phase `t ∈ [0, 1)` over `LOOP_SECONDS = 48` (`112` beats at
+  `140 BPM`, `1440` exact frames at `30 fps`).
 - All motion uses whole numbers of cycles per loop (`wave`, `osc`, `travel` reject non-integers).
-- Pseudo-randomness is hashed from `(seed, frame mod n, …)`; never `random` without a seed.
-- Tests: `frame(N) == frame(0)` pixel for pixel; the seam step is no larger than other steps of the
-  same kind.
+- Pseudo-randomness is hashed via `hnoise(seed, …)`; never `Math.random()`.
 
-### Recursive zoom (`droste.py`)
-- Each zone is a lens holding a **tanh fisheye** of the whole:
-  `Φλ(v) = λ·tanh(|v|/λ)·v/|v|` (identity near 0, saturating at radius λ; not conformal, since no
-  conformal map takes the plane into a disc).
-- A **descent** into zone `n` uses progress `g ∈ [0, 1)`:
-  - visible size grows exponentially, `size(g) = size0·(R/size0)^g`;
-  - the fisheye relaxes, `λ(g) = λrest/(1−g)` (→ identity);
-  - the scale `s` is chosen so the copy's extent is `size(g)`;
-  - the centre slides to the diagram centre in proportion to the growth;
-  - the outer world zooms by `Z = size/size0`, a true camera zoom.
-- What is drawn depends only on **screen-space lens size**, never on recursion depth, so the end of
-  one descent is exactly the start of the next.
-- Tests: starts as the resting miniature, ends at the identity, the copy never leaves the outer
-  lens rim, and size grows monotonically.
+### Recursive zoom (`src/core/droste.ts`)
+- Each zone holds a **tanh fisheye** miniature of the whole:
+  `Φλ(v) = λ·tanh(|v|/λ)·v/|v|`, canted to preview the next stage orientation ~36° shy.
+- A **descent** into zone `n` uses log-magnification depth `g ∈ [0, 1)`:
+  - `size(g) = size0·(R/size0)^g`, `λ(g) = λrest/(1−g)` (relaxing smoothly to identity);
+  - `outer` zooms by `Z = size/size0` while rotating rigidly alongside `child`.
+- Visibility and detail thresholds are decided purely from **screen-space size**, never recursion
+  depth, so the end of one descent matches the start of the next.
 
-### Bloom (`bloom.py`)
-- Each `(zone, slot)` emits a whole number of sprouts per loop (5, 6 and 7). Emission `k` gets
-  direction, curl, length, size and spin from a hash, and `k` wraps after one loop, so the garden is
-  exactly periodic without ever looking cyclic.
-- Stems are quadratic Béziers with ease-out growth. The copy is a **stamp**: fisheye geometry
-  precomputed once, then placed by a rotation and scale.
-- Second-generation **buds** use 9 and 11 per loop.
-- Sprout opacity ramps with the on-screen scale of the copy that owns it, so resting miniatures
-  carry none and a descent starts without a pop.
-- **Camera**: angle = ½ steady spin + ½ spiral through the dives, exactly one turn per loop; a
-  transform helper reports local rotation so dial ticks turn with the world.
+### Bloom, crisis recursion, Kalman tracking & physical detent (`src/core/bloom.ts`)
+- **Macro cycle**: 3 dives closing `[7, 5, 1]` over `[48, 32, 32]` beats (Dive 0 includes a 16-beat
+  cold-boot / recognition intro; Dives 1–2 are pure 32-beat / 8-bar cycles).
+- **4-generation crisis recursion**: Bar 1 settles with balanced whole-system sprouting. Across
+  Bars 2–7 non-active zones atrophy while the active node grows coherent, per-frond-salted
+  4-generation trees (`Gen 1 → Gen 2 → Gen 3 → Gen 4`) branching from peripheral stamp vertices.
+  Across Bar 8 (`beatsBeforeLaunch: 4 → 0`) the entire 4-generation crown smoothly coils inward
+  below `TRACK_R` before the 1-beat dive launches out of it.
+- **Physical dive + stiff spring catch**: `diveCurve` runs a rapid-accel / rapid-decel transit in
+  log-depth `g` arriving at `g = 1` with nonzero impact velocity `DIVE_IMPACT_VEL = 0.36 / beat`.
+  `landingBounce(b)` is the exact unit-impulse response of a stiff damped harmonic oscillator
+  (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.30`), matched $C^1$ in log-scale and twist
+  velocity across the landing and returning to exact `0` at `b = 0` for seam closure.
+- **Heavy 2D Kalman camera**: `swarm_step.wgsl` reduces the live intensity-weighted ($\text{prio}^2$)
+  center of mass of active particles in chamber space (`1.62×` overscanned chamber). A constant-velocity
+  `KalmanTracker2D` (`predict` every tick, `update` only on fresh async GPU packets) tracks that
+  center of mass 1:1 — naturally drifting from centre at rest to centering the active node by Bar 8
+  without fake pan multipliers. Post-swarm camera projection runs in `swarm_display.wgsl`, so camera
+  pan/zoom/twist/bounce causes zero swarm raster churn.
 
-### Finishes (`post.py`)
-- **crt**: box-blur bloom (cumsum box filter, two passes, downsampled), chromatic offset,
-  scanlines, grain keyed to frame mod n.
-- **dither**: binary pixels; each 2×2 cell's threshold re-rolls with its own period, a divisor of
-  the loop length, so the static reorders gradually and still loops.
-- **swarm**: packs full-strength colour and a priority byte (brightness incl. glow) for the swarm.
+### WebGPU scene & particle swarm (`src/gpu/`)
+- **Scene renderer (`sceneRenderer.ts`, `scene.wgsl`, `postShaders.ts`)**: evaluates nested `XfOp`
+  stacks on GPU into an offscreen priority texture, then runs 4× downsample + tight/wide box blur +
+  priority combine.
+- **100% GPU-resident swarm (`swarmEngine.ts`, `swarm_*.wgsl`)**:
+  - `tracked-curved` default transport: histogram cutoff selection → local 4-cell tracking claims →
+    stream compaction → GPU radix sort by Hilbert key → Hilbert pairing → curved whorl + capture-zone
+    integration → 3×3 optical-depth density splat (`swarm_display.wgsl`).
+  - Live double-buffered async telemetry exposes resolved/flying counts per zone, live $\text{prio}^2$
+    centroid, and diagnostic invariants (`VIS / FLY / PRK`, `NEG / LST / OOB / DRK`).
 
-### The swarm (`particles.py`, `swarmrender.py`)
-- **Budget**: 150,000 particles on a 1280×720 grid of 2×2-pixel cells.
-- **Targets**: each frame, the N highest-priority cells; priority is brightness plus a fixed
-  per-cell noise, so dim regions take a stable dithered subset. Bright structure always fills
-  first; the remainder dissolves into glow. Spare particles park invisibly.
-- **Transport** (Hilbert, the default):
-  - particles on surviving targets stay put;
-  - freed particles are paired with newly needed cells in **Hilbert-curve order**, which
-    preserves locality;
-  - they fly with ease-out and a speed limit scaled by `--particle-speed`: one value for the whole
-    swarm, or `LO:HI` to give each particle its own speed (log-uniform), so slow drift and fast
-    darts mix.
-- **Local tracking**: before any long-range pairing, a freed particle claims the nearest free
-  target within 4 cells (visible cells before parking spots) and steps straight there. Lines and
-  rings drifting under the camera stay crisp at any particle speed, so slow flights don't cost
-  structure. Limit: a line sliding *along* its own length frees cells at its tail that are far from
-  the cells needed at its head, so its leading end resolves over several frames.
-- **Capture zone**: within 16 cells of its target a particle closes at least 60% of the gap per
-  frame, so slow particles can't trail a line moving under the camera (which piled them into grey
-  bands). Far reservations on visible cells are given up only when a nearby particle claims the
-  cell, so flights keep their destinations and the swarm doesn't drift into a low-structure
-  steady state over long runs.
-- **Whorl**: the in-flight heading is rotated by up to ≈60° by a smooth swirl field (a sum of
-  sinusoids evolving with loop phase) plus a small fixed per-particle bias, so neighbouring paths fan
-  out into flowing streams instead of stacking into ridges. The rotation fades to zero over the last cells, so particles
-  still land exactly.
-- **Losing tracking**: about every 2 s, deterministically, a disc of resolved particles drops its
-  targets, bursts outward on a spin with a decaying velocity, then is re-acquired.
-- **Stateful rendering**:
-  - scene frames render in parallel (`multiprocessing.Pool.imap`, ordered) and stream into a
-    single sequential swarm;
-  - a warm-up on the tail of the loop precedes recording;
-  - to close the loop, the state at frame 0 is recorded, and over the final ½ s each particle
-    slides onto its Hilbert-rank-matched start particle;
-  - stills simulate the three seconds before their moment, at the true loop phase.
+### Overlay (`src/overlay/glitch.ts`, `src/overlay/overlayRenderer.ts`)
+- Pixel-snapped, opaque `#ff9424` 1px boxes, graph edges, and upright screen-plane text on a
+  separate Canvas 2D layer driven by live GPU zone telemetry (confidence = `resolved / (resolved + flying)`).
 
-### Overlay (`swarmrender.py`)
-- In swarm mode the scene **captures** text and zone/sprout anchors as drawing operations instead
-  of rasterising them, so text never consumes particles.
-- **Labels**: one fixed screen size per role (zone, gate, demon, mesh), shown only once the
-  labelled element is big enough on screen.
-- **Measurements** from the live swarm, per zone: resolved particles in the lens, coverage, and
-  particles in flight nearby.
-- **YOLO-style glitches**:
-  - confidence = `resolved / (resolved + in flight)`;
-  - low confidence brings jitter, dropout and syzygetic-twin misreads;
-  - glitches are held for 2 frames and are deterministic in `(seed, zone, frame)`;
-  - sprout copies draw occasional spurious `copy.Z4` boxes.
-- **Rendering**: cairo with antialiasing off, 1px lines snapped to pixel centres, full font
-  hinting, black knockouts behind text. The video is encoded `yuv444p` so the orange edges don't
-  bleed.
-
-### Earlier scenes (still runnable)
-- `--scene flat`: the canonical diagram in amber CRT, the first wallpaper.
-- `--scene orbit`: a 3D sketch in which height encodes the arithmetic, `y ∝ z − 4.5`, so syzygies
-  are mirror pairs through the plane y = 0. The Time-Circuit is a ring around the Plex axis.
-- `--scene zoom`: the recursive descent without sprouts.
-
----
-
-## Wallpaper
-
-GNOME on Wayland: install the Hanabi extension on the host (this repo is worked on from a toolbox
-container) and point it at the rendered `.mp4`. The swarm movie is ≈570 MB at CRF 20 and 4:4:4.
-For lighter playback, re-encode at a higher CRF, or as 4:2:0 so GNOME can use hardware decoding
-(slightly softer orange edges).
+### Export (`src/export/exporter.ts`)
+- Deterministic offline WebGPU render-and-capture for PNG stills, 5 s clips, and seamless 48 s MP4
+  loops (with Hilbert-matched end-to-start particle loop closure) via WebCodecs + `mp4-muxer`.
