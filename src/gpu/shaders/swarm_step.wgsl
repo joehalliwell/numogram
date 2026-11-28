@@ -32,8 +32,8 @@ struct StepUniforms {
   wormholeX: f32,
   wormholeZoom: f32,
   wormholeRot: f32,
-  _padE: u32,
-  _padF: u32,
+  wormholePrevY: f32,
+  wormholePrevX: f32,
 };
 
 struct ZoneAnchorGpu {
@@ -226,9 +226,12 @@ fn step_and_scatter(
     // Phase B (wormholeZoom > 1.0001): camera punches THROUGH the singularity — outer shell whips
     // radially past the viewport edges (and wraps straight back into the inner core) while the dense
     // inner core stays concentrated well within the frame ready to relax out on Beat 1.
-    if (abs(u.wormholeZoom - 1.0) > 0.0001 || abs(u.wormholeRot) > 0.0001) {
-      let wCenter = vec2<f32>(u.wormholeY, u.wormholeX);
-      let rel = p - wCenter;
+    let wCenter = vec2<f32>(u.wormholeY, u.wormholeX);
+    let wPrev = vec2<f32>(u.wormholePrevY, u.wormholePrevX);
+    if (abs(u.wormholeZoom - 1.0) > 0.0001 || abs(u.wormholeRot) > 0.0001 ||
+        any(abs(wCenter - wPrev) > vec2<f32>(0.0001))) {
+      // Exact frame-to-frame map of the moving singularity: wPrev -> wCenter, so the dense mass rides it.
+      let rel = p - wPrev;
       let cr = cos(u.wormholeRot);
       let sr = sin(u.wormholeRot);
       let rotRel = vec2<f32>(cr * rel.x + sr * rel.y, -sr * rel.x + cr * rel.y);

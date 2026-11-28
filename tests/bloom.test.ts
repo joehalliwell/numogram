@@ -882,4 +882,47 @@ describe("bloom garden and scene", () => {
     expect(fDivePunch.wormhole).not.toBeNull();
     expect(fDivePunch.wormhole!.zoomRatio).toBeGreaterThan(1.08);
   });
+  it("carries the dense mass with the moving singularity so the dive passes straight through it", () => {
+    // The singularity sweeps up to ~90 cells/frame across the chamber during the 1-beat dive
+    // (pan unwinds to chamber centre), far beyond the ~2 cells/frame particle tracking ceiling.
+    // The wormhole flow must therefore be the exact frame-to-frame map of the singularity:
+    // p' = w + zoomRatio * R * (p - wPrev), so a mass sitting on it rides it to screen centre.
+    const A = 16 / 9;
+    const N = 1440;
+    const scene = new BloomScene(0);
+    for (let seg = 0; seg < 3; seg++) {
+      const target = ROUTE[seg % ROUTE.length];
+      const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
+      const kLaunch = Math.floor((SEG_BOUNDS[seg] + SEG_HOLDS[seg] * span) * N);
+      const gAt = (k: number) => diveCurve((k / N - SEG_BOUNDS[seg]) / span, SEG_HOLDS[seg]);
+      let k = kLaunch;
+      while (gAt(k + 1) <= 0) k++;
+      const hold = scene.buildFrame(k / N, k, A, 1, false);
+      const node = hold.zoneAnchors.find((z) => z.zone === target && z.chamberX !== undefined)!;
+      let m: [number, number] = [node.chamberX!, node.chamberY!];
+      let last = hold;
+      for (k = k + 1; gAt(k) > 0 && gAt(k) < 1; k++) {
+        const f = scene.buildFrame(k / N, k, A, 1, false);
+        const w = f.wormhole;
+        expect(w).not.toBeNull();
+        const px = w!.prevX ?? w!.x;
+        const py = w!.prevY ?? w!.y;
+        const c = Math.cos(w!.rotDelta);
+        const sn = Math.sin(w!.rotDelta);
+        const rx = m[0] - px;
+        const ry = m[1] - py;
+        m = [w!.x + w!.zoomRatio * (c * rx - sn * ry), w!.y + w!.zoomRatio * (sn * rx + c * ry)];
+        expect(Math.hypot(m[0] - w!.x, m[1] - w!.y)).toBeLessThan(1e-6);
+        last = f;
+      }
+      // ...and the camera's screen centre lands on the mass (within plunge judder)
+      const ci = last.cameraInv;
+      const det = ci.m00 * ci.m11 - ci.m01 * ci.m10;
+      const dx = m[0] - ci.tx;
+      const dy = m[1] - ci.ty;
+      const sx = (ci.m11 * dx - ci.m01 * dy) / det - 0.5 * A;
+      const sy = (-ci.m10 * dx + ci.m00 * dy) / det - 0.5;
+      expect(Math.hypot(sx, sy)).toBeLessThan(0.02);
+    }
+  });
 });

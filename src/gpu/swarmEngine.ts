@@ -706,6 +706,8 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     f32[27] = wh ? toGridX(wh.x) : 0.0;
     f32[28] = wh ? wh.zoomRatio : 1.0;
     f32[29] = wh ? wh.rotDelta : 0.0;
+    f32[30] = wh ? toGridY(wh.prevY) : 0.0;
+    f32[31] = wh ? toGridX(wh.prevX) : 0.0;
     this.device.queue.writeBuffer(this.stepUniBuf, 0, stepAb);
 
     const wgCells = Math.ceil(this.cells / 256);

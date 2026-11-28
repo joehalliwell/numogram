@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 99 Vitest unit + WGSL hygiene tests
+just test      # 100 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -137,6 +137,10 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   center of mass 1:1 — naturally drifting from centre at rest to centering the active node by Bar 8
   without fake pan multipliers. Post-swarm camera projection runs in `swarm_display.wgsl`, so camera
   pan/zoom/twist/bounce causes zero swarm raster churn.
+- **Pass-through wormhole flow**: during the dive the singularity sweeps tens of cells/frame through
+  chamber space (the pan unwinds to centre), far past the tracking ceiling. The flow is therefore the
+  exact frame-to-frame map `p' = w + zoomRatio·R·(p − w_prev)`, starting on the first dive frame, so
+  the dense mass rides the singularity and the camera passes straight through it.
 
 ### WebGPU scene & particle swarm (`src/gpu/`)
 - **Scene renderer (`sceneRenderer.ts`, `scene.wgsl`, `postShaders.ts`)**: evaluates nested `XfOp`

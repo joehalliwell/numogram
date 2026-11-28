@@ -938,6 +938,21 @@ export class BloomScene implements Scene {
     };
   }
 
+  /** Chamber-space dive singularity at phase t (the target node during holds). */
+  private diveCentre(t: number, frameIdx: number, trackedCentroid?: Vec2): Vec2 {
+    const d = this.descent(t);
+    const stage = this.stagePose(d.seg, d.g);
+    const { sceneZoom, zoomPivot } = this.camera(
+      t, frameIdx, d.seg, d.u, d.pre, d.lock, d.target, d.g, stage.xf, true, trackedCentroid,
+    );
+    const q = d.g > 0.0 ? this.zoom.params(d.g, d.target).q : this.lay.pos[d.target];
+    const w = stage.xf.pt(q);
+    return [
+      zoomPivot[0] + sceneZoom * (w[0] - zoomPivot[0]),
+      zoomPivot[1] + sceneZoom * (w[1] - zoomPivot[1]),
+    ];
+  }
+
   buildFrame(
     tInput: number,
     frameIdx: number,
@@ -1024,10 +1039,13 @@ export class BloomScene implements Scene {
       const dtStep = 1 / (LOOP_SECONDS * 30);
       const tPrev = (((t - dtStep) % 1) + 1) % 1;
       const dPrev = this.descent(tPrev);
-      if (dPrev.seg === seg && dPrev.g > 0.0) {
+      if (dPrev.seg === seg) {
         const prevStage = this.stagePose(seg, dPrev.g);
         const pCur = this.zoom.params(g, target);
         const qWorld = zoomStageXf.pt(pCur.q);
+        // The singularity sweeps tens of cells/frame through chamber space as the pan unwinds;
+        // carrying prev -> current keeps the dense mass riding it (incl. the first dive frame).
+        const qPrev = this.diveCentre(tPrev, frameIdx - 1, trackedCentroid);
         const zoomRatio =
           g <= 0.48
             ? 0.76 + 0.08 * (g / 0.48)
@@ -1039,6 +1057,8 @@ export class BloomScene implements Scene {
         wormhole = {
           x: qWorld[0],
           y: qWorld[1],
+          prevX: qPrev[0],
+          prevY: qPrev[1],
           zoomRatio,
           rotDelta,
         };

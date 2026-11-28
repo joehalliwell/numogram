@@ -121,6 +121,9 @@ export interface TargetPull {
 export interface WormholeFlow {
   readonly x: number;
   readonly y: number;
+  /** Previous frame's singularity centre (chamber space): the flow maps prev -> (x, y) exactly. */
+  readonly prevX: number;
+  readonly prevY: number;
   readonly zoomRatio: number;
   readonly rotDelta: number;
 }
