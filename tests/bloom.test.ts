@@ -5,6 +5,7 @@ import {
   CHAMBER_OVERSCAN,
   ACQUIRE_BEATS,
   ACTIVE_HANDOVER,
+  ACTIVE_LAG_BEATS,
   HANDOVER_BEATS,
   FORM_LAG,
   DIVE_IMPACT_VEL,
@@ -1358,7 +1359,9 @@ describe("bloom garden and scene", () => {
       if (f.wormhole?.kind === "dive") expect(act[0].zone).toBe(ROUTE[seg]);
       else {
         // Hands over from the zone we came through to the new target halfway through the segment
-        const half = ACTIVE_HANDOVER * (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS + HANDOVER_BEATS / 2;
+        // The reticle lags the crisis, as if inferring it from the flow
+        const half =
+          ACTIVE_HANDOVER * (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS + HANDOVER_BEATS / 2 + ACTIVE_LAG_BEATS;
         expect(Number.isFinite(half)).toBe(true);
         if (b < half - 0.1) expect(act[0].zone).toBe(ROUTE[(seg + 2) % 3]);
         else if (b > half + 0.1) expect(act[0].zone).toBe(ROUTE[seg]);
@@ -1461,6 +1464,10 @@ describe("bloom garden and scene", () => {
       check(10, exit, target);
       check(h0 - 0.5, exit, target);
       check(h0 + HANDOVER_BEATS + 0.25, target, exit);
+      // ...but the active reticle is still analysing the flow: it stays on the exit zone a moment longer
+      const lagged = at(h0 + HANDOVER_BEATS + 0.25);
+      expect(ACTIVE_LAG_BEATS).toBeGreaterThan(0.75);
+      expect(lagged.zoneAnchors.find((a) => a.active)?.zone).toBe(exit);
       // Mid-crossfade the suction glides between the two
       const mid = at(h0 + HANDOVER_BEATS / 2);
       const pe = mapWhole(mid.wholes[0].ops, lay.pos[exit]);

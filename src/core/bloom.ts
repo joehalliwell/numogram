@@ -53,7 +53,8 @@ export const ACQUIRE_BEATS = 4.0; // post-landing tracking acquisition spreads f
 export const TRACK_RAMP_START = 0.0;  // tracking fades in from the landing frame (eased out, so the
 export const TRACK_RAMP_BEATS = 2.0;  // strongest structure shows at once and the rest fills in over 2 beats)
 export const ACTIVE_HANDOVER = 0.75; // fraction of a segment at which the crisis hands over to the new target
-export const HANDOVER_BEATS = 2.0; // crisis crossfade from the exit zone to the new target at ACTIVE_HANDOVER
+export const HANDOVER_BEATS = 2.0;
+export const ACTIVE_LAG_BEATS = 1.5; // the active reticle follows the crisis this late (flow analysis) // crisis crossfade from the exit zone to the new target at ACTIVE_HANDOVER
 export const FOCUS_ENGAGE_BEATS = 2.5; // tracking focus-pull zoom engages over this long once emergence is done
 export const ACQUIRE_SOFT = 0.06;  // acquisition front softness (layout units)
 export const EXPAND_START = 0.5;   // unfurl begins as the black quench lifts...
@@ -1328,8 +1329,10 @@ export class BloomScene implements Scene {
     const crisisXh = g > 0.0 ? 1.0 : this.crisisX(seg, u, allowBounce);
     const crisisW = (z: number) => (z === exitZone ? 1.0 - crisisXh : 0.0) + (z === target ? crisisXh : 0.0);
     const crisisZone = crisisXh < 0.5 ? exitZone : target;
-    // The active zone (none during startup) is the crisis zone: the dive target while diving
-    const activeZone: number | null = inBoot ? null : crisisZone;
+    // The active zone (none during startup) is the crisis zone as the overlay infers it from the flow:
+    // it lags the real crisis by ACTIVE_LAG_BEATS. The dive target while diving.
+    const laggedX = this.crisisX(seg, u - ACTIVE_LAG_BEATS / SEG_BEATS[seg], allowBounce);
+    const activeZone: number | null = inBoot ? null : g > 0.0 ? target : laggedX < 0.5 ? exitZone : target;
     const flareCurIdx = SYZYGIES.findIndex((s) => current(s) === crisisZone);
 
     // During a dive the outer dive-target box carries the active reticle until it outgrows the screen
