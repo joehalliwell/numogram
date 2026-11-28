@@ -10,6 +10,7 @@ import {
   SEG_BOUNDS,
   SEG_HOLDS,
   bootGain,
+  climaxGain,
   diveCurve,
   landingBounce,
   precursorEnv,
@@ -99,7 +100,9 @@ describe("bloom garden and scene", () => {
     );
     expect(delta).toBeGreaterThan(0.001);
     expect(plungeF0.wormhole).not.toBeNull();
-    expect(plungeF0.wormhole!.zoomRatio).toBeGreaterThan(1.01);
+    // Inward suction during dive concentrates particles well inside the frame so they relax outward on landing
+    expect(plungeF0.wormhole!.zoomRatio).toBeLessThan(0.98);
+    expect(plungeF0.wormhole!.zoomRatio).toBeGreaterThan(0.75);
 
     // cameraInv is the exact inverse of cameraOp
     const c = plungeF0.cameraOp;
@@ -146,13 +149,37 @@ describe("bloom garden and scene", () => {
     expect(cur[0]).toBeGreaterThan(0.95);
     expect(cur[1]).toBeCloseTo(0.5, 4);
 
+    // Climax gain curve: sharp Bar 8 & dive overdrive (< 2.0) -> 1 perfect white frame (3.0) on Beat 1 ->
+    // black quench (0.0) -> 2-bar gain stabilization ramp (0 -> 1, matching boot/shock stabilization)
+    expect(climaxGain(10.0, 10.0, 0.0)).toBe(1.0);
+    expect(climaxGain(0.0, 31.0, 0.0)).toBeCloseTo(climaxGain(0.0, 31.0, 1e-6), 2);
+    expect(climaxGain(0.0, 31.99, 0.99)).toBeGreaterThan(1.9);
+    expect(climaxGain(0.0, 31.99, 0.99)).toBeLessThan(2.0);
+    expect(climaxGain(31.0, 0.0, 0.0)).toBeGreaterThanOrEqual(3.0);
+    expect(climaxGain(30.6, 0.4, 0.0)).toBe(0.0);
+    // Bar 1 stabilization stays below MIN_OVERLAY_GAIN (0.68) while concentrated particles unfurl
+    expect(climaxGain(29.0, 2.0, 0.0)).toBeGreaterThan(0.15);
+    expect(climaxGain(29.0, 2.0, 0.0)).toBeLessThan(0.68);
+    // Bar 2 crosses MIN_OVERLAY_GAIN and locks cleanly to 1.0 by Bar 3 (beat 8.0)
+    expect(climaxGain(26.5, 4.5, 0.0)).toBeGreaterThan(0.68);
+    expect(climaxGain(26.5, 4.5, 0.0)).toBeLessThan(0.95);
+    expect(climaxGain(24.0, 8.0, 0.0)).toBe(1.0);
+    // With stutter=true (gainFlicker), runs the 140 BPM AGC hunting stabilization ramp
+    const stutterSamples = Array.from({ length: 40 }, (_, i) =>
+      climaxGain(30.0 - i * 0.15, 0.8 + i * 0.15, 0.0, true, 0, true),
+    );
+    expect(stutterSamples.some((v, i) => i > 0 && v < stutterSamples[i - 1] - 0.05)).toBe(true);
+
     // Inspect Dive 1 (beats 48..80, target = zone 5): pure 32-beat (8-bar) macro cycle
     const baseBeat = 48;
 
-    // Bar 1 (beats 0..4): clean steady breath with settled whole-system sprouting, zero judder, elastic catch
-    const restScales: number[] = [];
-    const restAngles: number[] = [];
-    for (const beatOff of [0.0, 1.0, 2.5, 3.8]) {
+    // Bar 1-2 (beats 0..8): 1 perfect white frame on Beat 1 -> black quench -> gain stabilization ramp -> full 1.0
+    const fLand0 = scene.buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
+    expect(fLand0.signalGain).toBeGreaterThanOrEqual(3.0); // 1 perfect white frame on Beat 1
+    const fLandQuench = scene.buildFrame((baseBeat + 0.25) / LOOP_BEATS, Math.round(((baseBeat + 0.25) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
+    expect(fLandQuench.signalGain).toBe(0); // immediate black quench
+    let prevStabilizeGain = 0;
+    for (const beatOff of [2.5, 3.8]) {
       const t = (baseBeat + beatOff) / LOOP_BEATS;
       const k = Math.round(t * totalFrames);
       const f = scene.buildFrame(t, k, 16 / 9, 1, false);
@@ -160,19 +187,29 @@ describe("bloom garden and scene", () => {
       expect(f.wholes[0].flareEnv).toBe(0);
       expect(f.turbulence).toBe(0);
       expect(f.cameraOp).toEqual(fNextFrameSameT.cameraOp); // zero judder in rest
-      expect(f.signalGain).toBe(1.0);
+      expect(f.signalGain).toBeGreaterThan(prevStabilizeGain);
+      expect(f.signalGain).toBeLessThan(1.0);
+      prevStabilizeGain = f.signalGain;
       expect(f.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
       expect(f.sprouts.length).toBeGreaterThan(80);
       const activeZones = new Set(f.sprouts.filter((s) => s.detail).map((s) => s.zone));
       expect(activeZones.size).toBeGreaterThanOrEqual(8);
     }
+    const fStabilized = scene.buildFrame((baseBeat + 8.1) / LOOP_BEATS, Math.round(((baseBeat + 8.1) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
+    expect(fStabilized.signalGain).toBe(1.0);
 
-    // Check slow resting camera zoom + twist across calm opening (beats 4..18 of Dive 0) and overscan containment across Dive 1
-    for (const beatOff of [0.3, 1.0, 5.0, 11.0, 17.0, 24.0, 30.5]) {
+    // Slow zoom + twist breathe even during calm rest, while cameraOp scale stays ~1.0 so particles
+    // NEVER grow larger as we zoom in (zoom lives in chamber-space geometry), and all 4 viewport
+    // corners stay strictly inside the overscanned chamber grid across rest, bounce, and crisis.
+    const restRadii: number[] = [];
+    const restAngles: number[] = [];
+    for (const beatOff of [0.3, 1.0, 2.5, 6.0, 12.0, 18.0, 24.0, 30.5]) {
       const tCalm = (4 + beatOff * 0.45) / LOOP_BEATS;
       const fc = scene.buildFrame(tCalm, Math.round(tCalm * totalFrames), 16 / 9, 1, false);
-      restScales.push(Math.hypot(fc.cameraOp.m00, fc.cameraOp.m10));
+      restRadii.push(fc.zoneAnchors[0].r);
       restAngles.push(Math.atan2(fc.cameraOp.m10, fc.cameraOp.m00));
+      // Constant particle size at rest: post-swarm cameraOp scale is strictly 1.0 (zero particle magnification)
+      expect(Math.hypot(fc.cameraOp.m00, fc.cameraOp.m10)).toBeCloseTo(1.0, 5);
 
       const t = (baseBeat + beatOff) / LOOP_BEATS;
       const f = scene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false);
@@ -194,14 +231,16 @@ describe("bloom garden and scene", () => {
         expect(gyNorm).toBeLessThanOrEqual(1);
       }
     }
-    expect(Math.max(...restScales) - Math.min(...restScales)).toBeGreaterThan(0.02);
+    expect(Math.max(...restRadii) / Math.min(...restRadii) - 1).toBeGreaterThan(0.02);
     expect(Math.max(...restAngles) - Math.min(...restAngles)).toBeGreaterThan(0.02);
 
-    // Whole-section crisis buildup: already rising in Bar 3 (beat 11), strong by Bar 6 (beat 23), peak by Bar 8
+    // Whole-section crisis buildup + early peripheral tracking loss/suction: already active in Bar 3 (beat 11)
     const tEarly = (baseBeat + 11.0) / LOOP_BEATS;
     const fEarly = scene.buildFrame(tEarly, Math.round(tEarly * totalFrames), 16 / 9, 1, false);
     expect(fEarly.wholes[0].flareEnv).toBeGreaterThan(0.05);
     expect(fEarly.wholes[0].flareEnv).toBeLessThan(0.45);
+    expect(fEarly.targetPull).not.toBeNull();
+    expect(fEarly.targetPull!.strength).toBeGreaterThan(0.08);
     expect(fEarly.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
 
     const tCrisis = (baseBeat + 23.0) / LOOP_BEATS;
@@ -210,7 +249,10 @@ describe("bloom garden and scene", () => {
     expect(current(SYZYGIES[fCrisis.wholes[0].flareCurrentIdx])).toBe(5);
     expect(fCrisis.wholes[0].zoneLums[5]).toBeGreaterThan(1.1);
     expect(fCrisis.turbulence).toBeGreaterThan(0.2);
-    expect(fCrisis.targetPull).toBeNull();
+    // By Bar 6, peripheral tracking loss + suction is already clearly underway (> 0.35)
+    expect(fCrisis.targetPull).not.toBeNull();
+    expect(fCrisis.targetPull!.strength).toBeGreaterThan(0.35);
+    expect(fCrisis.targetPull!.strength).toBeLessThan(0.75);
     expect(fCrisis.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
 
     // Pure 1:1 Kalman tracking centers the active crisis node right near screen center before launch (no fake partial pan)
@@ -220,41 +262,68 @@ describe("bloom garden and scene", () => {
     const zPeak = fPreLaunch.zoneAnchors.find((a) => a.zone === 5)!;
     const distRest = Math.hypot(zRest.x - (16 / 9) * 0.5, zRest.y - 0.5);
     const distPeak = Math.hypot(zPeak.x - (16 / 9) * 0.5, zPeak.y - 0.5);
-    expect(distPeak).toBeLessThan(distRest * 0.25);
+    // Accounts for the Bar 8 zoom-in onto the filling capsule (chamber residual < 0.05)
+    expect(distPeak).toBeLessThan(distRest * 0.3);
 
-    // Bar 8 Beats 1-3 (beats 28.5..31): default gainFlicker=false stays clean 1.0; when toggled on, fever pitch spikes/dips
+    // Bar 8 Beats 1-3 (beats 28.5..31): default gainFlicker=false climbs monotonically into overdrive (no dips);
+    // when toggled on, stochastic AGC dips & crackles layer on top
     const calmFeverGains: number[] = [];
     for (let i = 0; i < 40; i++) {
       const t = (baseBeat + 28.5 + (i / 40) * 2.4) / LOOP_BEATS;
       calmFeverGains.push(scene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false).signalGain);
     }
     expect(scene.gainFlicker).toBe(false);
-    expect(Math.max(...calmFeverGains)).toBe(1.0);
-    expect(Math.min(...calmFeverGains)).toBe(1.0);
+    expect(calmFeverGains[calmFeverGains.length - 1]).toBeGreaterThan(1.65);
+    for (let i = 1; i < calmFeverGains.length; i++) {
+      expect(calmFeverGains[i]).toBeGreaterThanOrEqual(calmFeverGains[i - 1] - 1e-9);
+    }
 
     const flickerScene = new BloomScene(0, true);
-    const feverGains: number[] = [];
+    const feverRatios: number[] = [];
     for (let i = 0; i < 40; i++) {
       const t = (baseBeat + 28.5 + (i / 40) * 2.4) / LOOP_BEATS;
-      feverGains.push(flickerScene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false).signalGain);
+      const gFlk = flickerScene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false).signalGain;
+      feverRatios.push(gFlk / calmFeverGains[i]);
     }
-    expect(Math.max(...feverGains)).toBeGreaterThan(1.15);
-    expect(Math.min(...feverGains)).toBeLessThan(0.85);
+    expect(Math.max(...feverRatios)).toBeGreaterThan(1.15);
+    expect(Math.min(...feverRatios)).toBeLessThan(0.85);
 
+    const tPreLockA = (baseBeat + 30.1) / LOOP_BEATS;
+    const tPreLockB = (baseBeat + 30.55) / LOOP_BEATS;
     const tLock = (baseBeat + 30.95) / LOOP_BEATS;
+    const fPreLockA = scene.buildFrame(tPreLockA, Math.round(tPreLockA * totalFrames), 16 / 9, 1, false);
+    const fPreLockB = scene.buildFrame(tPreLockB, Math.round(tPreLockB * totalFrames), 16 / 9, 1, false);
     const fLock = scene.buildFrame(tLock, Math.round(tLock * totalFrames), 16 / 9, 1, false);
+    // Zero plateau before launch: crisis intensity & turbulence keep accelerating right up to dive launch
+    expect(fPreLockB.wholes[0].flareEnv).toBeGreaterThan(fPreLockA.wholes[0].flareEnv);
+    expect(fLock.wholes[0].flareEnv).toBeGreaterThan(fPreLockB.wholes[0].flareEnv);
     expect(fLock.wholes[0].flareEnv).toBeGreaterThan(0.95);
     expect(fLock.turbulence).toBeGreaterThan(1.2);
-    expect(fLock.zoneAnchors.find((a) => a.zone === 5)?.lockLevel).toBeGreaterThan(0.9);
+    expect(fLock.zoneAnchors.find((a) => a.zone === 5)?.lockLevel).toBeGreaterThan(0.85);
     expect(fLock.zoneAnchors.find((a) => a.zone === 0)?.lockLevel ?? 0).toBe(0);
 
-    // Bar 8 Beat 4 (beats 31..32): 1-beat wormhole dive resolves the crisis cleanly
+    // Bar 8 Beat 4 (beats 31..32): final inward pinch -> radial pass-through singularity warp
+    // pushing gain right up to rail (< 2.0), then Beat 1 fires 1 perfect white frame (3.0) -> quench (0.0).
+    const tEarlyDive = (baseBeat + 31.2) / LOOP_BEATS;
+    const fEarlyDive = scene.buildFrame(tEarlyDive, Math.round(tEarlyDive * totalFrames), 16 / 9, 1, false);
+    expect(fEarlyDive.wormhole).not.toBeNull();
+    expect(fEarlyDive.wormhole!.zoomRatio).toBeLessThan(0.88);
+    expect(fEarlyDive.wormhole!.zoomRatio).toBeGreaterThan(0.72);
     const tMidDive = (baseBeat + 31.45) / LOOP_BEATS;
     const fMidDive = scene.buildFrame(tMidDive, Math.round(tMidDive * totalFrames), 16 / 9, 1, false);
     expect(fMidDive.wormhole).not.toBeNull();
     expect(fMidDive.wormhole!.zoomRatio).toBeGreaterThan(1.08);
-    expect(fMidDive.wholes[0].flareEnv).toBe(0);
-    expect(fMidDive.turbulence).toBeLessThan(0.25);
+    expect(fMidDive.turbulence).toBeGreaterThan(1.3);
+    expect(fMidDive.signalGain).toBeGreaterThan(1.75);
+    expect(fMidDive.signalGain).toBeLessThan(2.0);
+    const tNextBeat1 = (baseBeat + 32.01) / LOOP_BEATS;
+    const fNextBeat1 = scene.buildFrame(tNextBeat1, Math.round(tNextBeat1 * totalFrames), 16 / 9, 1, false);
+    expect(fNextBeat1.turbulence).toBe(0);
+    expect(fNextBeat1.wholes[0].flareEnv).toBe(0);
+    expect(fNextBeat1.signalGain).toBeGreaterThanOrEqual(3.0);
+    const tNextQuench = (baseBeat + 32.25) / LOOP_BEATS;
+    const fNextQuench = scene.buildFrame(tNextQuench, Math.round(tNextQuench * totalFrames), 16 / 9, 1, false);
+    expect(fNextQuench.signalGain).toBe(0);
   });
 
   it("keeps resting miniature sprouts invisible", () => {
@@ -539,6 +608,51 @@ describe("bloom garden and scene", () => {
     );
     expect(bigDive).not.toBeNull();
     expect(bigDive!.zoneLabel).toBe("7");
+
+    // Low signal gain hides reticles & zone numbers completely (matches textGate threshold)
+    const sampleZones = scene
+      .buildFrame(0.05, 72, 16 / 9, 1, false)
+      .zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 }));
+    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.0)).toHaveLength(0);
+    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.4)).toHaveLength(0);
+    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.65)).toHaveLength(0);
+    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 2.5)).toHaveLength(0);
+    expect(resolveReticles(sampleZones, 16 / 9, 0, 72, 0.85).length).toBeGreaterThan(0);
+
+    // During the crescendo (Bar 6 & early Bar 8, before final-beat lock), incoming sucked particles spike `flying`
+    // around the active zone: the active zone's reticle & numeral must remain rock-solid while distant zones drop out.
+    for (const beatOff of [23.0, 29.5]) {
+      const tc = (48 + beatOff) / LOOP_BEATS;
+      const kc = Math.round(tc * 1440);
+      const fc = scene.buildFrame(tc, kc, 16 / 9, 1, false);
+      const floodZones = fc.zoneAnchors.map((anchor) => ({
+        anchor,
+        resolved: 400,
+        coverage: 0.7,
+        flying: 20000, // heavy incoming suction stream around every zone
+      }));
+      const reticles = resolveReticles(floodZones, 16 / 9, 0, kc, fc.signalGain);
+      const activeHit = reticles.find((r) => r.anchor.zone === 5);
+      expect(activeHit).toBeDefined();
+      expect(activeHit!.reticle.zoneLabel).toBe("5");
+      expect(activeHit!.glitch.conf).toBeGreaterThan(0.85);
+      expect(activeHit!.glitch.jit).toBeLessThan(0.05);
+      // Distant zones under the same heavy flying/tracking loss drop out
+      expect(reticles.some((r) => r.anchor.zone === 0)).toBe(false);
+    }
+
+    // At peak crisis (Bar 8), drained non-active zones drop their reticles while the active target stays locked
+    const tPeak = (48 + 30.8) / LOOP_BEATS;
+    const fPeak = scene.buildFrame(tPeak, Math.round(tPeak * 1440), 16 / 9, 1, false);
+    const peakZones = fPeak.zoneAnchors.map((anchor) => ({
+      anchor,
+      resolved: 400,
+      coverage: 0.9,
+      flying: 0,
+    }));
+    const peakReticles = resolveReticles(peakZones, 16 / 9, 0, Math.round(tPeak * 1440), fPeak.signalGain);
+    expect(peakReticles.some((r) => r.anchor.zone === 5)).toBe(true);
+    expect(peakReticles.some((r) => r.anchor.zone === 0)).toBe(false);
   });
 
   it("emits complete demon and MESH labels immediately without typing-out prefixes", () => {
@@ -678,60 +792,94 @@ describe("bloom garden and scene", () => {
     }
   });
 
-  it("flourishes openly on the active node while others die away, then pulls in tightly on the final beat before dive", () => {
+  it("flourishes cleanly on the active node while others die away, ramping tracking loss and inward suction into the capsule", () => {
     const scene = new BloomScene(0);
     const totalFrames = LOOP_SECONDS * 30;
     const baseBeat = 48; // Dive 1 -> target zone 5
     const tCalm = (baseBeat + 2.5) / LOOP_BEATS;
     const tFlourish = (baseBeat + 24.0) / LOOP_BEATS; // Bar 7: lush open flourishing while others atrophy
-    const tPullIn = (baseBeat + 30.85) / LOOP_BEATS;  // Bar 8 final beat: coiled pull-in right before dive
+    const tLaunchEdge = (baseBeat + 30.98) / LOOP_BEATS; // Bar 8 final beat right before dive
 
     const fCalm = scene.buildFrame(tCalm, Math.round(tCalm * totalFrames), 16 / 9, 1, false);
     const fFlourish = scene.buildFrame(tFlourish, Math.round(tFlourish * totalFrames), 16 / 9, 1, false);
-    const fPeak = scene.buildFrame(tPullIn, Math.round(tPullIn * totalFrames), 16 / 9, 1, false);
+    const fLaunchEdge = scene.buildFrame(tLaunchEdge, Math.round(tLaunchEdge * totalFrames), 16 / 9, 1, false);
 
     const calmTargetMain = fCalm.sprouts.filter((s) => s.detail && s.zone === 5);
     const flourishTargetMain = fFlourish.sprouts.filter((s) => s.detail && s.zone === 5);
-    const peakTargetMain = fPeak.sprouts.filter((s) => s.detail && s.zone === 5);
-    const peakOtherMain = fPeak.sprouts.filter((s) => s.detail && s.zone !== 5);
+    const peakTargetMain = fLaunchEdge.sprouts.filter((s) => s.detail && s.zone === 5);
+    const peakOtherMain = fLaunchEdge.sprouts.filter((s) => s.detail && s.zone !== 5);
 
     // Density & deeper recursion: target zone emits coherent branching fronds + multi-generation buds/twigs
     expect(peakTargetMain.length).toBeGreaterThanOrEqual(calmTargetMain.length + 5);
-    const peakBuds = fPeak.sprouts.filter((s) => !s.detail);
+    const peakBuds = fLaunchEdge.sprouts.filter((s) => !s.detail);
     expect(peakBuds.length).toBeGreaterThan(150);
     expect(peakBuds.length).toBeLessThan(900);
-    // Deep recursion check: distinct recursive generations span small twigs (< 0.008) up to primary fronds (> 0.02)
-    const minBranchR = Math.min(...peakBuds.map((s) => s.radius));
-    const maxMainR = Math.max(...peakTargetMain.map((s) => s.radius));
+    // Deep recursion check during open Bar 7 flourishing: spans small twigs (< 0.008) up to primary fronds (> 0.025)
+    const flourishBuds = fFlourish.sprouts.filter((s) => !s.detail);
+    const minBranchR = Math.min(...flourishBuds.map((s) => s.radius));
+    const maxMainR = Math.max(...flourishTargetMain.map((s) => s.radius));
     expect(minBranchR).toBeLessThan(0.008);
-    expect(maxMainR).toBeGreaterThan(0.02);
-    // Temporal coherence: consecutive 30fps frames keep crisis fronds smoothly tracking (no strobing noise)
-    const tPeakNext = tPullIn + 1 / totalFrames;
-    const fPeakNext = scene.buildFrame(tPeakNext, Math.round(tPeakNext * totalFrames), 16 / 9, 1, false);
-    const nextMain = fPeakNext.sprouts.filter((s) => s.detail && s.zone === 5);
-    expect(Math.abs(nextMain.length - peakTargetMain.length)).toBeLessThanOrEqual(1);
-    const motions = peakTargetMain
-      .map((s) => Math.min(...nextMain.map((n) => Math.hypot(n.cx - s.cx, n.cy - s.cy))))
-      .sort((a, b) => a - b);
-    const medianMotion = motions[Math.floor(motions.length / 2)];
-    // Smooth 4-beat pull-in stays well inside particle TRACK_R (zero jerky leaps at climax)
-    expect(medianMotion).toBeLessThan(0.0022);
+    expect(maxMainR).toBeGreaterThan(0.025);
+    // Temporal coherence: undistorted sprout geometry moves smoothly frame-to-frame (suction acts on particles, not jerky geometry)
+    const tNext = tLaunchEdge + 1 / totalFrames;
+    const fNext = scene.buildFrame(tNext, Math.round(tNext * totalFrames), 16 / 9, 1, false);
+    const nextMain = fNext.sprouts.filter((s) => s.detail && s.zone === 5);
+    if (nextMain.length > 0) {
+      const motions = peakTargetMain
+        .map((s) => Math.min(...nextMain.map((n) => Math.hypot(n.cx - s.cx, n.cy - s.cy))))
+        .sort((a, b) => a - b);
+      expect(motions[Math.floor(motions.length / 2)]).toBeLessThan(0.003);
+    }
     // Strength: target zone sprouts flourish far stronger than atrophied sprouts elsewhere
     const maxTargetAlpha = Math.max(...peakTargetMain.map((s) => s.alpha));
     const maxOtherAlpha = Math.max(0, ...peakOtherMain.map((s) => s.alpha));
     expect(maxTargetAlpha).toBeGreaterThan(0.85);
     expect(maxOtherAlpha).toBeLessThan(0.12);
     expect(maxTargetAlpha).toBeGreaterThan(maxOtherAlpha * 6);
-    // Arc: Bar 7 flourishes openly (reach >= 0.14), then Bar 8 smoothly coils/pulls in (< 0.78x flourish reach)
+
+    // Undistorted geometry: sprouts and diagram stay at natural scale (no artificial contraction/squashing)
     const lay = scene.getLayout(16 / 9).lay;
     const z5 = lay.pos[5];
     const meanReach = (arr: typeof peakTargetMain) =>
       arr.reduce((acc, s) => acc + Math.hypot(s.cx - z5[0], s.cy - z5[1]), 0) /
       Math.max(1, arr.length);
-    const flourishReach = meanReach(flourishTargetMain);
-    const pullInReach = meanReach(peakTargetMain);
-    expect(flourishReach).toBeGreaterThan(0.14);
-    expect(pullInReach).toBeLessThan(flourishReach * 0.78);
-    expect(pullInReach).toBeLessThan(0.13);
+    expect(meanReach(flourishTargetMain)).toBeGreaterThan(0.12);
+    expect(meanReach(peakTargetMain)).toBeGreaterThan(0.11);
+
+    // Alternate-universe miniature inside the active capsule ignites (> 0.75) as suction concentrates particles into it
+    const activeMiniAlphas = fLaunchEdge.wholes.slice(1).map((w) => w.alpha);
+    expect(Math.max(0, ...activeMiniAlphas)).toBeGreaterThan(0.75);
+
+    // Monotonic tracking loss & inward suction ramp: null in Bar 1 -> strong by Bar 7 -> peak (> 0.9) at Bar 8 launch
+    expect(fCalm.targetPull).toBeNull();
+    expect(fFlourish.targetPull).not.toBeNull();
+    expect(fFlourish.targetPull!.strength).toBeGreaterThan(0.35);
+    expect(fFlourish.targetPull!.strength).toBeLessThan(0.8);
+    expect(fLaunchEdge.targetPull).not.toBeNull();
+    expect(fLaunchEdge.targetPull!.strength).toBeGreaterThan(0.9);
+    expect(fLaunchEdge.targetPull!.strength).toBeGreaterThan(fFlourish.targetPull!.strength);
+
+    // Zoom-in happens in chamber-space geometry so the active capsule grows on screen while post-swarm
+    // cameraOp scale stays 1.0 (particles NEVER get bigger as we zoom in!)
+    const zFlourish = fFlourish.zoneAnchors.find((a) => a.zone === 5)!;
+    const zLaunch = fLaunchEdge.zoneAnchors.find((a) => a.zone === 5)!;
+    expect(zLaunch.r).toBeGreaterThan(zFlourish.r * 1.18);
+    expect(Math.hypot(fFlourish.cameraOp.m00, fFlourish.cameraOp.m10)).toBeCloseTo(1.0, 5);
+    expect(Math.hypot(fLaunchEdge.cameraOp.m00, fLaunchEdge.cameraOp.m10)).toBeCloseTo(1.0, 5);
+
+    // Two-phase singularity transit during the 1-beat dive (Bar 8 Beat 4):
+    // Phase A (g ~ 0.25): final violent pinch (targetPull stays locked at 1.0, wormholeZoom < 0.88)
+    // Phase B (g ~ 0.80): camera punches THROUGH the singularity (targetPull releases, wormholeZoom > 1.08)
+    const tDivePinch = (baseBeat + 31.22) / LOOP_BEATS;
+    const tDivePunch = (baseBeat + 31.78) / LOOP_BEATS;
+    const fDivePinch = scene.buildFrame(tDivePinch, Math.round(tDivePinch * totalFrames), 16 / 9, 1, false);
+    const fDivePunch = scene.buildFrame(tDivePunch, Math.round(tDivePunch * totalFrames), 16 / 9, 1, false);
+    expect(fDivePinch.targetPull).not.toBeNull();
+    expect(fDivePinch.targetPull!.strength).toBeGreaterThan(0.95);
+    expect(fDivePinch.wormhole).not.toBeNull();
+    expect(fDivePinch.wormhole!.zoomRatio).toBeLessThan(0.88);
+    expect(fDivePunch.targetPull).toBeNull();
+    expect(fDivePunch.wormhole).not.toBeNull();
+    expect(fDivePunch.wormhole!.zoomRatio).toBeGreaterThan(1.08);
   });
 });

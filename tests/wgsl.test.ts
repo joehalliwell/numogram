@@ -76,4 +76,45 @@ describe("WGSL static hygiene", () => {
     expect(stepWgsl).not.toMatch(/select\([^)]*d\s*\/\s*dist/);
     expect(stepWgsl).toMatch(/max\(\s*dist\s*,/);
   });
+
+  it("density shading lets settled/tracked particles attain strong intensity while keeping flying trails translucent", () => {
+    const centerMatch = stepWgsl.match(/if\s*\(r2\s*==\s*0\)\s*\{\s*w\s*=\s*(\d+)u;/);
+    const orthoMatch = stepWgsl.match(/else\s*if\s*\(r2\s*==\s*1\)\s*\{\s*w\s*=\s*(\d+)u;/);
+    const diagMatch = stepWgsl.match(/var\s+w:\s*u32\s*=\s*(\d+)u;/);
+    const visScaleMatch = stepWgsl.match(/splatDensitySoft\(cy,\s*cx,\s*(\d+)u\)/);
+    const flyScaleMatch = stepWgsl.match(/splatDensitySoft\(fy,\s*fx,\s*(\d+)u\)/);
+    const dispMatch = displayWgsl.match(/lvl\s*=\s*([0-9.]+)\s*\*\s*\(1\.0\s*-\s*exp\(-([0-9.]+)\s*\*\s*density\)\)/);
+    expect(centerMatch && orthoMatch && diagMatch && visScaleMatch && flyScaleMatch && dispMatch).toBeTruthy();
+
+    const w0 = Number(centerMatch![1]);
+    const w1 = Number(orthoMatch![1]);
+    const w2 = Number(diagMatch![1]);
+    const visS = Number(visScaleMatch![1]) / 100;
+    const flyS = Number(flyScaleMatch![1]) / 100;
+    const cap = Number(dispMatch![1]);
+    const k = Number(dispMatch![2]);
+
+    const evalLvl = (raw: number) => cap * (1 - Math.exp(-k * (raw / 1000)));
+    const singleFly = evalLvl(w0 * flyS);
+    const singleSettled = evalLvl(w0 * visS);
+    const settledLine = evalLvl((w0 + 2 * w1) * visS);
+    const denseSettled = evalLvl((w0 + 4 * w1 + 4 * w2) * visS);
+
+    // Settled/tracked particles reach crisp high intensity; flying trails stay clearly dimmer & translucent
+    expect(singleSettled).toBeGreaterThan(0.65);
+    expect(settledLine).toBeGreaterThan(0.74);
+    expect(denseSettled).toBeGreaterThan(0.8);
+    expect(singleFly).toBeLessThan(singleSettled * 0.75);
+    // Crispness guard: halo skirt stays << center so hollow zones & moats don't fuse
+    expect(w1 / w0).toBeLessThan(0.2);
+  });
+
+  it("swarm_step.wgsl peels distant particles into inward tracking-loss streams, traps a tight singularity core, and warps radially on pass-through", () => {
+    expect(stepWgsl).toMatch(/let\s+safeR\s*=/);
+    expect(stepWgsl).toMatch(/if\s*\(\s*tDist\s*>\s*safeR\s*\)/);
+    expect(stepWgsl).toMatch(/let\s+coreR\s*=/);
+    expect(stepWgsl).toMatch(/remDur\s*=\s*max\(remDur/);
+    expect(stepWgsl).toMatch(/u\.wormholeZoom\s*>\s*1\.0001/);
+    expect(stepWgsl).toMatch(/lostState\[i\]\s*=\s*vec4<f32>/);
+  });
 });

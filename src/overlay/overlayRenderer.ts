@@ -8,7 +8,7 @@ import type {
   TextAnchor,
   TextOp,
 } from "../core/types";
-import { computeGlitch, resolveReticles } from "./glitch";
+import { MIN_OVERLAY_GAIN, computeGlitch, resolveReticles } from "./glitch";
 
 const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
 const FONT_FAMILY =
@@ -164,7 +164,7 @@ export function renderOverlay(
   if (clear) {
     ctx.clearRect(0, 0, width, height);
   }
-  if (frame.signalGain < 0.15 || frame.signalGain >= 2.0) {
+  if (frame.signalGain < MIN_OVERLAY_GAIN || frame.signalGain >= 2.0) {
     return;
   }
   const h = height;
@@ -195,7 +195,7 @@ export function renderOverlay(
       }
     }
 
-    const activeReticles = resolveReticles(telemetry.zones, aspect, seed, k);
+    const activeReticles = resolveReticles(telemetry.zones, aspect, seed, k, frame.signalGain);
     for (const item of activeReticles) {
       const { measurement: zm, anchor: a, glitch: g, reticle: ret } = item;
       const { cx, cy, halfBox: b } = ret;

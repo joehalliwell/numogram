@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 97 Vitest unit + WGSL hygiene tests
+just test      # 99 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -42,8 +42,8 @@ crisp analysis superimposed.** Two layers, never confused:
 |---|---|---|
 | Medium | a fixed GPU swarm of particles | vector text and 1px lines |
 | Colour | monochrome translucent grey → pale | a single orange (`#ff9424`) |
-| Opacity | optical-depth density capped below white (`0.78`) | fully on or off; no semi-transparency, no antialiasing |
-| Resolution | crisp coarse grid (~580 vertical viewport cells inside a `1.62×` overscanned chamber) | pixel-snapped, extremely crisp |
+| Opacity | optical-depth density capped below white (`0.92`) | fully on or off; no semi-transparency, no antialiasing |
+| Resolution | crisp coarse grid (~580 vertical viewport cells inside a `1.72×` overscanned chamber) | pixel-snapped, extremely crisp |
 | Behaviour | flows, whorls, locks tightly on crisis, loses tracking on shock | jitters, drops out, misclassifies |
 
 ### Hyperstition: allude, never explain
@@ -132,7 +132,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.30`), matched $C^1$ in log-scale and twist
   velocity across the landing and returning to exact `0` at `b = 0` for seam closure.
 - **Heavy 2D Kalman camera**: `swarm_step.wgsl` reduces the live intensity-weighted ($\text{prio}^2$)
-  center of mass of active particles in chamber space (`1.62×` overscanned chamber). A constant-velocity
+  center of mass of active particles in chamber space (`1.72×` overscanned chamber). A constant-velocity
   `KalmanTracker2D` (`predict` every tick, `update` only on fresh async GPU packets) tracks that
   center of mass 1:1 — naturally drifting from centre at rest to centering the active node by Bar 8
   without fake pan multipliers. Post-swarm camera projection runs in `swarm_display.wgsl`, so camera

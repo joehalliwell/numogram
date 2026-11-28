@@ -65,7 +65,7 @@ fn applyXf(wholeIdx: u32, pos: vec2<f32>) -> vec2<f32> {
   return p;
 }
 
-const CHAMBER_OVERSCAN: f32 = 1.62;
+const CHAMBER_OVERSCAN: f32 = 1.72;
 
 fn toClip(p: vec2<f32>) -> vec4<f32> {
   let x = ((p.x / frame.aspect) * 2.0 - 1.0) / CHAMBER_OVERSCAN;

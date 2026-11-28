@@ -181,11 +181,11 @@ fn splatDensitySoft(cy: i32, cx: i32, scale: u32) {
       let px = cx + dx;
       if (px < 0 || px >= iw) { continue; }
       let r2 = dx * dx + dy * dy;
-      var w: u32 = 18u;
+      var w: u32 = 20u;
       if (r2 == 0) {
-        w = 280u;
+        w = 720u;
       } else if (r2 == 1) {
-        w = 55u;
+        w = 85u;
       }
       atomicAdd(&displayGrid[u32(py) * u.w + u32(px)], (w * scale) / 100u);
     }
@@ -221,28 +221,50 @@ fn step_and_scatter(
       pos[i] = vec4<f32>(p.x, p.y, pRec.z, pRec.w);
     }
 
-    // Wormhole radial + angular advection: outer particles physically rush past you down the throat,
-    // and any particle swept past the overscanned chamber rim recycles seamlessly into the emerging
-    // Droste interior so the post-dive scene arrives at full density and never empties out.
-    if (u.wormholeZoom > 1.0001 || abs(u.wormholeRot) > 0.0001) {
+    // Two-phase singularity transit during the 1-beat dive:
+    // Phase A (wormholeZoom < 1.0): final violent inward pinch crushes the cloud into a pinpoint.
+    // Phase B (wormholeZoom > 1.0001): camera punches THROUGH the singularity — outer shell whips
+    // radially past the viewport edges (and wraps straight back into the inner core) while the dense
+    // inner core stays concentrated well within the frame ready to relax out on Beat 1.
+    if (abs(u.wormholeZoom - 1.0) > 0.0001 || abs(u.wormholeRot) > 0.0001) {
       let wCenter = vec2<f32>(u.wormholeY, u.wormholeX);
       let rel = p - wCenter;
       let cr = cos(u.wormholeRot);
       let sr = sin(u.wormholeRot);
       let rotRel = vec2<f32>(cr * rel.x + sr * rel.y, -sr * rel.x + cr * rel.y);
-      p = wCenter + rotRel * u.wormholeZoom;
-      let margin = 10.0;
-      let inRim = p.x >= -margin && p.x <= f32(u.h) + margin && p.y >= -margin && p.y <= f32(u.w) + margin;
-      if (!inRim) {
-        let fb = u32(u.t * 1440.0);
-        let ang = TWO_PI * hash01(u.seed ^ fb, i, 921u);
-        let rad = sqrt(hash01(u.seed ^ fb, i, 922u)) * 0.32 * f32(u.h);
-        let spawn = wCenter + vec2<f32>(sin(ang) * rad, cos(ang) * rad);
-        p = clamp(spawn, vec2<f32>(2.0, 2.0), vec2<f32>(f32(u.h) - 2.0, f32(u.w) - 2.0));
-        tgt[i] = -1;
+      if (u.wormholeZoom > 1.0001) {
+        let passLayer = hash01(u.seed, i, 927u);
+        let rDist = length(rel);
+        let isOuterShell = passLayer < 0.48 || rDist > 0.055 * f32(u.h);
+        let warpZ = select(
+          1.0 + (u.wormholeZoom - 1.0) * 0.22,
+          mix(u.wormholeZoom, 1.0 + (u.wormholeZoom - 1.0) * 1.45, passLayer),
+          isOuterShell,
+        );
+        p = wCenter + rotRel * warpZ;
+        let visLimY = 0.34 * f32(u.h);
+        let visLimX = 0.34 * f32(u.w);
+        let inPassRim =
+          abs(p.x - wCenter.x) <= visLimY &&
+          abs(p.y - wCenter.y) <= visLimX &&
+          p.x >= 2.0 &&
+          p.x <= f32(u.h) - 2.0 &&
+          p.y >= 2.0 &&
+          p.y <= f32(u.w) - 2.0;
+        if (!inPassRim) {
+          let fb = u32(u.t * 1440.0);
+          let ang = TWO_PI * hash01(u.seed ^ fb, i, 921u);
+          let rad = sqrt(hash01(u.seed ^ fb, i, 922u)) * 0.14 * f32(u.h);
+          let spawn = wCenter + vec2<f32>(sin(ang) * rad, cos(ang) * rad);
+          p = clamp(spawn, vec2<f32>(2.0, 2.0), vec2<f32>(f32(u.h) - 2.0, f32(u.w) - 2.0));
+          tgt[i] = -1;
+        }
+        // Release gravitational trap on pass-through so particles relax outward onto the fresh diagram on Beat 1
         lostState[i] = vec4<f32>(0.0, 0.0, 0.0, 0.0);
       } else {
-        p = clamp(p, tankMin, tankMax);
+        p = clamp(wCenter + rotRel * u.wormholeZoom, tankMin, tankMax);
+        let prevLs = lostState[i];
+        lostState[i] = vec4<f32>(prevLs.x * 0.72, prevLs.y * 0.72, prevLs.z, 0.0);
       }
       pos[i] = vec4<f32>(p.x, p.y, pRec.z, pRec.w);
     }
@@ -257,7 +279,43 @@ fn step_and_scatter(
       let ca = cos(a);
       let sa = sin(a);
       v = vec2<f32>(ca * v.x - sa * v.y, sa * v.x + ca * v.y) * 0.91;
-      lostState[i] = vec4<f32>(v.x, v.y, ls.z, 0.0);
+      var remDur = ls.z;
+      if (u.pullStrength > 0.01) {
+        let pClamped = clamp(u.pullStrength, 0.0, 1.0);
+        let pinch = clamp((pClamped - 0.55) / 0.45, 0.0, 1.0);
+        let toTgt = vec2<f32>(u.pullY, u.pullX) - p;
+        let tDist = length(toTgt);
+        // Gravitational core shrinks from the capsule rim (0.036h) down to a razor-tight singularity (0.008h)
+        let coreR = mix(0.036, 0.008, pinch * pinch) * f32(u.h);
+        if (tDist > coreR) {
+          let inDir = toTgt / tDist;
+          let tanDir = vec2<f32>(-inDir.y, inDir.x);
+          // Damp outward radial velocity so particles cannot slingshot back out of the gravity well
+          let vRad = dot(v, inDir);
+          if (vRad < 0.0) {
+            v = v - inDir * vRad * (0.45 * pClamped);
+          }
+          let accel = (2.2 + 7.4 * pClamped) * pClamped;
+          let radW = mix(0.90, 0.96, pinch);
+          let tanW = mix(0.36, 0.22, pinch);
+          v = v + (inDir * radW + tanDir * tanW) * accel;
+          if (pClamped > 0.55) {
+            remDur = max(remDur, 8.0);
+          }
+        } else {
+          if (pinch > 0.12) {
+            // Trap incoming cloud inside the tight spinning singularity instead of releasing back to outer zones
+            let inDir = select(vec2<f32>(0.0, 0.0), toTgt / max(tDist, 1e-4), tDist > 1e-3);
+            let tanDir = vec2<f32>(-inDir.y, inDir.x);
+            v = v * mix(0.50, 0.30, pinch) + (inDir * 0.55 + tanDir * 0.75) * (0.4 + 0.85 * pinch);
+            remDur = max(remDur, 6.0);
+          } else {
+            v = v * 0.50;
+            remDur = min(remDur, 2.0);
+          }
+        }
+      }
+      lostState[i] = vec4<f32>(v.x, v.y, remDur, 0.0);
       // Larger containment tank: particles drift freely past the viewport edges instead of piling on borders.
       p = clamp(p + v, tankMin, tankMax);
       pos[i] = vec4<f32>(p.x, p.y, pRec.z, pRec.w);
@@ -325,49 +383,46 @@ fn step_and_scatter(
           }
           let inertia = clamp(resSpd / 4.5, 0.0, 0.85);
           var nextP = p + dir * stride * (1.0 - inertia) + resV;
-          if (u.pullStrength > 0.01) {
+          if (u.pullStrength > 0.01 && !tracking) {
+            // Smooth centripetal suction on flying/streaming particles pulling them into the singularity
+            let pClamped = clamp(u.pullStrength, 0.0, 1.0);
+            let pinch = clamp((pClamped - 0.55) / 0.45, 0.0, 1.0);
             let toTgt = vec2<f32>(u.pullY, u.pullX) - nextP;
             let tDist = length(toTgt);
-            let pullRad = 0.72 * f32(u.h);
-            if (tDist > 5.0 && tDist < pullRad) {
-              let falloff = (1.0 - tDist / pullRad) * u.pullStrength;
+            let pullRad = 0.92 * f32(u.h);
+            if (tDist > 3.0 && tDist < pullRad) {
+              let falloff = (1.0 - tDist / pullRad) * pClamped;
               let inDir = toTgt / tDist;
               let tanDir = vec2<f32>(-inDir.y, inDir.x);
-              let pullMag = select(0.95, 4.8, !tracking) * falloff;
-              nextP = nextP + (inDir * 0.76 + tanDir * 0.55) * pullMag;
+              let pullMag = (5.2 + 4.8 * pinch) * falloff;
+              nextP = nextP + (inDir * 0.88 + tanDir * 0.30) * pullMag;
             }
           }
           p = clamp(nextP, tankMin, tankMax);
           pos[i] = vec4<f32>(p.x, p.y, pRec.z, pRec.w);
-        } else if (u.pullStrength > 0.05 && resSpd == 0.0) {
-          // Observable anomaly: strip strong spiraling streamers from across the chamber AND
-          // boil particles right around the target zone rim so it visibly seethes before lock-on.
+        }
+
+        // Distance-gated peripheral tracking loss: starts early on the distant periphery (Bars 3-7)
+        // while safeR protects the active node's flourishing branches, then collapses down to the
+        // pinpoint singularity (0.010h) in Bar 8 so the entire cloud implodes into the capsule core.
+        if (u.pullStrength > 0.01 && resSpd == 0.0) {
           let toTgt = vec2<f32>(u.pullY, u.pullX) - p;
           let tDist = length(toTgt);
-          let pullRad = 0.70 * f32(u.h);
-          let boilRad = 0.16 * f32(u.h);
-          let frameBucket = u32(u.t * 1440.0);
-          if (tDist > 3.0 && tDist < boilRad) {
-            let rRoll = hash01(u.seed ^ frameBucket, i, 814u);
-            if (rRoll < 0.42 * u.pullStrength) {
+          let pClamped = clamp(u.pullStrength, 0.0, 1.0);
+          let pinch = clamp((pClamped - 0.58) / 0.42, 0.0, 1.0);
+          let safeR = mix(0.30, 0.010, pow(pClamped, 1.25)) * f32(u.h);
+          let outerR = mix(0.72, 0.30, pinch) * f32(u.h);
+          if (tDist > safeR) {
+            let distFrac = clamp((tDist - safeR) / max(1.0, outerR - safeR), 0.0, 1.0);
+            let distExp = mix(2.0, 0.65, pinch);
+            let peelProb = mix(0.55, 0.94, pinch) * pow(distFrac, distExp) * pClamped;
+            let frameBucket = u32(u.t * 1440.0);
+            if (hash01(u.seed ^ frameBucket, i, 811u) < peelProb) {
               let inDir = toTgt / tDist;
               let tanDir = vec2<f32>(-inDir.y, inDir.x);
-              let sgn = select(-1.0, 1.0, hash01(u.seed, i, 815u) > 0.3);
-              let radKick = (hash01(u.seed ^ frameBucket, i, 816u) - 0.55) * 5.5;
-              let spd = (3.8 + 5.6 * hash01(u.seed, i, 817u)) * u.pullStrength;
-              let vel = tanDir * (sgn * spd) + inDir * radKick;
-              let dur = 7.0 + 12.0 * hash01(u.seed, i, 818u);
-              lostState[i] = vec4<f32>(vel.x, vel.y, dur, 0.0);
-              tgt[i] = -1;
-            }
-          } else if (tDist >= boilRad && tDist < pullRad) {
-            let falloff = (1.0 - tDist / pullRad) * u.pullStrength;
-            if (hash01(u.seed ^ frameBucket, i, 811u) < 0.34 * falloff) {
-              let inDir = toTgt / tDist;
-              let tanDir = vec2<f32>(-inDir.y, inDir.x);
-              let spd = (4.6 + 5.2 * hash01(u.seed, i, 812u)) * (0.65 + 0.65 * falloff);
-              let vel = (inDir * 0.75 + tanDir * 0.64) * spd;
-              let dur = 16.0 + 16.0 * hash01(u.seed, i, 813u);
+              let spd = (4.8 + 8.5 * hash01(u.seed, i, 812u)) * (0.50 + 0.90 * distFrac) * pClamped;
+              let vel = (inDir * 0.92 + tanDir * 0.30) * spd;
+              let dur = 18.0 + 24.0 * hash01(u.seed, i, 813u);
               lostState[i] = vec4<f32>(vel.x, vel.y, dur, 0.0);
               tgt[i] = -1;
             }
@@ -394,7 +449,7 @@ fn step_and_scatter(
       let cu = u32(c);
       let dest = vec2<f32>(f32(cu / u.w), f32(cu % u.w));
       // Relax settle tolerance during fast wormhole advection to eliminate ±1-cell raster haze
-      let settleR = select(0.5, 2.2, u.wormholeZoom > 1.003);
+      let settleR = select(0.5, 2.2, abs(u.wormholeZoom - 1.0) > 0.003);
       settled = length(dest - p) < settleR;
     }
 
@@ -426,7 +481,7 @@ fn step_and_scatter(
         if (u.shadeMode == 6u) {
           splatDensitySoft(cy, cx, 100u);
         } else if (u.shadeMode == 7u) {
-          atomicAdd(&displayGrid[cell], 450u);
+          atomicAdd(&displayGrid[cell], 900u);
         } else {
           let pTone = params[i].w;
           var lvl: u32;
@@ -451,9 +506,9 @@ fn step_and_scatter(
       if (fy >= 0 && fy < i32(u.h) && fx >= 0 && fx < i32(u.w)) {
         let cell = u32(fy) * u.w + u32(fx);
         if (u.shadeMode == 6u) {
-          splatDensitySoft(fy, fx, 80u);
+          splatDensitySoft(fy, fx, 48u);
         } else if (u.shadeMode == 7u) {
-          atomicAdd(&displayGrid[cell], 360u);
+          atomicAdd(&displayGrid[cell], 380u);
         } else {
           let pTone = params[i].w;
           var flyLvl: u32 = 105u;

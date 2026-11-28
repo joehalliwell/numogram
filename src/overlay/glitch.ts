@@ -67,7 +67,8 @@ export function computeReticle(
   aspect: number,
   g: GlitchState,
 ): ReticleLayout | null {
-  const maxR = a.diveTarget ? 0.95 : 0.46;
+  const isActive = Boolean(a.diveTarget || (a.activeLevel ?? 0) > 0.05);
+  const maxR = isActive ? 0.95 : 0.46;
   if (
     a.r > maxR ||
     !(a.x > -a.r && a.x < aspect + a.r && a.y > -a.r && a.y < 1 + a.r) ||
@@ -76,13 +77,13 @@ export function computeReticle(
   ) {
     return null;
   }
-  const jitR = a.diveTarget ? Math.min(a.r, 0.14) : a.r;
+  const jitR = isActive ? Math.min(a.r, 0.14) : a.r;
   const cx = a.x + g.dx * g.jit * jitR * 0.3;
   const cy = a.y + g.dy * g.jit * jitR * 0.3;
-  const halfBox = a.r * 1.15 * (1 + g.ds * g.jit * (a.diveTarget ? 0.08 : 0.25));
+  const halfBox = a.r * 1.15 * (1 + g.ds * g.jit * (isActive ? 0.08 : 0.25));
 
   const rawSize = a.r * 0.9;
-  const numeralA = a.diveTarget
+  const numeralA = isActive
     ? a.alpha * ramp(a.r, 0.004, 0.012)
     : a.alpha * (1 - ramp(a.r, 0.14, 0.34)) * ramp(a.r, 0.004, 0.012);
   const showZone = rawSize >= ROLE_MIN.zone && numeralA >= 0.35;
@@ -106,31 +107,53 @@ export function computeReticle(
   };
 }
 
+export const MIN_OVERLAY_GAIN = 0.68;
+
 /**
  * Resolves all active reticles for a frame, keeping any active dive-target reticle
  * visible until the inset matching zone locks its own reticle and numeral.
+ * Hides all reticles & zone numerals when signalGain is below MIN_OVERLAY_GAIN or saturated (>= 2.0).
  */
 export function resolveReticles(
   zones: readonly ZoneMeasurement[],
   aspect: number,
   seed: number,
   k: number,
+  signalGain = 1.0,
 ): ResolvedReticle[] {
+  if (signalGain < MIN_OVERLAY_GAIN || signalGain >= 2.0) {
+    return [];
+  }
   const candidates: ResolvedReticle[] = [];
   const takenOver = new Set<number>();
 
   for (const zm of zones) {
     const rawG = computeGlitch(seed, zm.anchor.zone, k, zm.resolved, zm.flying);
     const L = Math.max(0, Math.min(1, zm.anchor.lockLevel ?? 0));
-    // Locking target stabilizes: stops dropping out, stops twin misreads, damps jitter to zero.
+    const A = Math.max(0, Math.min(1, zm.anchor.activeLevel ?? 0));
+    // Active crescendo target pulls thousands of incoming `flying` particles through its
+    // measurement ring, which would artificially tank n/(n+fly+1). Keep the active zone
+    // rock-solid whenever it holds real settled structure, while distant zones drop out.
+    const activeStab =
+      A > 0.01 && (zm.resolved > 15 || L >= 0.25 || zm.anchor.diveTarget)
+        ? Math.min(1, A * 4.0)
+        : 0;
+    const stab = Math.max(L, activeStab);
     const g: GlitchState =
-      L > 0.02
+      stab > 0.02
         ? {
             ...rawG,
-            conf: Math.min(0.99, Math.max(rawG.conf, rawG.conf + (0.99 - rawG.conf) * L)),
-            dropped: L >= 0.25 ? false : rawG.dropped,
-            label: L >= 0.25 ? zm.anchor.zone : rawG.label,
-            jit: rawG.jit * (1 - L) * (1 - L),
+            conf: Math.min(
+              0.99,
+              Math.max(
+                rawG.conf,
+                rawG.conf + (0.99 - rawG.conf) * L,
+                activeStab > 0 ? 0.82 + 0.17 * activeStab : 0,
+              ),
+            ),
+            dropped: stab >= 0.2 ? false : rawG.dropped,
+            label: stab >= 0.2 ? zm.anchor.zone : rawG.label,
+            jit: rawG.jit * (1 - stab) * (1 - stab),
           }
         : rawG;
     const ret = computeReticle(zm.anchor, aspect, g);
