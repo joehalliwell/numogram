@@ -51,9 +51,8 @@ export const ACQUIRE_START = 1.0; // the front starts spreading once the unfurle
 export const FORM_LAG = 0.75;     // ...and a zone's reticle appears this long after the front reaches it
 export const ACQUIRE_BEATS = 4.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1)
 export const TRACK_RAMP_START = 0.0;  // tracking fades in from the landing frame (eased out, so the
-export const TRACK_RAMP_BEATS = 2.0;
+export const TRACK_RAMP_BEATS = 2.0;  // strongest structure shows at once and the rest fills in over 2 beats)
 export const TRACK_FLOOR = 0.05;      // tracking strength at the instant of landing (strongest structure stays drawn)
-export const LAND_GAIN_FLOOR = 0.15;  // display gain dips only to this through a landing: never black  // strongest structure shows at once and the rest fills in over 2 beats)
 export const ACTIVE_HANDOVER = 0.5; // fraction of a segment at which the crisis hands over to the new target
 export const HANDOVER_BEATS = 2.0;
 export const ACTIVE_VISIBLE = 0.2; // the active reticle follows once the new target's crisis level is visible // crisis crossfade from the exit zone to the new target at ACTIVE_HANDOVER
@@ -285,10 +284,16 @@ export function climaxGain(
   const stabilizeEndBeats = 2.0; // full intensity on Bar 1 Beat 3 (~0.54s ramp)
   if (allowRecovery && beatsSinceLand < stabilizeEndBeats) {
     if (whiteFlash && beatsSinceLand < oneFrameBeats) return 3.0; // optional 1 solid white frame on Beat 1
-    // No black: the signal dips to a dim floor through the landing and stabilizes straight back up
-    const r = beatsSinceLand / stabilizeEndBeats;
-    const sec = 0.65 + Math.min(1.0, Math.max(0.0, r)) * (BOOT_SECONDS - 0.65);
-    return LAND_GAIN_FLOOR + (1.0 - LAND_GAIN_FLOOR) * stutterRamp(sec, seed, stutter);
+    // No dip: carry the dive's overdrive straight through the landing and ease it back to normal
+    const peak = 1.78 + 0.2; // climaxGain at g = 1 (end of the dive)
+    let gain = 1.0 + (peak - 1.0) * (1.0 - ramp(beatsSinceLand, 0.0, stabilizeEndBeats));
+    if (stutter) {
+      // FLICKER: the AGC still hunts as it settles (photosensitivity rail cap applies downstream)
+      const sec = 0.65 + Math.min(1.0, beatsSinceLand / stabilizeEndBeats) * (BOOT_SECONDS - 0.65);
+      gain *= stutterRamp(sec, seed, true) / Math.max(1e-6, stutterRamp(sec, seed, false));
+    }
+    // Never above the dive's own peak (stays under the white rail; >= 3.0 would read as a flash frame)
+    return Math.min(gain, peak);
   }
   if (beatsBeforeLaunch < 3.5) {
     const c = Math.pow(Math.min(1.0, Math.max(0.0, (3.5 - beatsBeforeLaunch) / 3.5)), 2.0);

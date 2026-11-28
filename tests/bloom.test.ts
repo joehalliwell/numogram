@@ -14,7 +14,6 @@ import {
   Garden,
   acquireMask,
   KalmanTracker2D,
-  LAND_GAIN_FLOOR,
   LOOP_BEATS,
   SEG_BOUNDS,
   SEG_HOLDS,
@@ -155,25 +154,24 @@ describe("bloom garden and scene", () => {
     expect(cur[0]).toBeGreaterThan(0.95);
     expect(cur[1]).toBeCloseTo(0.5, 4);
 
-    // Climax gain curve: sharp Bar 8 & dive overdrive (< 2.0) -> (optional white frame) -> stabilization
-    // ramp from a non-black floor straight up to full on Beat 3: the dive never passes through black
+    // Climax gain curve: sharp Bar 8 & dive overdrive (< 2.0) -> (optional white frame) -> eases from the
+    // overdrive straight back down to normal by Beat 3: no dip at all across the landing
     expect(climaxGain(10.0, 10.0, 0.0)).toBe(1.0);
     expect(climaxGain(0.0, 31.0, 0.0)).toBeCloseTo(climaxGain(0.0, 31.0, 1e-6), 2);
     expect(climaxGain(0.0, 31.99, 0.99)).toBeGreaterThan(1.9);
     expect(climaxGain(0.0, 31.99, 0.99)).toBeLessThan(2.0);
-    // Landing white flash is optional and off by default; without it the landing frame is dim, not black
-    expect(climaxGain(31.0, 0.0, 0.0)).toBeGreaterThanOrEqual(LAND_GAIN_FLOOR);
-    expect(LAND_GAIN_FLOOR).toBeGreaterThan(0.05);
+    // Landing white flash is optional and off by default; without it the landing continues the overdrive
+    expect(climaxGain(31.0, 0.0, 0.0)).toBeCloseTo(climaxGain(0.0, 31.999, 0.9999), 2);
     expect(climaxGain(31.0, 0.0, 0.0, true, 0, false, true)).toBeGreaterThanOrEqual(3.0);
-    // Monotonic stabilization through Beats 1-2, passing MIN_OVERLAY_GAIN (0.68) on the way
-    let prevLand = 0;
+    // Eases monotonically back down to normal through Beats 1-2, never below it
+    let prevLand = Infinity;
     for (let lb = 0.0; lb < 2.0; lb += 0.05) {
       const gl = climaxGain(31.0 - lb, lb, 0.0);
-      expect(gl).toBeGreaterThanOrEqual(prevLand);
+      expect(gl).toBeGreaterThanOrEqual(1.0);
+      expect(gl).toBeLessThan(2.0); // stays under the white rail
+      expect(gl).toBeLessThanOrEqual(prevLand);
       prevLand = gl;
     }
-    expect(climaxGain(29.4, 1.6, 0.0)).toBeGreaterThan(0.68);
-    expect(climaxGain(29.4, 1.6, 0.0)).toBeLessThan(1.0);
     expect(climaxGain(30.0 - 1e-9, 2.0, 0.0)).toBe(1.0);
     // With stutter=true (gainFlicker), runs the 140 BPM AGC hunting stabilization ramp
     const stutterSamples = Array.from({ length: 40 }, (_, i) =>
@@ -186,12 +184,12 @@ describe("bloom garden and scene", () => {
 
     // Bar 1 (beats 0..2): 1 perfect white frame on Beat 1 -> black quench -> gain stabilization ramp -> full 1.0 on Beat 3
     const fLand0 = scene.buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
-    expect(fLand0.signalGain).toBeGreaterThanOrEqual(LAND_GAIN_FLOOR - 1e-6); // dim, never black
+    expect(fLand0.signalGain).toBeGreaterThanOrEqual(1.0); // no dip across the landing
     const fLand0Flash = new BloomScene(0, false, true).buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     expect(fLand0Flash.signalGain).toBeGreaterThanOrEqual(3.0); // opt-in: 1 perfect white frame on Beat 1
     const fLandQuench = scene.buildFrame((baseBeat + 0.25) / LOOP_BEATS, Math.round(((baseBeat + 0.25) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     expect(fLandQuench.signalGain).toBeGreaterThan(0); // picture already returning after one frame
-    let prevStabilizeGain = 0;
+    let prevStabilizeGain = Infinity;
     for (const beatOff of [1.0, 1.6]) {
       const t = (baseBeat + beatOff) / LOOP_BEATS;
       const k = Math.round(t * totalFrames);
@@ -200,8 +198,9 @@ describe("bloom garden and scene", () => {
       expect(f.wholes[0].flareEnv).toBe(0);
       expect(f.turbulence).toBe(0);
       expect(f.cameraOp).toEqual(fNextFrameSameT.cameraOp); // zero judder in rest
-      expect(f.signalGain).toBeGreaterThan(prevStabilizeGain);
-      expect(f.signalGain).toBeLessThan(1.0);
+      // Overdrive eases back down towards normal (no dip below it)
+      expect(f.signalGain).toBeLessThan(prevStabilizeGain);
+      expect(f.signalGain).toBeGreaterThan(1.0);
       prevStabilizeGain = f.signalGain;
       expect(f.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
     }
@@ -340,7 +339,7 @@ describe("bloom garden and scene", () => {
     const fNextBeat1 = scene.buildFrame(tNextBeat1, Math.round(tNextBeat1 * totalFrames), 16 / 9, 1, false);
     expect(fNextBeat1.turbulence).toBe(0);
     expect(fNextBeat1.wholes[0].flareEnv).toBe(0);
-    expect(fNextBeat1.signalGain).toBeGreaterThanOrEqual(LAND_GAIN_FLOOR - 1e-6); // dim, never black
+    expect(fNextBeat1.signalGain).toBeGreaterThanOrEqual(1.0); // no dip across the landing
     const tNextQuench = (baseBeat + 32.25) / LOOP_BEATS;
     const fNextQuench = scene.buildFrame(tNextQuench, Math.round(tNextQuench * totalFrames), 16 / 9, 1, false);
     expect(fNextQuench.signalGain).toBeGreaterThan(0); // black for the landing frame only
