@@ -14,6 +14,7 @@ import {
   zoneSemitones,
   entryVoice,
   arpNote,
+  hatAt,
   klaxonAt,
   sweepPos,
   snareAt,
@@ -35,6 +36,7 @@ import {
   DIVE_BEATS,
   SEG_BEATS,
   envOf,
+  HAT_ENTRY_BARS,
   SCORE_SWARM_CUTOFF_HZ,
   SNARE_ENTRY_BARS,
 } from "../src/config";
@@ -250,6 +252,21 @@ describe("zone entry voices: dispatch", () => {
         expect(entryVoice(beat)).toBe("sweep");
         expect(p).toBeGreaterThanOrEqual(0);
         expect(p).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});
+
+describe("open hat: enters at the first transition", () => {
+  it("stays silent through the first phrase, then hits every offbeat eighth", () => {
+    expect(HAT_ENTRY_BARS).toBe(PHRASE_BEATS / 4);
+    const entry = HAT_ENTRY_BARS * 8;
+    for (let played = 0; played < entry; played += 3) {
+      for (let e = 0; e < LOOP_EIGHTHS; e += 5) expect(hatAt(played, e)).toBe(false);
+    }
+    for (const played of [entry, entry + 1, entry + 1001]) {
+      for (let e = 0; e < LOOP_EIGHTHS; e++) {
+        expect(hatAt(played, e)).toBe(stepKind(e) === "open-hat");
       }
     }
   });

@@ -154,6 +154,7 @@ import {
   servoWhine,
   panWhine,
   entryVoice,
+  hatAt,
   snareAt,
   klaxonAt,
   sweepFade,
@@ -744,7 +745,7 @@ export class TechnoEngine {
       if (ev.kind === "kick") {
         this.triggerKick(this.nextStepTime, ev.accent);
         this.duckDrone(this.nextStepTime);
-      } else {
+      } else if (hatAt(this.eighthsPlayed, this.stepIdx)) {
         this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
       if (snareAt(this.eighthsPlayed, this.stepIdx)) this.triggerSnare(this.nextStepTime);

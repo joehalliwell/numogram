@@ -259,7 +259,8 @@ export const DRONE_RESONANCE = 3.0; // drone lowpass Q: higher = more vocal swee
 export const DUCK_DEPTH = 0.8; // fraction of the drone the kick sidechain removes at the hit
 export const DUCK_RELEASE = 0.07; // sidechain recovery time constant (s); must recover well inside a beat
 
-// ── Audio snare (enters after a run of bars of music, whatever the scene) ─────────────────────
+// ── Audio percussion entries (enter after a run of bars of music, whatever the scene) ──────────
+export const HAT_ENTRY_BARS = 8; // bars of music played (since audio started) before the open hat comes in
 export const SNARE_ENTRY_BARS = 16; // bars of music played (since audio started) before the snare comes in
 export const SNARE_LEVEL = 0.42; // snare peak gain (crack + body)
 export const SNARE_DECAY = 0.11; // crack decay (s): shorter = snappier

@@ -9,6 +9,7 @@ import {
   LOOP_BEATS,
   PHRASE_BEATS,
   SEG_BEATS,
+  HAT_ENTRY_BARS,
   SNARE_ENTRY_BARS,
   STAB_MOTIF_STEP,
   SWEEP_FADE_BEATS,
@@ -241,7 +242,16 @@ function effortWhine(e: number, hz: readonly [number, number]): { level: number;
   return { level: c ** 0.7, hz: hz[0] * (hz[1] / hz[0]) ** c };
 }
 
-// ── Snare ────────────────────────────────────────────────────────────────────────────────────
+// ── Open hat & snare ─────────────────────────────────────────────────────────────────────────
+/**
+ * Whether the open hat hits on loop eighth `e`, once `played` eighths of music have gone by since
+ * the engine started: enters after HAT_ENTRY_BARS (the first transition from beat 1).
+ */
+export function hatAt(played: number, e: number): boolean {
+  if (played < HAT_ENTRY_BARS * 8) return false;
+  return stepKind(e) === "open-hat";
+}
+
 /**
  * Whether the snare hits on loop eighth `e`, once `played` eighths of music have gone by since the
  * engine started: the entry is a running count (not the scene), the hits sit on the bar grid.
