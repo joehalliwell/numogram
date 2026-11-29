@@ -176,4 +176,34 @@ describe("audio engine against a strict Web Audio stand-in", () => {
       engine.dispose();
     }
   });
+
+  it("builds, plays and dismisses every zone voice as the itinerary hops through all ten zones", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    const itin = new Itinerary();
+    for (let w = 0; w < 12; w++) itin.pick(w, (w * 3 + 1) % 10, 10);
+    engine.setItinerary(itin);
+    engine.setMuted(false);
+    expect(await engine.start(0)).toBe(true);
+    for (let t = 0; t < 4 * LOOP_SECONDS; t += 0.02) {
+      fake.currentTime = t;
+      tick!();
+      engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, Math.floor(t / LOOP_SECONDS));
+    }
+    engine.dispose();
+  });
 });

@@ -253,13 +253,15 @@ export class TechnoEngine {
   private hooverDuck: GainNode | null = null;
   private hooverEnv: GainNode | null = null; // the sounding stab, choked by the next (monophonic)
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
-  private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
-  private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
-  private buzz: { oscs: OscillatorNode[]; gate: GainNode } | null = null;
-  private eye: { sub: OscillatorNode; level: GainNode } | null = null;
-  private core: { oscs: OscillatorNode[]; level: GainNode } | null = null;
-  private voidLevel: GainNode | null = null;
-  private breath: { oscs: OscillatorNode[]; breathBp: BiquadFilterNode; strings: BiquadFilterNode; level: GainNode } | null = null;
+  // Zone voices: built when their world starts, stopped and dropped on the landing out of it
+  private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
+  private hum: { oscs: OscillatorNode[]; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
+  private buzz: { oscs: OscillatorNode[]; gate: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
+  private eye: { sub: OscillatorNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
+  private core: { oscs: OscillatorNode[]; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
+  private voidVoice: { level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
+  private noiseLoops = new Map<number, AudioBuffer>();
+  private breath: { oscs: OscillatorNode[]; breathBp: BiquadFilterNode; strings: BiquadFilterNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private motors: Partial<Record<keyof typeof MOTOR_STEREO, Motor>> = {};
   private lastActiveZone: number | null = null;
   /** The last zone whose motif played (a pick or the handover): never announce the same one twice running. */
@@ -327,13 +329,6 @@ export class TechnoEngine {
     this.space = this.buildSpace(ctx, filter, master);
     this.buildDrone(ctx);
     this.buildBass(ctx);
-    this.buildSweep(ctx);
-    this.buildHum(ctx);
-    this.buildBuzz(ctx);
-    this.buildEye(ctx);
-    this.buildCore(ctx);
-    this.buildVoid(ctx);
-    this.buildBreath(ctx);
     for (const k of Object.keys(MOTOR_STEREO) as (keyof typeof MOTOR_STEREO)[]) {
       this.motors[k] = this.buildMotor(ctx, MOTOR_STEREO[k]);
     }
@@ -786,15 +781,35 @@ export class TechnoEngine {
     }
   }
 
+  /** Build a zone voice if its world wants it now (null otherwise): `x ??= this.summon(want, build)`. */
+  private summon<T>(want: boolean, build: () => T): T | null {
+    return want && this.ctx && this.space ? build() : null;
+  }
+
+  /** Stop a zone voice's sources just after `time` (its world is over) and drop it. */
+  private dismiss(v: { sources: AudioScheduledSourceNode[] }, time: number): null {
+    for (const src of v.sources) src.stop(time + 0.05);
+    return null;
+  }
+
+  /** A looped hnoise buffer (`seconds` long, seeded), generated once and kept. */
+  private noiseLoop(seconds: number, seed: number): AudioBuffer {
+    const ctx = this.ctx!;
+    let buf = this.noiseLoops.get(seed);
+    if (!buf) {
+      const len = Math.floor(ctx.sampleRate * seconds);
+      buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = hnoise(seed, i) * 2 - 1;
+      this.noiseLoops.set(seed, buf);
+    }
+    return buf;
+  }
+
   /** Looped white noise -> resonant band-pass (the sweep) -> kick duck -> level (0 outside its world). */
-  private buildSweep(ctx: AudioContext): void {
-    // Its own long noise loop: a short periodic loop is audible under a resonant band-pass
-    const len = Math.floor(ctx.sampleRate * 7.3);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const ch = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) ch[i] = hnoise(0x5ee9, i) * 2 - 1;
+  private buildSweep(ctx: AudioContext): NonNullable<TechnoEngine["sweep"]> {
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = this.noiseLoop(7.3, 0x5ee9); // long: a short periodic loop is audible under a resonant band-pass
     src.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
@@ -808,13 +823,13 @@ export class TechnoEngine {
     duck.connect(level);
     this.route(level, "sweep");
     src.start();
-    this.sweep = { filter, duck, level };
+    return { filter, duck, level, sources: [src] };
   }
 
   /** Ramp the sweep to its value at this eighth; jump on a landing (or a resync). */
   private driveSweep(time: number, beat: number, jump: boolean): void {
-    if (!this.sweep) return;
     const p = sweepPos(beat, this.stepZone);
+    if (!(this.sweep ??= this.summon(p !== null, () => this.buildSweep(this.ctx!)))) return;
     const level = p === null ? 0 : SWEEP_LEVEL * sweepFade(beat);
     const hz = SWEEP_HZ[0] * (SWEEP_HZ[1] / SWEEP_HZ[0]) ** (p ?? 0);
     const { filter, level: g } = this.sweep;
@@ -827,6 +842,7 @@ export class TechnoEngine {
       g.gain.linearRampToValueAtTime(level, time);
       filter.frequency.exponentialRampToValueAtTime(hz, time);
     }
+    if (p === null && jump) this.sweep = this.dismiss(this.sweep, time);
   }
 
   /** A servo motor: square + detuned 2nd + faint 3rd harmonic, a gear-tooth flutter, silent until driven. */
@@ -895,7 +911,7 @@ export class TechnoEngine {
   }
 
   /** The breath line: three detuned saws (soft strings) plus breath noise around the note (0 outside breath worlds). */
-  private buildBreath(ctx: AudioContext): void {
+  private buildBreath(ctx: AudioContext): NonNullable<TechnoEngine["breath"]> {
     const level = ctx.createGain();
     level.gain.value = 0;
     const strings = ctx.createBiquadFilter();
@@ -915,12 +931,8 @@ export class TechnoEngine {
       o.start();
       return o;
     });
-    const len = Math.floor(ctx.sampleRate * 5.3);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const ch = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) ch[i] = hnoise(0xb4ea7, i) * 2 - 1;
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = this.noiseLoop(5.3, 0xb4ea7);
     src.loop = true;
     const breathBp = ctx.createBiquadFilter();
     breathBp.type = "bandpass";
@@ -933,13 +945,13 @@ export class TechnoEngine {
     ng.connect(level);
     src.start();
     this.route(level, "breath");
-    this.breath = { oscs, breathBp, strings, level };
+    return { oscs, breathBp, strings, level, sources: [...oscs, src] };
   }
 
   /** Ramp the breath line's fade to this eighth and glide to its note; on a landing (or resync) jump. */
   private driveBreath(time: number, beat: number, jump: boolean): void {
-    if (!this.breath) return;
     const semis = breathLine(beat, this.stepZone);
+    if (!(this.breath ??= this.summon(semis !== null, () => this.buildBreath(this.ctx!)))) return;
     const swell = breathSwell(beat);
     const level = semis === null ? 0 : BREATH_LEVEL * sweepFade(beat) * (0.35 + 0.65 * swell);
     const g = this.breath.level.gain;
@@ -952,7 +964,10 @@ export class TechnoEngine {
     } else {
       g.linearRampToValueAtTime(level, time);
     }
-    if (semis === null) return;
+    if (semis === null) {
+      if (jump) this.breath = this.dismiss(this.breath, time);
+      return;
+    }
     const hz = droneHz(beat, this.stepZone) * 2 ** (BREATH_OCTAVES + semis / 12);
     for (const o of this.breath.oscs) {
       if (jump) o.frequency.setValueAtTime(hz, time);
@@ -1076,7 +1091,7 @@ export class TechnoEngine {
    * The buzz: a detuned square cluster two octaves up, wing-beat tremolo, through a resonant band-pass
    * swirling in whole cycles per loop; gated per sixteenth (bursts over a faint swarm), 0 elsewhere.
    */
-  private buildBuzz(ctx: AudioContext): void {
+  private buildBuzz(ctx: AudioContext): NonNullable<TechnoEngine["buzz"]> {
     const gate = ctx.createGain();
     gate.gain.value = 0;
     const wings = ctx.createGain();
@@ -1116,24 +1131,26 @@ export class TechnoEngine {
     wings.connect(bp);
     bp.connect(gate);
     this.route(gate, "buzz");
-    this.buzz = { oscs, gate };
+    return { oscs, gate, sources: [...oscs, wing, swirl] };
   }
 
   /** Gate the buzz for sixteenth `s` at `time`; retune on the world's first sixteenth. */
   private gateBuzz(time: number, s: number, land: boolean): void {
-    if (!this.buzz) return;
     const g = buzzGate(s, this.stepZone);
+    const fresh = !this.buzz && g !== null;
+    if (!(this.buzz ??= this.summon(g !== null, () => this.buildBuzz(this.ctx!)))) return;
     const level = g === null ? 0 : BUZZ_LEVEL * (BUZZ_FLOOR + (1 - BUZZ_FLOOR) * g);
     const p = this.buzz.gate.gain;
     p.setTargetAtTime(level, time, 0.004);
-    if (land) {
+    if (land || fresh) {
       const hz = droneHz(s / 4, this.stepZone) * 2 ** BUZZ_OCTAVES;
       for (const o of this.buzz.oscs) o.frequency.setValueAtTime(hz, time);
     }
+    if (g === null && land) this.buzz = this.dismiss(this.buzz, time);
   }
 
   /** The eye: a deep sine sub at the world's root, sinking over the world (0 outside eye worlds). */
-  private buildEye(ctx: AudioContext): void {
+  private buildEye(ctx: AudioContext): NonNullable<TechnoEngine["eye"]> {
     const sub = ctx.createOscillator();
     sub.frequency.value = DRONE_HZ / 2;
     const level = ctx.createGain();
@@ -1141,12 +1158,14 @@ export class TechnoEngine {
     sub.connect(level);
     sub.start();
     this.route(level, "eye");
-    this.eye = { sub, level };
+    return { sub, level, sources: [sub] };
   }
 
   private driveEye(time: number, beat: number, jump: boolean): void {
-    if (!this.eye) return;
     const fall = eyeFall(beat, this.stepZone);
+    const fresh = !this.eye && fall !== null;
+    if (!(this.eye ??= this.summon(fall !== null, () => this.buildEye(this.ctx!)))) return;
+    jump ||= fresh;
     const level = fall === null ? 0 : EYE_SUB_LEVEL * sweepFade(beat);
     const hz = droneHz(beat, this.stepZone) * 2 ** ((fall ?? 0) / 12);
     const g = this.eye.level.gain;
@@ -1159,10 +1178,11 @@ export class TechnoEngine {
       g.linearRampToValueAtTime(level, time);
       this.eye.sub.frequency.linearRampToValueAtTime(hz, time);
     }
+    if (fall === null && jump) this.eye = this.dismiss(this.eye, time);
   }
 
   /** The core: an inharmonic metal tone (plate / bell partials) at the world's root, slowly swelling. */
-  private buildCore(ctx: AudioContext): void {
+  private buildCore(ctx: AudioContext): NonNullable<TechnoEngine["core"]> {
     const level = ctx.createGain();
     level.gain.value = 0;
     const swell = ctx.createGain();
@@ -1186,17 +1206,13 @@ export class TechnoEngine {
     });
     swell.connect(level);
     this.route(level, "core");
-    this.core = { oscs, level };
+    return { oscs, level, sources: [...oscs, lfo] };
   }
 
   /** The void: faint black-snow hiss, an unvoiced whisper (band-passed looped noise). */
-  private buildVoid(ctx: AudioContext): void {
-    const len = Math.floor(ctx.sampleRate * 6.1);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const ch = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) ch[i] = hnoise(0x0ba11, i) * 2 - 1;
+  private buildVoid(ctx: AudioContext): NonNullable<TechnoEngine["voidVoice"]> {
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = this.noiseLoop(6.1, 0x0ba11);
     src.loop = true;
     const bp = ctx.createBiquadFilter();
     bp.type = "bandpass";
@@ -1208,7 +1224,7 @@ export class TechnoEngine {
     bp.connect(level);
     src.start();
     this.route(level, "void");
-    this.voidLevel = level;
+    return { level, sources: [src] };
   }
 
   /** Fade the core and the void in their own worlds (silent elsewhere); retune the core on landings. */
@@ -1221,14 +1237,19 @@ export class TechnoEngine {
         p.setValueAtTime(v, time);
       } else p.linearRampToValueAtTime(v, time);
     };
-    if (this.core) {
+    const coreFresh = !this.core && voice === "core";
+    if ((this.core ??= this.summon(voice === "core", () => this.buildCore(this.ctx!)))) {
       set(this.core.level.gain, voice === "core" ? CORE_LEVEL * fade : 0);
-      if (jump) {
+      if (jump || coreFresh) {
         const hz = droneHz(beat, this.stepZone) * 2 ** CORE_OCTAVES;
         this.core.oscs.forEach((o, i) => o.frequency.setValueAtTime(hz * CORE_PARTIALS[i], time));
       }
+      if (voice !== "core" && jump) this.core = this.dismiss(this.core, time);
     }
-    if (this.voidLevel) set(this.voidLevel.gain, voice === "void" ? VOID_LEVEL * fade : 0);
+    if ((this.voidVoice ??= this.summon(voice === "void", () => this.buildVoid(this.ctx!)))) {
+      set(this.voidVoice.level.gain, voice === "void" ? VOID_LEVEL * fade : 0);
+      if (voice !== "void" && jump) this.voidVoice = this.dismiss(this.voidVoice, time);
+    }
   }
 
   /** A 'tch': a tiny high-passed noise tick, like a signal dropping out. */
@@ -1251,7 +1272,7 @@ export class TechnoEngine {
   }
 
   /** The 'mnm' hum: saw + triangle on the world's root through nasal formants (0 outside deep worlds). */
-  private buildHum(ctx: AudioContext): void {
+  private buildHum(ctx: AudioContext): NonNullable<TechnoEngine["hum"]> {
     const bus = ctx.createGain();
     const oscs = (["sawtooth", "triangle"] as const).map((type, i) => {
       const o = ctx.createOscillator();
@@ -1276,13 +1297,15 @@ export class TechnoEngine {
       g.connect(level);
     });
     this.route(level, "deep");
-    this.hum = { oscs, level };
+    return { oscs, level, sources: oscs };
   }
 
   /** Ramp the hum's fade to this eighth; on a landing (or resync) retune and jump. */
   private driveHum(time: number, beat: number, jump: boolean): void {
-    if (!this.hum) return;
     const on = entryVoice(beat, this.stepZone) === "deep";
+    const fresh = !this.hum && on;
+    if (!(this.hum ??= this.summon(on, () => this.buildHum(this.ctx!)))) return;
+    jump ||= fresh;
     const level = on ? DEEP_HUM_LEVEL * sweepFade(beat) : 0;
     const g = this.hum.level.gain;
     if (jump) {
@@ -1293,6 +1316,7 @@ export class TechnoEngine {
     } else {
       g.linearRampToValueAtTime(level, time);
     }
+    if (!on && jump) this.hum = this.dismiss(this.hum, time);
   }
 
   /** A bubble: a short sine blip rising fast in pitch. */
@@ -1849,6 +1873,8 @@ export class TechnoEngine {
     this.masterFilter?.disconnect();
     this.masterGain?.disconnect();
     this.irCache.clear();
+    this.noiseLoops.clear();
+    this.sweep = this.hum = this.buzz = this.eye = this.core = this.voidVoice = this.breath = null;
     this.ctx?.close().catch(() => {});
     this.ctx = null;
   }
