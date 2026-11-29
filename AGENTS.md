@@ -57,6 +57,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   data-independent constant. Clear the trail on every `kalmanReset` or tracker reset.
 - **Pandemonium:** `mesh = a(a−1)/2 + b` and all 45 names/pairs in `model.ts` are verified against
   *Ccru: Writings 1997–2003*. Never add lore from memory: check the primary text and cite it.
+- **Zone lore:** `.plex/lore/` holds verbatim CCRU zone texts (sources in its README) for designing
+  each zone's environment; still a secondary copy, so cite the primary text for anything on screen.
 
 ## Causality (design rule)
 - **Steering:** a pick (`Itinerary`, keys/clicks) only sets the next dive target; the crisis then
