@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Itinerary, linkedNext, linkedZones, loreNext, pickWindow } from "../src/core/itinerary";
+import { Itinerary, journeyNext, linkedZones, loreNext, pickWindow } from "../src/core/itinerary";
 import { ROUTE } from "../src/core/droste";
 import { SYZYGIES, current } from "../src/core/model";
 import { hopKind } from "../src/core/rites";
@@ -117,7 +117,7 @@ describe("itinerary: which zone each world lands in and dives to", () => {
       }
     }
 
-    const it = new Itinerary(undefined, linkedNext(42));
+    const it = new Itinerary(undefined, journeyNext(42));
     const visited = new Set<number>();
     for (let w = 0; w < 200; w++) {
       const from = it.from(w);
@@ -131,14 +131,14 @@ describe("itinerary: which zone each world lands in and dives to", () => {
     expect(visited.size).toBe(10);
 
     // Deterministic for the same seed, distinct across seeds
-    const same = new Itinerary(undefined, linkedNext(42));
-    const other = new Itinerary(undefined, linkedNext(99));
+    const same = new Itinerary(undefined, journeyNext(42));
+    const other = new Itinerary(undefined, journeyNext(99));
     const seq = (x: Itinerary) => Array.from({ length: 16 }, (_, w) => x.to(w));
     expect(seq(same)).toEqual(seq(it));
     expect(seq(other)).not.toEqual(seq(it));
 
     // User pick still overrides (even to a non-linked zone) and leaves earlier worlds intact
-    const steered = new Itinerary(undefined, linkedNext(42));
+    const steered = new Itinerary(undefined, journeyNext(42));
     const before = [0, 1, 2].map((w) => steered.to(w));
     steered.pick(3, 0);
     expect([0, 1, 2].map((w) => steered.to(w))).toEqual(before);
@@ -147,7 +147,7 @@ describe("itinerary: which zone each world lands in and dives to", () => {
     expect(steered.to(4)).toBe(9); // Zone 0 is linked only to Zone 9
 
     // Switching strategy rewrites only future worlds from `fromWorld` onward
-    const switching = new Itinerary(undefined, linkedNext(42));
+    const switching = new Itinerary(undefined, journeyNext(42));
     const first4 = [0, 1, 2, 3].map((w) => switching.to(w));
     switching.setStrategy(loreNext, 4);
     expect([0, 1, 2, 3].map((w) => switching.to(w))).toEqual(first4);

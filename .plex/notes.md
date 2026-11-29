@@ -30,8 +30,11 @@ deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
 - `M` — audio on / off
 - `0`–`9` / click a zone — steer the next dive into that zone. The latest pick always wins: it lands at
   once while the pick window is open (once the landing has unfurled, right up to the dive), otherwise
-  as soon as the next one opens (`Steering`); a pick after the crisis handover hands the crisis over again. Unsteered, each world dives along its syzygy's
-  current (`src/core/itinerary.ts`): the Time-Circuit loops, Warp and Plex loop on themselves.
+  as soon as the next one opens (`Steering`); a pick after the crisis handover hands the crisis over again. Unsteered with gates open (the default), the route
+  journeys (`journeyNext`, `src/core/itinerary.ts`): it heads for the least-visited zone along the
+  shortest path over the numogram's links, then picks the next, so every zone (the Plex included)
+  comes round. With gates closed (`?gates=0`) each world dives along its syzygy's current: the
+  Time-Circuit loops, Warp and Plex loop on themselves.
 - Device shake — mechanical isolation-chamber shock & re-lock (clicking off a zone does nothing)
 - URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`, `audio`, `log`,
   `insight=full|staged` (defaults in `DEFAULTS`)
