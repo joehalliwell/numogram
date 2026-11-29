@@ -395,7 +395,7 @@ export const CHORD_ECHO_SEND = 0.45; // dub echo send on dark dub stabs
 // ── Audio stab (the active zone's note: zone z is degree z of two octaves of minor pentatonic) ─
 export const STAB_SEMITONES = 10; // Zone 0's motif pitch, semitones from A4 (same pitch class as the drone, high up)
 export const STAB_LEVEL = 0.05; // motif chime peak gain (a piezo square: loud for its level)
-export const METRONOME_LEVEL = 0.035; // the instrument's clock click (a piezo square: loud for its level)
+export const METRONOME_LEVEL = 0.09; // the instrument's clock click (dry lab piezo square, bypassing master drive)
 export const METRONOME_HZ = [1050, 760] as const; // its pitch on the bar's downbeat (tick) and the other beats (tock) (Hz)
 export const STAB_DECAY = 0.08; // each chime note's length (s): a flat gate, like a piezo beeper
 export const STAB_MOTIF_STEP = 0.25; // spacing of the chime's notes (beats)
@@ -434,13 +434,13 @@ export const KERCHUNK_LEVEL = 0.6; // overall peak gain
 // on the world bus (the new world's own birth: its room and dub echo, ungated by the swarm), plosive:
 // a pressure swell from SMASH_SWELL_EIGHTHS before the landing, released on Beat 1
 export const SMASH_SWELL_EIGHTHS = 2; // how far ahead of the landing the swell starts (eighths)...
-export const SMASH_DIP_EIGHTHS = 1; // ...and how long before it everything dips, the swell included (eighths; <= the swell)
+export const SMASH_DIP_EIGHTHS = 2; // ...and how long before it everything dips, the swell included (eighths; <= the swell)
 export const SMASH_DIP_LEVEL = 0.06; // how far the whole mix dips just before the burst (gain): lower = a deeper hole
 export const SMASH_LEVEL = 0.45; // overall peak gain
 export const SMASH_SECONDS = 2.5; // the splash's tail to silence (s): longer = a bigger splash
-export const SMASH_BIG_VERB = 0.8; // the smash's send into the big reverb (BIG_VERB_SECONDS): higher = a vaster space
+export const SMASH_BIG_VERB = 2.0; // the smash's send into the big reverb (BIG_VERB_SECONDS): higher = a vaster space
 export const SMASH_BOOM_HZ = [85, 22] as const; // the boom's pitch drop, start and end (Hz); it punches in from above the start
-export const SMASH_BOOM_SECONDS = 1.0; // the boom's decay (s)
+export const SMASH_BOOM_SECONDS = 2.0; // the boom's decay (s)
 export const SMASH_BOOM_LEVEL = 2.2; // the boom against the blast and shimmer: higher = bassier
 export const SMASH_BLAST_HZ = [9000, 160] as const; // the blast's low-pass sweep as the shockwave rolls away (Hz)
 export const SMASH_BLAST_SECONDS = 0.55; // the blast's decay (s)
@@ -501,10 +501,10 @@ export const BREATH_NOISE = 0.6; // breath noise (band-passed around the note) r
 export const DEEP_HUM_LEVEL = 0.12; // the 'mnm' hum at full fade-in
 export const DEEP_HUM_FORMANTS_HZ = [260, 2500] as const; // nasal 'm' formants: the murmur and its ring
 export const DEEP_HUM_Q = 5; // formant resonance: higher = more vocal
-export const DEEP_BUBBLE_RATE = 0.07; // chance of a bubble on each sixteenth
+export const DEEP_BUBBLE_RATE = 0.1; // chance of a bubble on each sixteenth
 export const DEEP_BUBBLE_LEVEL = 0.05; // bubble blip peak gain
 export const DEEP_SONAR_LEVEL = 0.095; // Drexciyan hydrophone sonar ping peak gain
-export const DEEP_SONAR_VIBRATO = [6.2, 48] as const; // underwater vibrato on the hydrophone ping: rate (Hz) and depth (cents)
+export const DEEP_SONAR_VIBRATO = [3.2, 62] as const; // underwater vibrato on the hydrophone ping: rate (Hz) and depth (cents)
 export const WOBBLE_DEPTH = 0.004; // pitch-wobble delay swing at full wobble (s)
 export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
 

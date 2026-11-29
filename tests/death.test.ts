@@ -5,7 +5,9 @@ import {
   DEATH_DARK_BEATS,
   DEATH_FADE_BEATS,
   DIVE_BEATS,
+  METRONOME_LEVEL,
   SEG_BEATS,
+  VOID_LEVEL,
 } from "../src/config";
 
 const dark = Math.max(DEATH_DARK_BEATS, DIVE_BEATS);
@@ -22,8 +24,9 @@ describe("deathLevel: a straight exit's fade", () => {
     }
   });
 
-  it("holds two bars (8 beats) of black picture with the metronome ticking at the end of zone 0", () => {
+  it("holds two bars (8 beats) of black picture with the metronome ticking audibly over the un-ducked void in zone 0", () => {
     expect(DEATH_DARK_BEATS).toBe(8);
+    expect(METRONOME_LEVEL).toBeGreaterThanOrEqual(VOID_LEVEL * 0.8);
     for (let b = 0; b <= 8; b += 0.25) expect(deathLevel(b)).toBe(0);
     const segEndEighths = SEG_BEATS[0] * 2;
     for (let e = segEndEighths - 16; e < segEndEighths; e += 2) {
