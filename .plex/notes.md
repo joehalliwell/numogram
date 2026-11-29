@@ -65,6 +65,8 @@ crisp analysis superimposed.** Two layers, never confused:
 - **Black snow.** A world can absorb light instead of emitting it: the regime's `snow` mixes the
   display to dark flakes on a `SNOW_GROUND` grey (`SNOW_INK`: higher = darker). Only zone 0, the
   Plex's void, has it; it crossfades over the dive like the rest of the material.
+- **Blind worlds.** A zone can blind the analysis to parts of the lore (`ZoneEnv.blind`: `gates`,
+  `rites`): zone 0, flatline and loss of signal, shows no gate labels and no rite traces.
 - Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the
   true positions. `Tab` → `QUANTUM` (or `?quantum=0`) draws the swarm classically.
 

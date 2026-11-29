@@ -205,6 +205,8 @@ export interface ZoneEnv {
   readonly voice?: EntryVoice;
   /** How the zone colours the non-diegetic rhythm track (its own FX chain); the world's acoustic if absent. */
   readonly score?: Acoustic;
+  /** Lore the analysis cannot read in this world: no gate labels, no rite traces. */
+  readonly blind?: readonly ("gates" | "rites")[];
 }
 
 /** A sound that announces and inhabits the world entered through a given zone. */

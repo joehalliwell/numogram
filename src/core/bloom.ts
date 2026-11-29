@@ -105,6 +105,7 @@ import {
   KICK_PUMP_BOOST,
   KICK_PUMP_DECAY,
   KICK_PUMP_DIP,
+  envOf,
 } from "../config";
 
 // Peripheral outer vertices of the stamp for clean, non-overlapping recursive tree branching
@@ -1562,6 +1563,7 @@ export class BloomScene implements Scene {
       coldBoot && loopCount === 0 ? ramp(elapsedSec, 0, BOOT_SECONDS) : 1.0;
 
     const { seg, target, u, g, pre, lock } = this.descent(t);
+    const blind = envOf(this.worldZoneOfSeg(seg)).blind ?? [];
     const domKey = syzygyKey(this.schedule.dominant);
     const domIdx = SYZYGIES.findIndex((s) => syzygyKey(s) === domKey);
     const phaseK = Math.floor(t * CROSSING_PHASES) % CROSSING_PHASES;
@@ -1870,7 +1872,7 @@ export class BloomScene implements Scene {
         zoneScreenR,
       });
 
-      if (detail > 0 && insight >= 2) {
+      if (detail > 0 && insight >= 2 && !blind.includes("gates")) {
         for (const [n, path] of this.lay.gates) {
           const [bx, by] = TScreen.pt(path.at(0.5));
           const br = this.lay.r * 0.42 * sigma;
@@ -1906,7 +1908,7 @@ export class BloomScene implements Scene {
         }
       }
 
-      if (depth === 0 && insight >= 2 && detail > 0.5 && crossingEnv >= 0.5) {
+      if (depth === 0 && insight >= 2 && detail > 0.5 && crossingEnv >= 0.5 && !blind.includes("rites")) {
         // The crossing demon's rite, performed over its window (one of its rites per crossing)
         const rites = DEMONS[crossing.mesh].rites;
         if (rites.length > 0) {

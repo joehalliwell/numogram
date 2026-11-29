@@ -123,6 +123,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
     score: { roomSeconds: 5.5, roomDamp: 0.85, roomMix: 0.5, echoBeats: 2.0, echoFeedback: 0.4, echoToneHz: 500, lowCutHz: 380, highCutHz: 1400, wobble: 0.3 },
     groove: { drone: "floor", kick: "none", bass: "mute", chh: false, snare: false, micro: null, chord: false },
     voice: "void",
+    blind: ["gates", "rites"], // loss of signal: the analysis reads no gates and no rites here
   },
   // 8: underwater, the drowned cities of the Mu Nma and the deep sea; 'mnm', the subvocal hum.
   // Heavy, silky, slow, barely curling mass; everything muffled under a low ceiling in a long dark
