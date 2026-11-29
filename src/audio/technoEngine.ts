@@ -120,6 +120,7 @@ import {
   KERCHUNK_LEVEL,
   METRONOME_HZ,
   METRONOME_LEVEL,
+  SMASH_BIG_VERB,
   SMASH_BLAST_HZ,
   SMASH_BLAST_SECONDS,
   SMASH_BOOM_HZ,
@@ -237,7 +238,7 @@ interface Space {
   /** Low-pass filter and gain on the music (score) bus driven by visual swarm gain. */
   scoreSwarmFilter: BiquadFilterNode;
   scoreSwarmGain: GainNode;
-  /** The big machine reverb send (landing ker-chunk), independent of the world's room. */
+  /** The big reverb send (landing ker-chunk, the smash), independent of the world's room. */
   bigVerb: GainNode;
 }
 
@@ -2225,6 +2226,13 @@ export class TechnoEngine {
     const out = ctx.createGain();
     out.gain.value = SMASH_LEVEL * weight;
     this.route(out, "smash");
+    // ...and into the big reverb, independent of the world's room: a huge space opening
+    if (this.space) {
+      const big = ctx.createGain();
+      big.gain.value = SMASH_BIG_VERB;
+      out.connect(big);
+      big.connect(this.space.bigVerb);
+    }
 
     // Swell: the pressure building, a sub rising into the boom and air opening up, cut dead on the hit
     const swellSub = ctx.createOscillator();

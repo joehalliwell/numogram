@@ -422,7 +422,7 @@ export const WHALE_LEVEL = 0.07; // its peak gain (quiet: a creature in the room
 export const WHALE_GLIDE_SEMIS = 5; // how far the moan rises above its pitch, and half that it sags below at the end
 export const WHALE_VIBRATO = [4.5, 22] as const; // its slow vibrato: rate (Hz) and depth (cents)
 export const WHALE_FORMANT_HZ = [450, 1300] as const; // the vowel band it opens through ("ooo" to "aaa" and back)
-export const BIG_VERB_SECONDS = 7; // the big machine reverb (landing ker-chunk; whatever the world's room): decay to -60 dB (s)...
+export const BIG_VERB_SECONDS = 7; // the big reverb (landing ker-chunk, the smash; whatever the world's room): decay to -60 dB (s)...
 export const BIG_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
 export const BIG_VERB_MIX = 0.9; // ...send level...
 export const BIG_VERB_HIGH_CUT_HZ = 2600; // low-pass on the machinery reverb's return: dark, heavy
@@ -439,6 +439,7 @@ export const SMASH_DIP_EIGHTHS = 1; // ...and how long before it everything dips
 export const SMASH_DIP_LEVEL = 0.06; // how far the whole mix dips just before the burst (gain): lower = a deeper hole
 export const SMASH_LEVEL = 0.45; // overall peak gain
 export const SMASH_SECONDS = 2.5; // the splash's tail to silence (s): longer = a bigger splash
+export const SMASH_BIG_VERB = 0.8; // the smash's send into the big reverb (BIG_VERB_SECONDS): higher = a vaster space
 export const SMASH_BOOM_HZ = [85, 22] as const; // the boom's pitch drop, start and end (Hz); it punches in from above the start
 export const SMASH_BOOM_SECONDS = 1.0; // the boom's decay (s)
 export const SMASH_BOOM_LEVEL = 2.2; // the boom against the blast and shimmer: higher = bassier
