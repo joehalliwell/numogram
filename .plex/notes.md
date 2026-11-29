@@ -20,15 +20,16 @@ just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
 Zero UI frameworks: strict TypeScript, WebGPU (WGSL compute + render shaders), Canvas 2D aliased
-overlay, Web Audio synth locked to the loop's tempo (off by default, toggle in `Tab` debug pane), and
+overlay, Web Audio synth locked to the loop's tempo (on by default from the first gesture; `M` toggles), and
 deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
 
 ### Controls
 - `Tab` — toggle the diagnostic & export drawer (transport, particle density, shade mode, `FLICKER`,
   `INSIGHT`, `LOG`, `FLASH`, `AUDIO`, scrubber, PNG still / short clip / seamless loop MP4 export)
 - `Space` — pause / resume
+- `M` — audio on / off
 - Click / device shake — mechanical isolation-chamber shock & re-lock
-- URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`, `log`,
+- URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`, `audio`, `log`,
   `insight=full|staged` (defaults in `DEFAULTS`)
 
 ---
@@ -114,8 +115,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Flow advection**: screen-fixed line rasterisation caused ±1-cell churn and grey haze.
 - **Superimposed coronal rays / synthetic vortex pull** on activating zones: looked superimposed
   and shredded particles off the recursive branches.
-- **Labels scaled with the zoom**, **two-tone overlays**, **explanatory copy**, **auto-starting
-  audio or mid-loop gain flicker by default** (both live behind toggles in the `Tab` pane).
+- **Labels scaled with the zoom**, **two-tone overlays**, **explanatory copy**, **mid-loop gain
+  flicker by default** (it lives behind a toggle in the `Tab` pane).
 
 ---
 

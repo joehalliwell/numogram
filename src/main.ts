@@ -106,6 +106,7 @@ async function main(): Promise<void> {
     return v === "1" || v === "true" || v === "on";
   };
   const initialFlash = flag("flash", DEFAULTS.flash);
+  const initialAudio = flag("audio", DEFAULTS.audio);
   const initialLog = flag("log", DEFAULTS.log);
   const initialQuantum = flag("quantum", DEFAULTS.quantum);
   const initialInsightFull = params.has("insight") ? params.get("insight") === "full" : DEFAULTS.insightFull;
@@ -211,6 +212,7 @@ async function main(): Promise<void> {
     ((frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES) * LOOP_SECONDS;
 
   const audio = new TechnoEngine();
+  audio.setMuted(!initialAudio);
 
   // Heavy 2D Kalman gimbal tracking the GPU intensity-weighted particle center of mass
   // (predicts every tick; updates only on fresh async telemetry packets to eliminate readback jitter)
@@ -421,6 +423,23 @@ async function main(): Promise<void> {
       };
     },
   };
+
+  // Browsers only start audio on a user gesture: the first one starts it if it is wanted on
+  const startAudioOnGesture = () => {
+    window.removeEventListener("pointerdown", startAudioOnGesture, true);
+    window.removeEventListener("keydown", startAudioOnGesture, true);
+    if (!audio.isMuted) void audio.start(currentLoopSec()).then((on) => panel.setAudioActive(on));
+  };
+  window.addEventListener("pointerdown", startAudioOnGesture, true);
+  window.addEventListener("keydown", startAudioOnGesture, true);
+
+  // M -> audio on / off
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "m" || e.key === "M") {
+      void audio.toggle(currentLoopSec()).then((on) => panel.setAudioActive(on));
+    }
+  });
 
   // Click anywhere on the canvas -> mechanical rig shock ("door slam" hitting the isolation chamber)
   gpuCanvas.addEventListener("pointerdown", (ev) => {

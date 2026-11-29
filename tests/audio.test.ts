@@ -16,6 +16,7 @@ import {
   DIVE_BEATS,
   INTRO_BEATS,
   SEG_BEATS,
+  DEFAULTS,
 } from "../src/config";
 
 const segStarts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
@@ -67,6 +68,14 @@ describe("140 BPM 32-beat macro cycle engine & visual beat lock", () => {
     const engine = new TechnoEngine();
     expect(engine.isMuted).toBe(true);
     expect(engine.isActive).toBe(false);
+  });
+
+  it("the app wants sound on by default, but stays silent until a user gesture starts it", () => {
+    expect(DEFAULTS.audio).toBe(true);
+    const engine = new TechnoEngine();
+    engine.setMuted(!DEFAULTS.audio);
+    expect(engine.isMuted).toBe(false);
+    expect(engine.isActive).toBe(false); // no AudioContext until start() on a gesture
   });
 });
 

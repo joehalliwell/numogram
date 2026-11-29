@@ -34,8 +34,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Swarm transport: 100% GPU-resident `tracked-curved` default (defaults in `DEFAULTS`; `density`
   shading is optical depth capped below white; `densityScale` sets particle count while the viewport
   cell count stays constant).
-- Toggles live in the `Tab` debug pane; app defaults are in `DEFAULTS`. Audio and mid-loop gain
-  flicker (`FLICKER`) default **OFF**; full insight and white flashes (`FLASH`, `?flash=0` to disable)
+- Toggles live in the `Tab` debug pane; app defaults are in `DEFAULTS`. Mid-loop gain flicker
+  (`FLICKER`) defaults **OFF**; audio (`M` toggles, `?audio=0`), full insight and white flashes (`FLASH`, `?flash=0` to disable)
   default **ON**. `BloomScene` itself defaults `whiteFlash` off (tests rely on it).
 - **HUD is constant:** the beat counter, zone-path log and `kf` crosshair (`isHud`, tracker) never
   drop out with the analysis (no lock gate, no text gate); a test sweeps the loop for it. The beat
