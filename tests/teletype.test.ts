@@ -12,8 +12,11 @@ const dive: WormholeFlow = { kind: "dive", x: 0, y: 0, prevX: 0, prevY: 0, zoomR
 const kinds = (a: SceneFrame, b: SceneFrame) => frameEvents(a, b, 0).map((e) => e.kind);
 
 describe("teletype events: what changed between two frames", () => {
-  it("dive, once, as the wormhole starts", () => {
+  it("dive, once, as the wormhole starts, with the zone it dives into", () => {
     expect(kinds(base, { ...base, wormhole: dive })).toContain("dive");
+    const anchors = base.zoneAnchors.map((a, i) => ({ ...a, diveTarget: i === 3 }));
+    const ev = frameEvents(base, { ...base, wormhole: dive, zoneAnchors: anchors }, 0).find((e) => e.kind === "dive");
+    expect(ev!.fields.zone).toBe(String(anchors[3].zone));
     expect(kinds({ ...base, wormhole: dive }, { ...base, wormhole: dive })).not.toContain("dive");
   });
   it("land, with the zone, on a landing", () => {

@@ -28,7 +28,10 @@ export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number
   if (!prev) return [];
   const out: TeletypeEvent[] = [];
   const ev = (kind: TeletypeKind, fields: Record<string, string> = {}) => out.push({ kind, fields });
-  if (f.wormhole?.kind === "dive" && prev.wormhole?.kind !== "dive") ev("dive");
+  if (f.wormhole?.kind === "dive" && prev.wormhole?.kind !== "dive") {
+    const target = f.zoneAnchors.find((a) => a.diveTarget) ?? f.zoneAnchors.find((a) => a.active);
+    ev("dive", { zone: String(target?.zone ?? "?") });
+  }
   if (f.kalmanReset) ev("land", { zone: String(f.zoneAnchors.find((a) => a.active)?.zone ?? "?") });
   const was = overlayLocked(prev);
   const is = overlayLocked(f);
