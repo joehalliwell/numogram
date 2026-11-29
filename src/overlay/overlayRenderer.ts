@@ -33,6 +33,17 @@ function snap(v: number, h: number): number {
   return Math.floor(v * h) + 0.5;
 }
 
+/**
+ * The overlay's one typographic case: lower case, words joined by underscores. Runs of spaces and
+ * word hyphens (after a letter) become a single "_"; a minus sign before a number is kept.
+ */
+export function overlayCase(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/(?<=\p{L})-/gu, "_")
+    .replace(/ +/g, "_");
+}
+
 function drawText(
   ctx: CanvasRenderingContext2D,
   h: number,
@@ -46,7 +57,7 @@ function drawText(
 ): void {
   if (alpha < 0.5) return;
   const px = Math.max(8, sizeNorm * h);
-  const { strokes } = layoutHershey(text, px, anchor);
+  const { strokes } = layoutHershey(overlayCase(text), px, anchor);
   const x = Math.round(xNorm * h);
   const y = Math.round(yNorm * h);
   const lw = TEXT_STROKE_PX;

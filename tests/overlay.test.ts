@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
-import { renderOverlay } from "../src/overlay/overlayRenderer";
+import { overlayCase, renderOverlay } from "../src/overlay/overlayRenderer";
 import { ORANGE_CSS } from "../src/config";
 
 /** A canvas stand-in that records the line width of every orange stroke. */
@@ -24,6 +24,26 @@ function recordingCtx(): { ctx: CanvasRenderingContext2D; widths: number[] } {
   }) as unknown as CanvasRenderingContext2D;
   return { ctx, widths };
 }
+
+describe("overlay text case", () => {
+  it("lower-cases everything and joins words with underscores, keeping minus signs", () => {
+    for (const [raw, shown] of [
+      ["MESH-30  8::2 nammamad", "mesh_30_8::2_nammamad"],
+      ["TIME-CIRCUIT", "time_circuit"],
+      ["Gt-36", "gt_36"],
+      ["(terminal) initiator", "(terminal)_initiator"],
+      ["tentacle face (fishy-princess)", "tentacle_face_(fishy_princess)"],
+      ["z_7 0.95", "z_7_0.95"],
+      ["copy.Z7 0.33", "copy.z7_0.33"],
+      ["7 > 5 > [1]", "7_>_5_>_[1]"],
+      ["rl -12.3 > -4.0", "rl_-12.3_>_-4.0"],
+      ["kf 0.031", "kf_0.031"],
+      ["::(:)", "::(:)"],
+    ] as const) {
+      expect(overlayCase(raw)).toBe(shown);
+    }
+  });
+});
 
 describe("overlay line weight", () => {
   it("draws every orange stroke, text included, as a hairline", () => {
