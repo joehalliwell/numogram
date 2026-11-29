@@ -4,7 +4,7 @@ import type { SceneFrame } from "../src/core/types";
 import { overlayLocked } from "../src/overlay/glitch";
 import { isHud, renderOverlay } from "../src/overlay/overlayRenderer";
 import { trackerGeometry } from "../src/overlay/tracker";
-import { ORANGE_CSS } from "../src/config";
+import { DEFAULTS, ORANGE_CSS } from "../src/config";
 
 const FRAMES = 1440;
 const scene = new BloomScene(0);
@@ -62,11 +62,19 @@ describe("HUD: beat counter, zone path and kf crosshair never drop out", () => {
           return true;
         },
       }) as unknown as CanvasRenderingContext2D;
-      renderOverlay(ctx, 1600, 900, f, null, 0, true, null);
+      renderOverlay(ctx, 1600, 900, f, null, 0, true, null, log);
       return n;
     };
+    let log = true;
     const unlocked = frames.find((f) => !overlayLocked(f) && hud(f, "timeloop")[0]?.text)!;
     const without = { ...unlocked, texts: unlocked.texts.filter((op) => !isHud(op)) };
     expect(strokes(unlocked)).toBeGreaterThan(strokes(without));
+    // With the LOG display off, the beat count and zone path are not drawn at all
+    log = false;
+    expect(strokes(unlocked)).toBe(strokes(without));
+  });
+
+  it("defaults the beat count and zone path display off", () => {
+    expect(DEFAULTS.log).toBe(false);
   });
 });

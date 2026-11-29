@@ -18,6 +18,7 @@ export interface ExportStillOptions {
   warmSeconds?: number;
   densityScale?: number;
   config: SwarmConfig;
+  log?: boolean; // draw the beat count and zone-path log
   onProgress?: (msg: string) => void;
   signal?: AbortSignal;
 }
@@ -32,6 +33,7 @@ export interface ExportVideoOptions {
   densityScale?: number;
   bitrate?: number;
   config: SwarmConfig;
+  log?: boolean; // draw the beat count and zone-path log
   onProgress?: (msg: string) => void;
   signal?: AbortSignal;
 }
@@ -174,6 +176,8 @@ export async function exportStillPng(
           telemetry,
           opts.config.seed,
           false,
+          null,
+          opts.log ?? false,
         );
       }
     }
@@ -359,6 +363,7 @@ export async function exportVideoMp4(
         opts.config.seed,
         false,
         scope.step(frame, telemetry.centroid, 1 / fps),
+        opts.log ?? false,
       );
 
       const vf = new VideoFrame(pipe.compCanvas, {

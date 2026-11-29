@@ -13,6 +13,7 @@ export interface DebugPanelState {
   gainFlicker: boolean;
   whiteFlash: boolean;
   insightFull: boolean;
+  log: boolean;
   exportRes: "viewport" | "720p" | "1080p" | "1440p";
 }
 
@@ -21,6 +22,7 @@ export interface DebugPanelCallbacks {
   onToggleAudio(): Promise<boolean>;
   onToggleGainFlicker(): boolean;
   onToggleInsight(): boolean;
+  onToggleLog(): boolean;
   onToggleWhiteFlash(): boolean;
   onSeek(t: number): void;
   onConfigChange(partial: Partial<SwarmConfig> & { densityScale?: number }): void;
@@ -47,6 +49,7 @@ export class DebugPanel {
   private readonly btnAudio: HTMLButtonElement;
   private readonly btnFlicker: HTMLButtonElement;
   private readonly btnInsight: HTMLButtonElement;
+  private readonly btnLog: HTMLButtonElement;
   private readonly btnFlash: HTMLButtonElement;
   private readonly phaseSlider: HTMLInputElement;
   private readonly phaseVal: HTMLSpanElement;
@@ -137,6 +140,10 @@ export class DebugPanel {
         <button id="dbg-insight" class="dbg-btn" type="button">${initial.insightFull ? "FULL" : "STAGED"}</button>
       </div>
       <div class="dbg-row">
+        <label>LOG</label>
+        <button id="dbg-log" class="dbg-btn" type="button">${initial.log ? "ON" : "OFF"}</button>
+      </div>
+      <div class="dbg-row">
         <label>FLASH</label>
         <button id="dbg-flash" class="dbg-btn" type="button">${initial.whiteFlash ? "ON" : "OFF"}</button>
       </div>
@@ -168,6 +175,7 @@ export class DebugPanel {
     this.btnAudio = root.querySelector("#dbg-audio")!;
     this.btnFlicker = root.querySelector("#dbg-flicker")!;
     this.btnInsight = root.querySelector("#dbg-insight")!;
+    this.btnLog = root.querySelector("#dbg-log")!;
     this.btnFlash = root.querySelector("#dbg-flash")!;
     this.phaseSlider = root.querySelector("#dbg-phase")!;
     this.phaseVal = root.querySelector("#dbg-phase-val")!;
@@ -198,6 +206,9 @@ export class DebugPanel {
     });
     this.btnInsight.addEventListener("click", () => {
       this.btnInsight.textContent = this.cb.onToggleInsight() ? "FULL" : "STAGED";
+    });
+    this.btnLog.addEventListener("click", () => {
+      this.btnLog.textContent = this.cb.onToggleLog() ? "ON" : "OFF";
     });
     this.btnFlash.addEventListener("click", () => {
       this.btnFlash.textContent = this.cb.onToggleWhiteFlash() ? "ON" : "OFF";

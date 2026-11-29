@@ -25,10 +25,10 @@ deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
 
 ### Controls
 - `Tab` — toggle the diagnostic & export drawer (transport, particle density, shade mode, `FLICKER`,
-  `INSIGHT`, `FLASH`, `AUDIO`, scrubber, PNG still / short clip / seamless loop MP4 export)
+  `INSIGHT`, `LOG`, `FLASH`, `AUDIO`, scrubber, PNG still / short clip / seamless loop MP4 export)
 - `Space` — pause / resume
 - Click / device shake — mechanical isolation-chamber shock & re-lock
-- URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`,
+- URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`, `log`,
   `insight=full|staged` (defaults in `DEFAULTS`)
 
 ---
@@ -236,6 +236,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   keeps a legible minimum size (`ACTIVE_MIN_R`), and is drawn as a double box (`DOUBLE_GAP_PX` apart).
 - **Instrument HUD** (`isHud`: the TX beat counter, the zone-path log, the `kf` crosshair with its roll
   servo) is constant: drawn every frame at full strength, before and regardless of the lock below.
+  The beat count and zone path are behind `LOG` (default off); the crosshair is always on.
 - `overlayLocked(frame)` gates the rest of the layer: lost below `MIN_OVERLAY_GAIN`, at the white rail,
   and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, past `PHASE_SPLIT`).
 - **Insight** (`frame.insight`, from `BloomScene.insightStages`): `0` suppresses graph edges and lore

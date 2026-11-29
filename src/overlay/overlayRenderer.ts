@@ -356,6 +356,7 @@ export function renderOverlay(
   seed: number,
   clear = true,
   tracker: TrackerGeometry | null = null,
+  log = false,
 ): void {
   if (clear) {
     ctx.clearRect(0, 0, width, height);
@@ -367,7 +368,7 @@ export function renderOverlay(
 
   // The instrument's HUD never drops out with the analysis
   for (const op of frame.texts) {
-    if (isHud(op)) drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.anchor, op.halo);
+    if (log && isHud(op)) drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.anchor, op.halo);
   }
   if (tracker) drawTracker(ctx, h, tracker);
 

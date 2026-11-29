@@ -156,6 +156,7 @@ export const DEFAULTS = {
   shade: "density",
   speed: "0.1:0.4",
   density: 0.38,
+  log: false, // ?log=1 shows the TX beat count and the zone-path log
   insightFull: true, // ?insight=staged stages the analysis across the loop
   flash: true, // ?flash=0 disables every 1-frame white flash (photosensitivity)
 } as const;
