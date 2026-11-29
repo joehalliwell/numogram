@@ -44,6 +44,7 @@ import {
   HOOVER_PWM_CENTS,
   HOOVER_SUB,
   HOOVER_HOLD,
+  HOOVER_SUSTAIN,
   HOOVER_DECAY,
   HOOVER_DETUNE,
   HOOVER_DRIVE,
@@ -1000,7 +1001,7 @@ export class TechnoEngine {
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
     env.gain.linearRampToValueAtTime(HOOVER_LEVEL * vel, time + 0.01);
-    env.gain.setValueAtTime(HOOVER_LEVEL * vel, time + HOOVER_DECAY * HOOVER_HOLD);
+    env.gain.setValueAtTime(HOOVER_LEVEL * vel, time + HOOVER_DECAY * HOOVER_SUSTAIN); // loud through the dive
     env.gain.exponentialRampToValueAtTime(0.0001, end);
     stack.connect(shaper);
     shaper.connect(lp);
