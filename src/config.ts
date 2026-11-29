@@ -375,7 +375,9 @@ export const KERCHUNK_LEVEL = 0.6; // overall peak gain
 // (scaled by its snow): a sub boom, a short blast of noise rolling away, and a big white-noise splash tailing down;
 // on the world bus (the new world's own birth: its room and dub echo, ungated by the swarm), plosive:
 // a pressure swell from SMASH_SWELL_EIGHTHS before the landing, released on Beat 1
-export const SMASH_SWELL_EIGHTHS = 2; // how far ahead of the landing the swell starts (eighths)
+export const SMASH_SWELL_EIGHTHS = 2; // how far ahead of the landing the swell starts (eighths)...
+export const SMASH_DIP_EIGHTHS = 1; // ...and how long before it everything dips, the swell included (eighths; <= the swell)
+export const SMASH_DIP_LEVEL = 0.06; // how far the whole mix dips just before the burst (gain): lower = a deeper hole
 export const SMASH_LEVEL = 0.45; // overall peak gain
 export const SMASH_SECONDS = 2.5; // the splash's tail to silence (s): longer = a bigger splash
 export const SMASH_BOOM_HZ = [85, 22] as const; // the boom's pitch drop, start and end (Hz); it punches in from above the start

@@ -84,7 +84,8 @@ crisp analysis superimposed.** Two layers, never confused:
   normal roll at the next launch.
 - **Darkness.** In a snow world the ground darkens into the crisis (`SNOW_CRISIS_DARK`; the overdrive
   never brightens it, blackout still does). The landing out of it smashes (`SMASH_*`: a plosive pressure swell from
-  `SMASH_SWELL_EIGHTHS` early, released on Beat 1 into a boom, a blast and a white-noise splash, on the
+  `SMASH_SWELL_EIGHTHS` early, the whole mix dipping to `SMASH_DIP_LEVEL` for the last `SMASH_DIP_EIGHTHS`,
+  released on Beat 1 into a boom, a blast and a white-noise splash, on the
   world bus so the new world's room and echo carry it; weighted by that world's snow). A visual big bang (radial burst, tiny unfurl) was tried and
   looked worse than the ordinary landing.
 - Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the

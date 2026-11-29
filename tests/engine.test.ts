@@ -5,7 +5,7 @@ import { zoneWhere } from "./zoneFlags";
 
 const STRAIGHT = zoneWhere((e) => e.straight === true);
 const SNOW = zoneWhere((e) => e.regime.snow > 0);
-import { BPM, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_SWELL_EIGHTHS } from "../src/config";
+import { BPM, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS } from "../src/config";
 
 const EIGHTH = 30 / BPM;
 
@@ -296,6 +296,19 @@ describe("audio engine against a strict Web Audio stand-in", () => {
       smashes.push((eng.stepIdx + SMASH_SWELL_EIGHTHS) / 2); // the beat it hits on
       orig(t, land, w);
     };
+    const dips: [number, number][] = [];
+    const lands: number[] = [];
+    const engD = engine as unknown as { triggerDip: (start: number, land: number) => void };
+    const origDip = engD.triggerDip.bind(engine);
+    engD.triggerDip = (start: number, land: number) => {
+      dips.push([start, land]);
+      origDip(start, land);
+    };
+    const origSmash = eng.triggerSmash;
+    eng.triggerSmash = (t: number, land: number, w: number) => {
+      lands.push(land);
+      origSmash(t, land, w);
+    };
     expect(await engine.start(0)).toBe(true);
     for (let t = 0; t < LOOP_SECONDS; t += 0.02) {
       fake.currentTime = t;
@@ -305,6 +318,10 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     engine.dispose();
     const landingBeat = (s: number) => SEG_BEATS.slice(0, s).reduce((a, b) => a + b, 0);
     expect(smashes).toEqual([landingBeat(2)]);
+    // one dip per smash, SMASH_DIP_EIGHTHS long, ending on the landing
+    expect(dips).toHaveLength(1);
+    expect(dips[0][1]).toBeCloseTo(lands[0], 9);
+    expect(dips[0][1] - dips[0][0]).toBeCloseTo(SMASH_DIP_EIGHTHS * EIGHTH, 9);
   });
 
   it("pulls up the music (score) bus gain & LPF with swarm gain without ducking masterFilter", async () => {

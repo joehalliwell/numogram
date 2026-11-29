@@ -135,6 +135,8 @@ import {
   SMASH_BOOM_SECONDS,
   SMASH_LEVEL,
   SMASH_SECONDS,
+  SMASH_DIP_EIGHTHS,
+  SMASH_DIP_LEVEL,
   SMASH_SWELL_EIGHTHS,
   KERCHUNK_RATTLE,
   KERCHUNK_SCREECH_HZ,
@@ -269,6 +271,7 @@ function makeDriveCurve(amount = 14): Float32Array<ArrayBuffer> {
 export class TechnoEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private dipGain: GainNode | null = null;
   private masterFilter: BiquadFilterNode | null = null;
   private driveNode: WaveShaperNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
@@ -359,10 +362,14 @@ export class TechnoEngine {
 
     const master = ctx.createGain();
     master.gain.value = this.muted ? 0 : 0.44;
+    // The dip before a smash: its own stage after the master, so it never fights mute or pause
+    const dip = ctx.createGain();
+    dip.gain.value = 1;
 
     filter.connect(drive);
     drive.connect(master);
-    master.connect(ctx.destination);
+    master.connect(dip);
+    dip.connect(ctx.destination);
 
     // Pre-generate 0.6 s white noise buffer for sizzling open hi-hat body
     const len = Math.floor(ctx.sampleRate * 0.6);
@@ -374,6 +381,7 @@ export class TechnoEngine {
     this.masterFilter = filter;
     this.driveNode = drive;
     this.masterGain = master;
+    this.dipGain = dip;
     this.noiseBuf = nBuf;
     this.space = this.buildSpace(ctx, filter, master);
     this.buildDrone(ctx);
@@ -2195,6 +2203,17 @@ export class TechnoEngine {
    * and a big splash of white noise tailing down over SMASH_SECONDS. All scaled by SMASH_LEVEL and
    * the left world's snow (`weight`).
    */
+  /** Dip the whole mix to SMASH_DIP_LEVEL from `start`, snapping back on `land` (the burst). */
+  private triggerDip(start: number, land: number): void {
+    if (!this.dipGain) return;
+    const g = this.dipGain.gain;
+    g.cancelScheduledValues(start);
+    g.setValueAtTime(1, start);
+    g.linearRampToValueAtTime(SMASH_DIP_LEVEL, Math.min(land - 0.004, start + 0.03));
+    g.setValueAtTime(SMASH_DIP_LEVEL, land - 0.003);
+    g.linearRampToValueAtTime(1, land);
+  }
+
   private triggerSmash(start: number, time: number, weight: number): void {
     if (!this.ctx || !this.noiseBuf) return;
     const ctx = this.ctx;
@@ -2216,19 +2235,23 @@ export class TechnoEngine {
     swellLp.frequency.exponentialRampToValueAtTime(7000, time);
     const swellAirGain = ctx.createGain();
     swellAirGain.gain.value = 0.5;
+    // It peaks as the mix dips (SMASH_DIP_EIGHTHS before the landing), then the hole, then the burst
+    const dipStart = time - SMASH_DIP_EIGHTHS * EIGHTH_SECONDS;
+    const swellPeak = Math.max(start + 0.01, dipStart);
     const swellEnv = ctx.createGain();
     swellEnv.gain.setValueAtTime(0.0001, start);
-    swellEnv.gain.exponentialRampToValueAtTime(1.0, time);
-    swellEnv.gain.linearRampToValueAtTime(0.0001, time + 0.012);
+    swellEnv.gain.exponentialRampToValueAtTime(1.0, swellPeak);
+    swellEnv.gain.linearRampToValueAtTime(0.0001, swellPeak + 0.012);
     swellSub.connect(swellEnv);
     swellAir.connect(swellLp);
     swellLp.connect(swellAirGain);
     swellAirGain.connect(swellEnv);
     swellEnv.connect(out);
     swellSub.start(start);
-    swellSub.stop(time + 0.03);
+    swellSub.stop(swellPeak + 0.03);
     swellAir.start(start);
-    swellAir.stop(time + 0.03);
+    swellAir.stop(swellPeak + 0.03);
+    if (SMASH_DIP_EIGHTHS > 0) this.triggerDip(dipStart, time);
 
     // Boom: a sine dropping through the sub, driven for grit
     const boomT = SMASH_BOOM_SECONDS;
@@ -2365,6 +2388,7 @@ export class TechnoEngine {
     this.driveNode?.disconnect();
     this.masterFilter?.disconnect();
     this.masterGain?.disconnect();
+    this.dipGain?.disconnect();
     this.irCache.clear();
     this.noiseLoops.clear();
     this.openHatEnv = null;
