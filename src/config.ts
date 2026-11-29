@@ -113,6 +113,7 @@ export const PALE: RGB = [1.0, 0.88, 0.68]; // scene-side lore text colour
 /** Exactly two label sizes (viewport heights): large zone numerals, medium for the rest. */
 export const TEXT_LARGE = 0.04;
 export const TEXT_MEDIUM = 0.017;
+export const TEXT_STROKE_PX = 1; // Hershey stroke width (px); 1 = hairline, like every other overlay line
 export const ROLE_SIZE: Record<Exclude<TextRole, "tiny">, number> = {
   zone: TEXT_LARGE,
   gate: TEXT_MEDIUM,

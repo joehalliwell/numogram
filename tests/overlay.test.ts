@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { BloomScene } from "../src/core/bloom";
+import { renderOverlay } from "../src/overlay/overlayRenderer";
+import { ORANGE_CSS } from "../src/config";
+
+/** A canvas stand-in that records the line width of every orange stroke. */
+function recordingCtx(): { ctx: CanvasRenderingContext2D; widths: number[] } {
+  const widths: number[] = [];
+  const state: Record<string, unknown> = { lineWidth: 1, strokeStyle: "#000000" };
+  const ctx = new Proxy(state, {
+    get(target, key) {
+      if (key === "stroke" || key === "strokeRect") {
+        return () => {
+          if (target.strokeStyle === ORANGE_CSS) widths.push(target.lineWidth as number);
+        };
+      }
+      if (key in target) return target[key as string];
+      return () => undefined;
+    },
+    set(target, key, value) {
+      target[key as string] = value;
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+  return { ctx, widths };
+}
+
+describe("overlay line weight", () => {
+  it("draws every orange stroke, text included, as a hairline", () => {
+    (globalThis as Record<string, unknown>).Path2D ??= class {
+      moveTo() {}
+      lineTo() {}
+    };
+    const scene = new BloomScene(0);
+    scene.insightStages = [2, 2, 2]; // lore text on screen too
+    const { ctx, widths } = recordingCtx();
+    for (const k of [300, 900, 1300]) {
+      const frame = scene.buildFrame(k / 1440, k, 16 / 9, 2, false);
+      const telemetry = {
+        total: 0,
+        zones: frame.zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 })),
+      } as unknown as Parameters<typeof renderOverlay>[4];
+      renderOverlay(ctx, 1600, 900, frame, telemetry, 0, true);
+    }
+    expect(widths.length).toBeGreaterThan(20);
+    expect(new Set(widths)).toEqual(new Set([1]));
+  });
+});

@@ -18,7 +18,13 @@ import {
 } from "./glitch";
 import { layoutHershey } from "./hersheyText";
 import type { TrackerGeometry } from "./tracker";
-import { DOUBLE_GAP_PX, ORANGE_CSS, TEXT_MEDIUM, TRACKER_TRAIL_STRIDE } from "../config";
+import {
+  DOUBLE_GAP_PX,
+  ORANGE_CSS,
+  TEXT_MEDIUM,
+  TEXT_STROKE_PX,
+  TRACKER_TRAIL_STRIDE,
+} from "../config";
 
 const T_LABEL = TEXT_MEDIUM;
 const T_READ = TEXT_MEDIUM;
@@ -43,7 +49,7 @@ function drawText(
   const { strokes } = layoutHershey(text, px, anchor);
   const x = Math.round(xNorm * h);
   const y = Math.round(yNorm * h);
-  const lw = 2;
+  const lw = TEXT_STROKE_PX;
   // Odd widths sit on pixel centres, even widths on pixel edges, so strokes stay crisp.
   const half = lw % 2 === 1 ? 0.5 : 0;
   const path = new Path2D();
