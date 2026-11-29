@@ -28,7 +28,7 @@ export const PLAY_TRIANGLE: readonly (readonly [number, number])[] = [
   [17, 36],
 ];
 
-const LABEL_PX = 18;
+const LABEL_PX = 27; // one size for every label in the dialog, title included
 const HERSHEY_ASCENT_UNITS = 22;
 const HERSHEY_DESCENT_UNITS = 7;
 
@@ -117,8 +117,8 @@ export class StartDialogController {
   }
 }
 
-function renderHersheyLabel(text: string, px = LABEL_PX): string {
-  const { d, width, height } = hersheySvg(text, px);
+function renderHersheyLabel(text: string): string {
+  const { d, width, height } = hersheySvg(text);
   const w = width.toFixed(2);
   const h = height.toFixed(2);
   return (
@@ -162,7 +162,7 @@ export class StartDialog {
     root.setAttribute("aria-label", TITLE);
     root.innerHTML =
       `<form class="start-box">` +
-      `<div class="start-title">${renderHersheyLabel(TITLE, LABEL_PX * 1.5)}</div>` +
+      `<div class="start-title">${renderHersheyLabel(TITLE)}</div>` +
       `<button type="submit" class="start-play" aria-label="play">` +
       `<svg class="start-play-icon" viewBox="0 0 ${PLAY_VIEWBOX} ${PLAY_VIEWBOX}" width="${PLAY_VIEWBOX}" height="${PLAY_VIEWBOX}" aria-hidden="true">` +
       `<polygon points="${playPoints}" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="miter" vector-effect="non-scaling-stroke" />` +
