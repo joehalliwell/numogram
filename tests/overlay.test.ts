@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import { overlayCase, renderOverlay } from "../src/overlay/overlayRenderer";
 import { ORANGE_CSS } from "../src/config";
+import { segment } from "../src/core/text";
 
 /** A canvas stand-in that records the line width of every orange stroke. */
 function recordingCtx(): { ctx: CanvasRenderingContext2D; widths: number[] } {
@@ -26,22 +27,25 @@ function recordingCtx(): { ctx: CanvasRenderingContext2D; widths: number[] } {
 }
 
 describe("overlay text case", () => {
-  it("lower-cases everything and joins words with underscores, keeping minus signs", () => {
+  it("lower-cases, turns word hyphens into underscores, and keeps spaces between fields", () => {
     for (const [raw, shown] of [
-      ["MESH-30  8::2 nammamad", "mesh_30_8::2_nammamad"],
+      ["MESH-30  8::2 nammamad", "mesh_30 8::2 nammamad"],
       ["TIME-CIRCUIT", "time_circuit"],
       ["Gt-36", "gt_36"],
-      ["(terminal) initiator", "(terminal)_initiator"],
-      ["tentacle face (fishy-princess)", "tentacle_face_(fishy_princess)"],
-      ["z_7 0.95", "z_7_0.95"],
-      ["copy.Z7 0.33", "copy.z7_0.33"],
-      ["7 > 5 > [1]", "7_>_5_>_[1]"],
-      ["rl -12.3 > -4.0", "rl_-12.3_>_-4.0"],
-      ["kf 0.031", "kf_0.031"],
+      ["z_7 0.95", "z_7 0.95"],
+      ["copy.Z7 0.33", "copy.z7 0.33"],
+      ["7 > 5 > [1]", "7 > 5 > [1]"],
+      ["rl -12.3 > -4.0", "rl -12.3 > -4.0"],
+      ["kf 0.031", "kf 0.031"],
       ["::(:)", "::(:)"],
     ] as const) {
       expect(overlayCase(raw)).toBe(shown);
     }
+  });
+  it("joins a multi-word field into one segment", () => {
+    expect(segment("BLAH blah")).toBe("blah_blah");
+    expect(segment("Tentacle Face (Fishy-princess)")).toBe("tentacle_face_(fishy_princess)");
+    expect(overlayCase(`MESH-30 8::2 ${segment("BLAH blah")}`)).toBe("mesh_30 8::2 blah_blah");
   });
 });
 

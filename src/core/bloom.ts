@@ -19,6 +19,7 @@ import {
 } from "./droste";
 import { Layout, type Path } from "./layout";
 import { regimeAt } from "./regime";
+import { segment } from "./text";
 import { type Region, SYZYGIES, ZONES, current, region, syzygy, syzygyKey } from "./model";
 import { tx } from "./tx";
 import type {
@@ -1670,7 +1671,7 @@ export class BloomScene implements Scene {
     };
     // A demon's epithet, one line under its label (labels keep a fixed screen size)
     const pushEpithet = (epithet: string, x: number, y: number, alpha: number, anchor: TextAnchor) => {
-      pushText(epithet.toLowerCase(), x, y + ROLE_SIZE.epithet * 1.5, ROLE_SIZE.epithet, PALE, alpha, anchor, true, "epithet");
+      pushText(segment(epithet), x, y + ROLE_SIZE.epithet * 1.5, ROLE_SIZE.epithet, PALE, alpha, anchor, true, "epithet");
     };
 
     // Crisis weights: the exit zone hosts the crisis until the handover crossfade, then the new target

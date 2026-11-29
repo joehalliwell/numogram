@@ -34,14 +34,15 @@ function snap(v: number, h: number): number {
 }
 
 /**
- * The overlay's one typographic case: lower case, words joined by underscores. Runs of spaces and
- * word hyphens (after a letter) become a single "_"; a minus sign before a number is kept.
+ * The overlay's one typographic case: lower case, word hyphens (after a letter) as "_", fields
+ * separated by single spaces. A minus sign before a number is kept. Multi-word fields are joined
+ * where the label is built (`segment`), since only the builder knows where a field ends.
  */
 export function overlayCase(text: string): string {
   return text
     .toLowerCase()
     .replace(/(?<=\p{L})-/gu, "_")
-    .replace(/ +/g, "_");
+    .replace(/ {2,}/g, " ");
 }
 
 function drawText(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import { DEMONS, GATES, ZONES, region } from "../src/core/model";
+import { segment } from "../src/core/text";
 import { parse, tx } from "../src/core/tx";
 import type { SceneFrame } from "../src/core/types";
 import { LOOP_BEATS } from "../src/config";
@@ -77,7 +78,7 @@ describe("lore on screen (lore stage)", () => {
     }
   });
 
-  it("puts the demon's epithet, in lower case, just under every demon or mesh label", () => {
+  it("puts the demon's epithet, as one segment, just under every demon or mesh label", () => {
     let checked = 0;
     for (const f of frames) {
       const heads = f.texts.filter((op) => op.role === "mesh" || op.role === "demon");
@@ -90,7 +91,7 @@ describe("lore on screen (lore stage)", () => {
             : DEMONS.find((x) => x.name.toLowerCase() === head.text)!;
         // the same demon may show in two wholes (e.g. mid-dive): pair each label with its nearest epithet
         const ep = eps
-          .filter((e) => e.text === d.epithet.toLowerCase())
+          .filter((e) => e.text === segment(d.epithet))
           .sort((a, b) => Math.abs(a.x - head.x) - Math.abs(b.x - head.x))[0];
         expect(ep).toBeDefined();
         expect(ep!.y).toBeGreaterThan(head.y);

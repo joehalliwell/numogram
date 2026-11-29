@@ -61,8 +61,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Fold each note cleanly (Test First), verify `just test && just build`, and report concisely so he
   can refresh and check.
 - Overlay taste, in brief: allusive rather than explanatory, plain rather than Hollywood, one
-  orange (`ORANGE_CSS`), opaque and aliased, hairline, lower_case_with_underscores (`overlayCase`, at
-  draw time), labels in the screen plane, larger rather than smaller.
+  orange (`ORANGE_CSS`), opaque and aliased, hairline, lower case with space-separated fields, each one
+  underscore-joined segment (`segment` when building a multi-word field, `overlayCase` at draw time), labels in the screen plane, larger rather than smaller.
   The full rules are in `.plex/notes.md` §1.
 
 ## Invariants that keep the loop seamless

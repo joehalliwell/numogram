@@ -61,9 +61,10 @@ crisp analysis superimposed.** Two layers, never confused:
 ### Not Hollywood
 - Plain 1px computer-vision detections rather than glossy HUD furniture.
 - A little messiness in the labels is good for verité; overlaps are allowed.
-- **One case:** everything the overlay writes is lower case with words joined by underscores
-  (`mesh_30_8::2_nammamad`, `time_circuit`, `gt_36`). `overlayCase` applies it at draw time, so
-  scene-side text keeps canonical names.
+- **One case:** everything the overlay writes is lower case; fields are separated by spaces and each
+  field is one underscore-joined segment (`mesh_30 8::2 nammamad`, `keeper_of_old_terrors`,
+  `time_circuit`, `gt_36`). `overlayCase` lower-cases and turns word hyphens into `_` at draw time;
+  a multi-word field is joined with `segment` where the label is built.
 - **Labels live in the 2D screen plane.** They follow their element's position but never scale
   with the zoom: one fixed size per kind. Text never rotates; rotation acts on points, not on the
   drawing context.
