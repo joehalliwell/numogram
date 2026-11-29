@@ -17,6 +17,8 @@ import {
   envOf,
   scoreAcousticOf,
   DEEP_BUBBLE_RATE,
+  EYE_FALL_SEMIS,
+  EYE_TCH_RATE,
   WHINE_EFFORT_FULL,
   WHINE_HZ,
   PAN_EFFORT_FULL,
@@ -134,6 +136,34 @@ export function breathLine(beat: number, zone = worldZone(beat)): number | null 
 /** The breath's in-and-out over every 4 bars from landing, in [0, 1] (0 at landing, 1 mid-breath). */
 export function breathSwell(beat: number): number {
   return Math.sin((Math.PI * segAt(beat).x) / 16) ** 2;
+}
+
+/** The buzz's electro bursts: 5 hits spread over a bar of 16ths, off the downbeat. */
+const BUZZ_HITS = 5;
+
+/**
+ * The buzz gate on loop sixteenth `s`: 1 on a burst, 0 between (the swarm stays faintly there), or
+ * null outside a buzz world.
+ */
+export function buzzGate(s: number, zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4)): number | null {
+  const beat = wrap(s, LOOP_BEATS * 4) / 4;
+  if (entryVoice(beat, zone) !== "buzz") return null;
+  const i = (Math.round(segAt(beat).x * 4) + 2) % 16; // rotated two sixteenths off the downbeat
+  return (i * BUZZ_HITS) % 16 < BUZZ_HITS ? 1 : 0;
+}
+
+/** The eye's sub, sinking over the world: semitones (<= 0) below the world's root, or null outside an eye world. */
+export function eyeFall(beat: number, zone = worldZone(beat)): number | null {
+  if (entryVoice(beat, zone) !== "eye") return null;
+  const { seg, x } = segAt(beat);
+  return -EYE_FALL_SEMIS * (x / SEG_BEATS[seg]);
+}
+
+/** A 'tch' tick on loop sixteenth `s` in an eye world: sparse, irregular (hnoise), never through the dive. */
+export function tchAt(s: number, zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4)): boolean {
+  const i = wrap(s, LOOP_BEATS * 4);
+  const beat = i / 4;
+  return entryVoice(beat, zone) === "eye" && inWorld(beat).live && hnoise(0x7c4, i) < EYE_TCH_RATE;
 }
 
 /** Sweep fade-in after landing, in [0, 1]. */

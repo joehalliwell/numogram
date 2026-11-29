@@ -73,6 +73,23 @@ export const ZONES: Readonly<Partial<Record<number, ZoneEnv>>> = {
     acoustic: { roomSeconds: 3.5, roomDamp: 0.2, roomMix: 0.3, echoBeats: 0.75, echoFeedback: 0.45, echoToneHz: 4500, lowCutHz: 120, highCutHz: 18000, wobble: 0.15 },
     voice: "breath",
   },
+  // 3: the Warp, first zone: swirling nebulae, alien pattern, xenosignal; 'zx', the "buzz-cutter",
+  // a "swarming insectoid reversion within mammalian vocality". A fast, tight-curling swarm; a dark
+  // swirling room with a feeding-back dub echo; a buzzing insect cluster with electro bursts
+  3: {
+    regime: { whorl: 2.1, speed: 1.6, pull: 0.8, spread: 0.9 },
+    acoustic: { roomSeconds: 2.8, roomDamp: 0.6, roomMix: 0.25, echoBeats: 0.5, echoFeedback: 0.6, echoToneHz: 1400, lowCutHz: 40, highCutHz: 7000, wobble: 0.35 },
+    voice: "buzz",
+  },
+  // 6: the Warp's other zone: "the dead eye of the cyclone", turbular erosion, "gnostic death",
+  // event horizon, shocking disappearances; 'tch'. A near-still swarm; hushed, bone-dry air; the
+  // beat pulled far away behind the horizon (its own score acoustic); a sinking sub and 'tch' ticks
+  6: {
+    regime: { whorl: 0.1, speed: 0.2, pull: 0.3, spread: 0.8 },
+    acoustic: { roomSeconds: 0.4, roomDamp: 0.9, roomMix: 0.05, echoBeats: 2.0, echoFeedback: 0.3, echoToneHz: 800, lowCutHz: 30, highCutHz: 3000, wobble: 0 },
+    score: { roomSeconds: 4.5, roomDamp: 0.8, roomMix: 0.45, echoBeats: 1.5, echoFeedback: 0.35, echoToneHz: 700, lowCutHz: 110, highCutHz: 900, wobble: 0.1 },
+    voice: "eye",
+  },
   8: {
     regime: { whorl: 0.35, speed: 0.3, pull: 0.5, spread: 1.15 },
     acoustic: { roomSeconds: 6.0, roomDamp: 0.88, roomMix: 0.38, echoBeats: 1.0, echoFeedback: 0.5, echoToneHz: 600, lowCutHz: 20, highCutHz: 1300, wobble: 0.7 },
@@ -282,6 +299,17 @@ export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 
 export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
 export const ARP_RESONANCE = 10; // arp filter Q
 
+export const BUZZ_OCTAVES = 2; // the buzz cluster above the drone's world root (octaves)
+export const BUZZ_LEVEL = 0.06; // buzz burst peak gain
+export const BUZZ_FLOOR = 0.15; // the swarm's level between bursts, relative to a burst
+export const BUZZ_WING_HZ = 27; // wingbeat tremolo rate
+export const BUZZ_SWIRL_HZ = [450, 1900] as const; // the swirling band-pass's range
+export const BUZZ_SWIRL_CYCLES = 11; // swirl rate (whole cycles per loop)
+export const BUZZ_Q = 7; // swirl band-pass resonance
+export const EYE_SUB_LEVEL = 0.22; // the eye's sub pressure at full fade-in
+export const EYE_FALL_SEMIS = 3; // how far the sub sinks over the world (semitones)
+export const EYE_TCH_RATE = 0.06; // chance of a 'tch' on each sixteenth
+export const EYE_TCH_LEVEL = 0.07; // 'tch' tick peak gain
 export const BREATH_OCTAVES = 4; // the breath line's root above the drone's world root (octaves)
 export const BREATH_LEVEL = 0.06; // breath line at full fade-in
 export const BREATH_GLIDE = 0.25; // glide time constant between its notes (s)
@@ -317,11 +345,11 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
 export const VOICE_BUS = {
   stab: "lab", servo: "lab",
   drone: "score", kick: "score", hat: "score", snare: "score", bass: "score",
-  sweep: "zone", arp: "zone", deep: "zone", breath: "zone",
+  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7 } as const; // zone voices' room sends, scaled by the world's roomMix
-export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25 } as const; // zone voices' sends into the world's dub echo
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35 } as const; // zone voices' sends into the world's dub echo
 export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo
 

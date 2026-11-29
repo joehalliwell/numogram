@@ -38,6 +38,15 @@ import {
   DEEP_BUBBLE_LEVEL,
   DEEP_HUM_FORMANTS_HZ,
   DEEP_HUM_LEVEL,
+  BUZZ_FLOOR,
+  BUZZ_LEVEL,
+  BUZZ_OCTAVES,
+  BUZZ_Q,
+  BUZZ_SWIRL_CYCLES,
+  BUZZ_SWIRL_HZ,
+  BUZZ_WING_HZ,
+  EYE_SUB_LEVEL,
+  EYE_TCH_LEVEL,
   BREATH_CUTOFF_HZ,
   BREATH_GLIDE,
   BREATH_LEVEL,
@@ -118,6 +127,9 @@ import {
   arpNote,
   phraseProgress,
   bubbleAt,
+  buzzGate,
+  eyeFall,
+  tchAt,
   breathLine,
   breathSwell,
   servoWhine,
@@ -219,6 +231,8 @@ export class TechnoEngine {
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
+  private buzz: { oscs: OscillatorNode[]; gate: GainNode } | null = null;
+  private eye: { sub: OscillatorNode; level: GainNode } | null = null;
   private breath: { oscs: OscillatorNode[]; breathBp: BiquadFilterNode; strings: BiquadFilterNode; level: GainNode } | null = null;
   private motors: Partial<Record<keyof typeof MOTOR_STEREO, Motor>> = {};
   private lastActiveZone: number | null = null;
@@ -289,6 +303,8 @@ export class TechnoEngine {
     this.buildBass(ctx);
     this.buildSweep(ctx);
     this.buildHum(ctx);
+    this.buildBuzz(ctx);
+    this.buildEye(ctx);
     this.buildBreath(ctx);
     for (const k of Object.keys(MOTOR_STEREO) as (keyof typeof MOTOR_STEREO)[]) {
       this.motors[k] = this.buildMotor(ctx, MOTOR_STEREO[k]);
@@ -516,6 +532,8 @@ export class TechnoEngine {
     this.applyAcoustic(now, loopSec / BEAT_SECONDS);
     this.driveSweep(now, loopSec / BEAT_SECONDS, true);
     this.driveBreath(now, loopSec / BEAT_SECONDS, true);
+    this.driveEye(now, loopSec / BEAT_SECONDS, true);
+    this.gateBuzz(now, Math.floor(loopSec / (EIGHTH_SECONDS / 2)), true);
     this.sweep?.duck.gain.cancelScheduledValues(now);
     this.sweep?.duck.gain.setValueAtTime(1, now);
     if (this.bass) {
@@ -664,6 +682,7 @@ export class TechnoEngine {
       }
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveHum(this.nextStepTime, this.stepIdx / 2, ev.land);
+      this.driveEye(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveBreath(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (klaxonAt(this.stepIdx, this.stepZone)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
@@ -674,6 +693,8 @@ export class TechnoEngine {
         if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
         const bubble = bubbleAt(s, this.stepZone);
         if (bubble !== null) this.triggerBubble(t16, bubble);
+        this.gateBuzz(t16, s, ev.land && j === 0);
+        if (tchAt(s, this.stepZone)) this.triggerTch(t16);
       }
       this.nextStepTime += EIGHTH_SECONDS;
       this.stepIdx = (this.stepIdx + 1) % totalEighths;
@@ -882,6 +903,114 @@ export class TechnoEngine {
     }
     if (jump) this.breath.breathBp.frequency.setValueAtTime(hz * 2, time);
     else this.breath.breathBp.frequency.setTargetAtTime(hz * 2, time, BREATH_GLIDE);
+  }
+
+  /**
+   * The buzz: a detuned square cluster two octaves up, wing-beat tremolo, through a resonant band-pass
+   * swirling in whole cycles per loop; gated per sixteenth (bursts over a faint swarm), 0 elsewhere.
+   */
+  private buildBuzz(ctx: AudioContext): void {
+    const gate = ctx.createGain();
+    gate.gain.value = 0;
+    const wings = ctx.createGain();
+    wings.gain.value = 0.55;
+    const wing = ctx.createOscillator();
+    wing.type = "triangle";
+    wing.frequency.value = BUZZ_WING_HZ;
+    const wingDepth = ctx.createGain();
+    wingDepth.gain.value = 0.45;
+    wing.connect(wingDepth);
+    wingDepth.connect(wings.gain);
+    wing.start();
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = BUZZ_Q;
+    const [lo, hi] = BUZZ_SWIRL_HZ;
+    bp.frequency.value = Math.sqrt(lo * hi);
+    const swirl = ctx.createOscillator();
+    swirl.frequency.value = BUZZ_SWIRL_CYCLES / LOOP_SECONDS;
+    const swirlDepth = ctx.createGain();
+    swirlDepth.gain.value = (hi - lo) / 2;
+    swirl.connect(swirlDepth);
+    swirlDepth.connect(bp.frequency);
+    swirl.start();
+    const oscs = [-18, -6, 7, 19].map((cents) => {
+      const o = ctx.createOscillator();
+      o.type = "square";
+      o.detune.value = cents;
+      o.frequency.value = DRONE_HZ * 4;
+      const g = ctx.createGain();
+      g.gain.value = 0.25;
+      o.connect(g);
+      g.connect(wings);
+      o.start();
+      return o;
+    });
+    wings.connect(bp);
+    bp.connect(gate);
+    this.route(gate, "buzz");
+    this.buzz = { oscs, gate };
+  }
+
+  /** Gate the buzz for sixteenth `s` at `time`; retune on the world's first sixteenth. */
+  private gateBuzz(time: number, s: number, land: boolean): void {
+    if (!this.buzz) return;
+    const g = buzzGate(s, this.stepZone);
+    const level = g === null ? 0 : BUZZ_LEVEL * (BUZZ_FLOOR + (1 - BUZZ_FLOOR) * g);
+    const p = this.buzz.gate.gain;
+    p.setTargetAtTime(level, time, 0.004);
+    if (land) {
+      const hz = droneHz(s / 4, this.stepZone) * 2 ** BUZZ_OCTAVES;
+      for (const o of this.buzz.oscs) o.frequency.setValueAtTime(hz, time);
+    }
+  }
+
+  /** The eye: a deep sine sub at the world's root, sinking over the world (0 outside eye worlds). */
+  private buildEye(ctx: AudioContext): void {
+    const sub = ctx.createOscillator();
+    sub.frequency.value = DRONE_HZ / 2;
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    sub.connect(level);
+    sub.start();
+    this.route(level, "eye");
+    this.eye = { sub, level };
+  }
+
+  private driveEye(time: number, beat: number, jump: boolean): void {
+    if (!this.eye) return;
+    const fall = eyeFall(beat, this.stepZone);
+    const level = fall === null ? 0 : EYE_SUB_LEVEL * sweepFade(beat);
+    const hz = droneHz(beat, this.stepZone) * 2 ** ((fall ?? 0) / 12);
+    const g = this.eye.level.gain;
+    if (jump) {
+      g.cancelScheduledValues(time);
+      g.setValueAtTime(level, time);
+      this.eye.sub.frequency.cancelScheduledValues(time);
+      this.eye.sub.frequency.setValueAtTime(hz, time);
+    } else {
+      g.linearRampToValueAtTime(level, time);
+      this.eye.sub.frequency.linearRampToValueAtTime(hz, time);
+    }
+  }
+
+  /** A 'tch': a tiny high-passed noise tick, like a signal dropping out. */
+  private triggerTch(time: number): void {
+    if (!this.ctx || !this.space || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 3500;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(EYE_TCH_LEVEL, time);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.018);
+    src.connect(hp);
+    hp.connect(g);
+    this.route(g, "eye");
+    src.start(time, 0.12);
+    src.stop(time + 0.03);
   }
 
   /** The 'mnm' hum: saw + triangle on the world's root through nasal formants (0 outside deep worlds). */

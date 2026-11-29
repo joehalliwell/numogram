@@ -3,7 +3,7 @@ import { ZONES, ZONE_DEFAULT, envOf, scoreAcousticOf } from "../src/config";
 import { regimeAt } from "../src/core/regime";
 import { ROUTE } from "../src/core/droste";
 import { SEG_BEATS, LOOP_BEATS, DIVE_BEATS, REGIME_SETTLE_BEATS } from "../src/config";
-import { breathLine, breathSwell, bubbleAt, entryVoice, scoreAcoustic, worldAcoustic, worldZone } from "../src/audio/pattern";
+import { breathLine, breathSwell, bubbleAt, buzzGate, eyeFall, tchAt, entryVoice, scoreAcoustic, worldAcoustic, worldZone } from "../src/audio/pattern";
 
 const starts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
 const loreZone = (seg: number) => ROUTE[(seg + SEG_BEATS.length - 1) % SEG_BEATS.length];
@@ -80,6 +80,36 @@ describe("zone environments: keyed by the zone a world lands in", () => {
       expect(Math.abs(before.speed - after.speed)).toBeLessThan(1e-2);
     }
     expect(DIVE_BEATS).toBeGreaterThan(0);
+  });
+
+  it("buzzes only in a buzz world, falls and ticks only in an eye world", () => {
+    const heard = { buzz: 0, eye: 0, tch: 0 };
+    for (let s = 0; s < LOOP_BEATS * 4; s++) {
+      const b = s / 4;
+      for (let z = 0; z < 10; z++) {
+        const g = buzzGate(s, z);
+        if (g !== null) {
+          expect(entryVoice(b, z)).toBe("buzz");
+          expect(g).toBeGreaterThanOrEqual(0);
+          expect(g).toBeLessThanOrEqual(1);
+          heard.buzz++;
+        }
+        const f = eyeFall(b, z);
+        if (f !== null) {
+          expect(entryVoice(b, z)).toBe("eye");
+          expect(f).toBeLessThanOrEqual(0);
+          expect(Number.isFinite(f)).toBe(true);
+          heard.eye++;
+        }
+        if (tchAt(s, z)) {
+          expect(entryVoice(b, z)).toBe("eye");
+          heard.tch++;
+        }
+      }
+    }
+    expect(heard.buzz).toBeGreaterThan(0);
+    expect(heard.eye).toBeGreaterThan(0);
+    expect(heard.tch).toBeGreaterThan(0);
   });
 
   it("breathes only in a breath world: one held note per bar, finite, repeating every 4 bars", () => {
