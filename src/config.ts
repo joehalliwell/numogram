@@ -41,27 +41,28 @@ export const ZONE_STAGE_ANGLES: readonly number[] = [1.15, 0.0, -1.05, 0.6, -1.7
 // stride multiplier; pull: crisis suction multiplier, <= 1 as TRACK_R is the ceiling; spread:
 // crisis branch length; smear: superposition spread multiplier; shot: shot-noise photon multiplier;
 // sprouts: background sprout abundance; pump: kick-pump gain & swarm perturbation intensity;
-// snow: 0 emits light, 1 is black snow, particles absorbing from a grey ground);
+// snow: 0 emits light, 1 is black snow, particles absorbing from a grey ground; close: scene zoom
+// multiplier, higher = the walls press in);
 // acoustic: how it sounds (see `Acoustic`); groove: which score layers play in this world
 // (differentiation by subtraction); voice: its entry voice.
 export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // 1: viscous, heavy curl; a damp, dark, low-ceilinged chamber with a thick dub tail; noise sweep
   1: {
-    regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0, smear: 1.0, shot: 1.0, sprouts: 1.0, pump: 0.7, snow: 0 },
+    regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0, smear: 1.0, shot: 1.0, sprouts: 1.0, pump: 0.7, snow: 0, close: 1 },
     acoustic: { roomSeconds: 2.2, roomDamp: 0.75, roomMix: 0.22, echoBeats: 0.75, echoFeedback: 0.55, echoToneHz: 1100, lowCutHz: 25, highCutHz: 6500, wobble: 0 },
     groove: { drone: "build", kick: "four", bass: "full", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: true },
     voice: "sweep",
   },
   // 7: counter-handed, frantic, tight crown; a small bright box, thin floor, quick slapback; klaxon
   7: {
-    regime: { whorl: -2.0, speed: 2.0, pull: 0.6, spread: 0.7, smear: 0.4, shot: 1.5, sprouts: 0.9, pump: 1.2, snow: 0 },
+    regime: { whorl: -2.0, speed: 2.0, pull: 0.6, spread: 0.7, smear: 0.4, shot: 1.5, sprouts: 0.9, pump: 1.2, snow: 0, close: 1 },
     acoustic: { roomSeconds: 0.6, roomDamp: 0.15, roomMix: 0.14, echoBeats: 0.25, echoFeedback: 0.35, echoToneHz: 3600, lowCutHz: 70, highCutHz: 17000, wobble: 0 },
     groove: { drone: "off", kick: "four", bass: "full", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: false },
     voice: "klaxon",
   },
   // 5: near-ballistic, slow, sprawling crown; a vast open hall, long wide echo; crystalline arp
   5: {
-    regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.45, smear: 0.7, shot: 1.9, sprouts: 1.5, pump: 0.65, snow: 0 },
+    regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.45, smear: 0.7, shot: 1.9, sprouts: 1.5, pump: 0.65, snow: 0, close: 1 },
     acoustic: { roomSeconds: 5.0, roomDamp: 0.45, roomMix: 0.3, echoBeats: 1.5, echoFeedback: 0.62, echoToneHz: 1800, lowCutHz: 20, highCutHz: 11000, wobble: 0 },
     groove: { drone: "build", kick: "four", bass: "full", chh: true, snare: true, micro: null, chord: true },
     voice: "arp",
@@ -70,7 +71,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // atmosphere. A light drifting hazy swarm; thin bright air, high ceiling, no floor weight, faint
   // drift; a breathy string top breathing in and out over a spacious groove
   2: {
-    regime: { whorl: 0.6, speed: 1.25, pull: 0.55, spread: 1.25, smear: 2.2, shot: 0.65, sprouts: 1.1, pump: 0.25, snow: 0 },
+    regime: { whorl: 0.6, speed: 1.25, pull: 0.55, spread: 1.25, smear: 2.2, shot: 0.65, sprouts: 1.1, pump: 0.25, snow: 0, close: 1 },
     acoustic: { roomSeconds: 3.5, roomDamp: 0.2, roomMix: 0.3, echoBeats: 0.75, echoFeedback: 0.45, echoToneHz: 4500, lowCutHz: 120, highCutHz: 18000, wobble: 0.15 },
     groove: { drone: "off", kick: "four", bass: "dark", chh: true, snare: false, micro: null, chord: true },
     voice: "breath",
@@ -79,7 +80,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // a "swarming insectoid reversion within mammalian vocality". A fast, tight-curling swarm; a dark
   // swirling room with a feeding-back dub echo; odd-cycle metallic rims and buzz
   3: {
-    regime: { whorl: 2.6, speed: 2.1, pull: 0.8, spread: 0.9, smear: 0.55, shot: 1.3, sprouts: 0.85, pump: 1.15, snow: 0 },
+    regime: { whorl: 2.6, speed: 2.1, pull: 0.8, spread: 0.9, smear: 0.55, shot: 1.3, sprouts: 0.85, pump: 1.15, snow: 0, close: 1 },
     acoustic: { roomSeconds: 2.8, roomDamp: 0.6, roomMix: 0.25, echoBeats: 0.5, echoFeedback: 0.6, echoToneHz: 1400, lowCutHz: 40, highCutHz: 7000, wobble: 0.35 },
     groove: { drone: "build", kick: "four", bass: "full", chh: true, snare: true, micro: { cycle: 7, kind: "clave" }, chord: false },
     voice: "buzz",
@@ -88,7 +89,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // event horizon, shocking disappearances; 'tch'. Sharp, cold counter-vortex (6+3 Warp spin) with
   // the 4/4 storm pulsing behind the event horizon (score chain) under a bone-dry sinking sub and 'tch'
   6: {
-    regime: { whorl: -1.6, speed: 0.9, pull: 0.75, spread: 0.65, smear: 0.45, shot: 1.4, sprouts: 0.25, pump: 0.45, snow: 0 },
+    regime: { whorl: -1.6, speed: 0.9, pull: 0.75, spread: 0.65, smear: 0.45, shot: 1.4, sprouts: 0.25, pump: 0.45, snow: 0, close: 1 },
     acoustic: { roomSeconds: 0.4, roomDamp: 0.9, roomMix: 0.05, echoBeats: 2.0, echoFeedback: 0.3, echoToneHz: 800, lowCutHz: 30, highCutHz: 3000, wobble: 0 },
     score: { roomSeconds: 4.5, roomDamp: 0.8, roomMix: 0.45, echoBeats: 1.5, echoFeedback: 0.35, echoToneHz: 700, lowCutHz: 110, highCutHz: 900, wobble: 0.1 },
     groove: { drone: "floor", kick: "four", bass: "dark", chh: false, snare: false, micro: { cycle: 7, kind: "clave" }, chord: false },
@@ -99,7 +100,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // dance-music". A razor-sharp, counter-handed, predatory swarm; a hot humid room with heat-haze
   // wobble; the beat hard, tight and dry (its own score acoustic); single-note beating Reese pulse
   4: {
-    regime: { whorl: -1.4, speed: 1.7, pull: 1.0, spread: 1.1, smear: 0.35, shot: 1.8, sprouts: 1.6, pump: 1.3, snow: 0 },
+    regime: { whorl: -1.4, speed: 1.7, pull: 1.0, spread: 1.1, smear: 0.35, shot: 1.8, sprouts: 1.6, pump: 1.3, snow: 0, close: 1 },
     acoustic: { roomSeconds: 2.5, roomDamp: 0.7, roomMix: 0.25, echoBeats: 0.75, echoFeedback: 0.5, echoToneHz: 1500, lowCutHz: 30, highCutHz: 8000, wobble: 0.25 },
     score: { roomSeconds: 0.6, roomDamp: 0.5, roomMix: 0.08, echoBeats: 0.5, echoFeedback: 0.2, echoToneHz: 3000, lowCutHz: 25, highCutHz: 16000, wobble: 0 },
     groove: { drone: "off", kick: "four", bass: "full", chh: true, snare: true, micro: null, chord: false },
@@ -109,7 +110,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // the City of the Worms, the Old Ones, the deep past; 'tn', vocal nullity. Loops on itself. A heavy,
   // compact swarm pulled in to the core; a metallic ringing room, dark dub echo; plaintive metal tone & strikes
   9: {
-    regime: { whorl: -0.5, speed: 0.5, pull: 1.0, spread: 0.65, smear: 0.3, shot: 2.0, sprouts: 0.4, pump: 1.1, snow: 0 },
+    regime: { whorl: -0.5, speed: 0.5, pull: 1.0, spread: 0.65, smear: 0.3, shot: 2.0, sprouts: 0.4, pump: 1.1, snow: 0, close: 1 },
     acoustic: { roomSeconds: 4.0, roomDamp: 0.35, roomMix: 0.35, echoBeats: 1.0, echoFeedback: 0.55, echoToneHz: 900, lowCutHz: 25, highCutHz: 5000, wobble: 0.2 },
     groove: { drone: "off", kick: "four", bass: "full", chh: false, snare: true, micro: null, chord: false },
     voice: "core",
@@ -118,18 +119,19 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // of the ulterior depths"; no populations. A barren, motionless, heavy black-snow swarm; dead dry
   // air; flatline silence mid-world (only black-snow hiss and landing/launch accents)
   0: {
-    regime: { whorl: 0.0, speed: 0.12, pull: 0.1, spread: 1.4, smear: 2.4, shot: 0.25, sprouts: 0.05, pump: 0.0, snow: 1 },
+    regime: { whorl: 0.0, speed: 0.12, pull: 0.1, spread: 0.8, smear: 2.4, shot: 0.25, sprouts: 0.05, pump: 0.0, snow: 1, close: 1.3 },
     acoustic: { roomSeconds: 0.3, roomDamp: 0.95, roomMix: 0.02, echoBeats: 2.0, echoFeedback: 0.2, echoToneHz: 600, lowCutHz: 60, highCutHz: 9000, wobble: 0 },
     score: { roomSeconds: 5.5, roomDamp: 0.85, roomMix: 0.5, echoBeats: 2.0, echoFeedback: 0.4, echoToneHz: 500, lowCutHz: 380, highCutHz: 1400, wobble: 0.3 },
     groove: { drone: "floor", kick: "none", bass: "mute", chh: false, snare: false, micro: null, chord: false },
     voice: "void",
     blind: ["gates", "rites"], // loss of signal: the analysis reads no gates and no rites here
+    confined: true, // one way out: steering can only leave along its link
   },
   // 8: underwater, the drowned cities of the Mu Nma and the deep sea; 'mnm', the subvocal hum.
   // Heavy, silky, slow, barely curling mass; everything muffled under a low ceiling in a long dark
   // room, the whole mix wobbling; muffled woody toms, hum, bubbles and hydrophone sonar pings
   8: {
-    regime: { whorl: 0.35, speed: 0.25, pull: 0.5, spread: 1.15, smear: 1.35, shot: 2.2, sprouts: 1.25, pump: 0.35, snow: 0 },
+    regime: { whorl: 0.35, speed: 0.25, pull: 0.5, spread: 1.15, smear: 1.35, shot: 2.2, sprouts: 1.25, pump: 0.35, snow: 0, close: 1 },
     acoustic: { roomSeconds: 6.0, roomDamp: 0.88, roomMix: 0.38, echoBeats: 1.0, echoFeedback: 0.5, echoToneHz: 600, lowCutHz: 20, highCutHz: 1300, wobble: 0.7 },
     groove: { drone: "build", kick: "four", bass: "dark", chh: false, snare: true, micro: { cycle: 5, kind: "tom" }, chord: false },
     voice: "deep",

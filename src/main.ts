@@ -32,7 +32,7 @@ import {
   FPS,
 } from "./config";
 import { TelemetryLink, telemetryLost } from "./core/dropout";
-import { Itinerary, linkedNext, loreNext, pickWindow } from "./core/itinerary";
+import { Itinerary, linkedNext, loreNext, pickAllowed, pickWindow } from "./core/itinerary";
 
 const STEP_MS = 1000 / FPS;
 const TOTAL_LOOP_FRAMES = FPS * LOOP_SECONDS;
@@ -253,7 +253,9 @@ async function main(): Promise<void> {
     const x = beat - SEG_BOUNDS[seg] * LOOP_BEATS;
     const win = pickWindow(seg);
     if (x < win.from || x >= win.until) return false;
-    itinerary.pick(Math.max(0, loopCount) * SEG_BEATS.length + seg, zone, x);
+    const w = Math.max(0, loopCount) * SEG_BEATS.length + seg;
+    if (!pickAllowed(itinerary.from(w), zone)) return false; // a confined world has one way out
+    itinerary.pick(w, zone, x);
     audio.announce(zone);
     return true;
   };

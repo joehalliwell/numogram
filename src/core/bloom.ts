@@ -1422,6 +1422,7 @@ export class BloomScene implements Scene {
     // Chamber-space scene zoom: constant particle size on screen, higher real grid detail on zoom-in!
     const sceneZoom =
       expand *
+      this.closeAt(t) *
       (restZoom +
         0.24 * focusPull +
         0.78 * camCoil +
@@ -1459,6 +1460,11 @@ export class BloomScene implements Scene {
       sceneZoom,
       zoomPivot: [cx + panOffX, cy + panOffY],
     };
+  }
+
+  /** The world's camera closeness (regime.close) at phase t, steered zones included. */
+  protected closeAt(t: number): number {
+    return regimeAt(t, (s) => this.worldZoneOfSeg(s)).close;
   }
 
   /** Chamber-space geometry transform (stage + pre-swarm scene zoom) at phase t, as buildFrame forms it. */

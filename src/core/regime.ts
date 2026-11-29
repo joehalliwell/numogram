@@ -24,6 +24,7 @@ function mix(a: Regime, b: Regime, w: number): Regime {
     sprouts: a.sprouts + (b.sprouts - a.sprouts) * w,
     pump: a.pump + (b.pump - a.pump) * w,
     snow: a.snow + (b.snow - a.snow) * w,
+    close: a.close + (b.close - a.close) * w,
   };
 }
 

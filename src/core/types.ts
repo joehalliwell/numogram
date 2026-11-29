@@ -156,6 +156,8 @@ export interface Regime {
   readonly sprouts: number;
   /** Black snow: 0 = particles emit light, 1 = they absorb it from a grey ground. */
   readonly snow: number;
+  /** Camera closeness: scene zoom multiplier (higher = the walls press in). */
+  readonly close: number;
   /** Kick-pump visual gain and swarm perturbation intensity multiplier (0 = calm, higher = harder thump). */
   readonly pump: number;
 }
@@ -207,6 +209,8 @@ export interface ZoneEnv {
   readonly score?: Acoustic;
   /** Lore the analysis cannot read in this world: no gate labels, no rite traces. */
   readonly blind?: readonly ("gates" | "rites")[];
+  /** Steering can only leave this world along its numogram links. */
+  readonly confined?: boolean;
 }
 
 /** A sound that announces and inhabits the world entered through a given zone. */

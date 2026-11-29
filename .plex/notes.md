@@ -67,6 +67,9 @@ crisp analysis superimposed.** Two layers, never confused:
   Plex's void, has it; it crossfades over the dive like the rest of the material.
 - **Blind worlds.** A zone can blind the analysis to parts of the lore (`ZoneEnv.blind`: `gates`,
   `rites`): zone 0, flatline and loss of signal, shows no gate labels and no rite traces.
+- **Confined worlds.** A zone can be `confined` (`ZoneEnv`): steering can only leave along its numogram
+  links (`pickAllowed`). Zone 0 has one link, so one way out; with `regime.close` (scene zoom
+  multiplier) pressing the camera in and a compact crown, it reads as claustrophobic.
 - Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the
   true positions. `Tab` → `QUANTUM` (or `?quantum=0`) draws the swarm classically.
 
