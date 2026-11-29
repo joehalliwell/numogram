@@ -219,14 +219,15 @@ describe("bass voice contract", () => {
 });
 
 describe("stab motif contract", () => {
-  it("plays only real zones, at ordered non-negative onsets, for every zone", () => {
+  it("plays only real zones, at strictly ordered non-negative onsets with sane velocities", () => {
     for (let z = 0; z < 10; z++) {
-      const m = stabMotif(z);
-      expect(m.length).toBeGreaterThan(0);
-      let prev = 0;
-      for (const { zone, at } of m) {
+      let prev = -Infinity;
+      for (const { zone, at, vel } of stabMotif(z)) {
         expect(Number.isInteger(zone) && zone >= 0 && zone <= 9).toBe(true);
-        expect(at).toBeGreaterThanOrEqual(prev);
+        expect(at).toBeGreaterThanOrEqual(0);
+        expect(at).toBeGreaterThan(prev);
+        expect(vel).toBeGreaterThan(0);
+        expect(vel).toBeLessThanOrEqual(1);
         prev = at;
       }
     }

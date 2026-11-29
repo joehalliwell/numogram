@@ -184,11 +184,18 @@ export function snareAt(played: number, e: number): boolean {
 
 // ── Stab motif ───────────────────────────────────────────────────────────────────────────────
 /**
- * The active zone's motif, from its numogram: the zone, its syzygy twin (9 - z), then the current
- * between them (|2z - 9|), one STAB_MOTIF_STEP apart. `at` is in beats from the trigger.
+ * The active zone's motif: a rhythm, not a melody. Zone z is z hits spread as evenly as they go
+ * over one bar of STAB_MOTIF_STEP steps (a Euclidean rhythm), all on the zone's own pitch, the
+ * first accented. Zone 0 is silence ("Phase-0 tolerates no populations of any kind"). `at` is in
+ * beats from the trigger.
  */
-export function stabMotif(zone: number): { zone: number; at: number }[] {
-  return [zone, 9 - zone, Math.abs(2 * zone - 9)].map((z, i) => ({ zone: z, at: i * STAB_MOTIF_STEP }));
+export function stabMotif(zone: number): { zone: number; at: number; vel: number }[] {
+  const steps = Math.round(4 / STAB_MOTIF_STEP);
+  const out: { zone: number; at: number; vel: number }[] = [];
+  for (let i = 0; i < steps; i++) {
+    if ((i * zone) % steps < zone) out.push({ zone, at: i * STAB_MOTIF_STEP, vel: out.length === 0 ? 1 : 0.6 });
+  }
+  return out;
 }
 
 // ── Bass score ───────────────────────────────────────────────────────────────────────────────
