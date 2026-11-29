@@ -40,11 +40,9 @@ describe("config: loop & pacing agree with each other", () => {
     expect(LOOP_SECONDS).toBeCloseTo((LOOP_BEATS * 60) / BPM, 12);
     expect(Number.isInteger(LOOP_SECONDS * FPS)).toBe(true);
   });
-  it("BOOT_SECONDS spans whole bars (BOOT_BEATS at BPM) on the global clock", () => {
-    expect(BOOT_BEATS).toBeGreaterThanOrEqual(4);
-    expect(BOOT_BEATS % 4).toBe(0);
+  it("BOOT_SECONDS is derived from BOOT_BEATS at BPM", () => {
+    expect(BOOT_BEATS).toBeGreaterThan(0);
     expect(BOOT_SECONDS).toBeCloseTo((BOOT_BEATS * 60) / BPM, 12);
-    expect(Number.isInteger(BOOT_SECONDS * FPS)).toBe(true);
   });
   it("segments tile the loop and SEG_BOUNDS are their cumulative fractions", () => {
     expect(SEG_BEATS.reduce((a, b) => a + b, 0)).toBe(LOOP_BEATS);

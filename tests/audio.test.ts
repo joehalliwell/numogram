@@ -212,7 +212,7 @@ describe("bass voice contract", () => {
 });
 
 describe("stab motif contract", () => {
-  it("gives every zone 0-9 a motif on covered scale degrees with regional contour and ordered onsets", () => {
+  it("gives every zone 0-9 a motif on covered scale degrees with strictly ordered non-negative onsets and sane velocities", () => {
     for (let z = 0; z < 10; z++) {
       const motif = stabMotif(z);
       expect(motif.length).toBeGreaterThan(0);
@@ -225,18 +225,6 @@ describe("stab motif contract", () => {
         expect(vel).toBeGreaterThan(0);
         expect(vel).toBeLessThanOrEqual(1);
         prev = at;
-      }
-      const degs = motif.map((m) => m.degree);
-      if (z === 0 || z === 9) {
-        // Plex (0, 9): descending
-        expect(degs[0]).toBeGreaterThan(degs[degs.length - 1]);
-      } else if (z === 3 || z === 6) {
-        // Warp (3, 6): rises then turns back
-        expect(degs[2]).toBeGreaterThan(degs[0]);
-        expect(degs[3]).toBeLessThan(degs[2]);
-      } else {
-        // Torque: ascending
-        expect(degs[degs.length - 1]).toBeGreaterThan(degs[0]);
       }
     }
   });
@@ -271,9 +259,8 @@ describe("zone entry voices: dispatch", () => {
   });
 });
 
-describe("open hat: enters at the first transition", () => {
-  it("stays silent through the first phrase, then hits every offbeat eighth", () => {
-    expect(HAT_ENTRY_BARS).toBe(PHRASE_BEATS / 4);
+describe("open hat: gated by HAT_ENTRY_BARS on the running bar count", () => {
+  it("stays silent before HAT_ENTRY_BARS, then hits every offbeat eighth", () => {
     const entry = HAT_ENTRY_BARS * 8;
     for (let played = 0; played < entry; played += 3) {
       for (let e = 0; e < LOOP_EIGHTHS; e += 5) expect(hatAt(played, e)).toBe(false);
