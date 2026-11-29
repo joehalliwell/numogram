@@ -1782,11 +1782,11 @@ export class TechnoEngine {
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
     env.gain.linearRampToValueAtTime(METRONOME_LEVEL, time + 0.001);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.08);
     o.connect(env);
     this.route(env, "metronome");
     o.start(time);
-    o.stop(time + 0.06);
+    o.stop(time + 0.1);
   }
 
   private triggerStab(time: number, zone: number): void {
