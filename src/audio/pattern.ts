@@ -309,6 +309,13 @@ export function hatAt(played: number, e: number): boolean {
  * Whether the snare hits on loop eighth `e`, once `played` eighths of music have gone by since the
  * engine started: gated by the zone's groove profile and sitting on the bar backbeat.
  */
+/** Metronome: the instrument's clock, one click per beat ("tick" on each bar's downbeat, else "tock"). */
+export function metronomeAt(e: number): "tick" | "tock" | null {
+  const i = wrap(e, LOOP_BEATS * 2);
+  if (i % 2 !== 0) return null;
+  return (i / 2) % 4 === 0 ? "tick" : "tock";
+}
+
 export function snareAt(
   played: number,
   e: number,

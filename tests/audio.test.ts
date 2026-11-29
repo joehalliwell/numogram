@@ -19,6 +19,7 @@ import {
   dubChordAt,
   hatAt,
   kickAt,
+  metronomeAt,
   klaxonAt,
   microPercAt,
   sweepPos,
@@ -445,5 +446,20 @@ describe("steering: zone-dependent score functions honour an explicit zone", () 
         expect(sweepPos(beat, z) !== null).toBe(entryVoice(beat, z) === "sweep");
       }
     }
+  });
+});
+
+describe("metronome: the instrument's clock", () => {
+  it("clicks once on every beat across the whole loop, never between beats", () => {
+    let clicks = 0;
+    for (let e = 0; e < LOOP_BEATS * 2; e++) {
+      const m = metronomeAt(e);
+      if (e % 2 === 0) {
+        expect(m).not.toBeNull();
+        clicks++;
+      } else expect(m).toBeNull();
+    }
+    expect(clicks).toBe(LOOP_BEATS);
+    expect(metronomeAt(LOOP_BEATS * 2)).toEqual(metronomeAt(0)); // periodic across the seam
   });
 });

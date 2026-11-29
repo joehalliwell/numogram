@@ -126,6 +126,8 @@ import {
   KERCHUNK_GROAN_HZ,
   KERCHUNK_JUDDER,
   KERCHUNK_LEVEL,
+  METRONOME_HZ,
+  METRONOME_LEVEL,
   SMASH_BLAST_HZ,
   SMASH_BLAST_SECONDS,
   SMASH_BOOM_HZ,
@@ -183,6 +185,7 @@ import {
   entryVoice,
   hatAt,
   snareAt,
+  metronomeAt,
   klaxonAt,
   sweepFade,
   sweepPos,
@@ -788,6 +791,8 @@ export class TechnoEngine {
         this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
       if (snareAt(played, this.stepIdx, this.stepZone)) this.triggerSnare(this.nextStepTime);
+      const click = metronomeAt(this.stepIdx);
+      if (click) this.triggerMetronome(this.nextStepTime, click === "tick");
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
@@ -1767,6 +1772,23 @@ export class TechnoEngine {
   }
 
   /** The active zone's note: a plucked saw pair with a sub, into the dub echo. */
+  /** The metronome: a short, very quiet sine blip, higher on the bar's downbeat; the lab's, no FX. */
+  private triggerMetronome(time: number, tick: boolean): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.setValueAtTime(tick ? METRONOME_HZ[0] : METRONOME_HZ[1], time);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(METRONOME_LEVEL, time + 0.001);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.03);
+    o.connect(env);
+    this.route(env, "metronome");
+    o.start(time);
+    o.stop(time + 0.04);
+  }
+
   private triggerStab(time: number, zone: number): void {
     for (const n of stabMotif(zone)) this.triggerBeep(time + n.at * BEAT_SECONDS, n.degree, n.vel);
   }
