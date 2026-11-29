@@ -1,6 +1,7 @@
 /** Crisp single-orange analysis overlay rendered on Canvas2D over the swarm. */
 
 import { hnoise } from "../core/anim";
+import { wrapPi } from "../core/bloom";
 import type {
   GraphEdgeOverlay,
   SceneFrame,
@@ -211,6 +212,33 @@ function drawTracker(ctx: CanvasRenderingContext2D, h: number, g: TrackerGeometr
     `kf ${g.residual.toFixed(3)}`,
     g.centre[0] + g.arm + 0.006,
     g.centre[1] - 0.006,
+    T_LABEL,
+    1,
+    "left",
+    true,
+  );
+
+  // Roll servo: dotted horizon at the camera roll (outside the crosshair), boxes at the square-up goal
+  const [h0, h1] = g.horizon;
+  const hx = (h1[0] - h0[0]) / 2;
+  const hy = (h1[1] - h0[1]) / 2;
+  const hLen = Math.hypot(hx, hy) * h;
+  for (let d = a + 2; d <= hLen; d += 4) {
+    const f = d / hLen;
+    dot(ctx, h, g.centre[0] + hx * f, g.centre[1] + hy * f);
+    dot(ctx, h, g.centre[0] - hx * f, g.centre[1] - hy * f);
+  }
+  if (g.targetMarks) {
+    const q = 1.5 / h;
+    for (const [mx, my] of g.targetMarks) drawBox(ctx, h, mx - q, my - q, mx + q, my + q);
+  }
+  const deg = (r: number) => ((wrapPi(r) * 180) / Math.PI).toFixed(1); // the roll may have wound whole turns
+  drawText(
+    ctx,
+    h,
+    g.targetMarks ? `rl ${deg(g.roll.angle)} > ${deg(g.roll.target)}` : `rl ${deg(g.roll.angle)}`,
+    g.centre[0] + g.arm + 0.006,
+    g.centre[1] + T_LABEL + 0.004,
     T_LABEL,
     1,
     "left",

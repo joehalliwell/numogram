@@ -25,6 +25,7 @@ import type {
   DustDot,
   GraphEdgeOverlay,
   RGB,
+  RollState,
   Scene,
   SceneFrame,
   SproutAnchor,
@@ -717,6 +718,7 @@ export class BloomScene implements Scene {
   private kalmanTrack: Vec2[] = [];
   private kalmanResets = new Set<number>(); // track samples where the tracker re-seeds (landings)
   private alignTrack: number[] = []; // per-frame camera roll from the inertial square-up spring
+  private servoTrack: number[] = []; // per-frame servo engagement (0..1) of that spring
 
   constructor(seed = 0, gainFlicker = false, whiteFlash = false) {
     this.seed = seed;
@@ -1094,6 +1096,7 @@ export class BloomScene implements Scene {
     let a = this.alignTarget(0);
     let v = 0;
     const out: number[] = new Array(N);
+    const servoOut: number[] = new Array(N);
     for (let lap = 0; lap < 4; lap++) {
       for (let i = 0; i < N; i++) {
         const d = this.descent(i / N);
@@ -1120,10 +1123,14 @@ export class BloomScene implements Scene {
           k * (servoTarget(a, this.alignTarget(d.seg)) - a) - c * v + tau;
         v += acc * dtB;
         a += v * dtB;
-        if (lap === 3) out[i] = a;
+        if (lap === 3) {
+          out[i] = a;
+          servoOut[i] = servo;
+        }
       }
     }
     this.alignTrack = out;
+    this.servoTrack = servoOut;
   }
 
   /** Physical camera roll: dive spin, free coast, late square-up servo (sampled from the periodic track). */
@@ -1137,6 +1144,20 @@ export class BloomScene implements Scene {
     const a0 = this.alignTrack[i0];
     const a1 = a0 + wrapPi(this.alignTrack[(i0 + 1) % N] - a0);
     return a0 + (a1 - a0) * f;
+  }
+
+  /** Roll servo state at t: the physical roll, its square-up goal, and how engaged the servo is. */
+  rollState(t: number, seg: number): RollState {
+    const angle = this.cameraAlign(t);
+    const N = this.servoTrack.length;
+    let servo = 0;
+    if (N > 0) {
+      const u = (((t % 1) + 1) % 1) * N;
+      const i0 = Math.floor(u) % N;
+      const f = u - Math.floor(u);
+      servo = this.servoTrack[i0] + (this.servoTrack[(i0 + 1) % N] - this.servoTrack[i0]) * f;
+    }
+    return { angle, target: servoTarget(angle, this.alignTarget(seg)), servo };
   }
 
   cameraAngle(t: number): number {
@@ -2231,6 +2252,7 @@ export class BloomScene implements Scene {
       bootReveal,
       turbulence,
       regime,
+      roll: this.rollState(t, seg),
       insight,
       inBoot,
       targetPull,

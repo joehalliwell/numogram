@@ -150,6 +150,13 @@ export interface Regime {
   readonly spread: number;
 }
 
+/** Camera roll servo state (radians): physical roll, the servo's square-up goal, engagement 0..1. */
+export interface RollState {
+  readonly angle: number;
+  readonly target: number;
+  readonly servo: number;
+}
+
 export interface SceneFrame {
   readonly t: number;
   readonly frameIdx: number;
@@ -159,6 +166,7 @@ export interface SceneFrame {
   readonly bootReveal: number;
   readonly turbulence: number;
   readonly regime: Regime;
+  readonly roll: RollState;
   /** Analysis insight stage (INSIGHT_STAGES): 0 detect, 1 topology, 2 lore. */
   readonly insight: number;
   readonly inBoot: boolean;

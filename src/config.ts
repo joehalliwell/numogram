@@ -136,9 +136,9 @@ export const TRACKER_TRAIL_FRAMES = 60; // how many past estimates the trail kee
 export const TRACKER_TRAIL_STRIDE = 2; // draw every n-th trail estimate as a 1px dot
 export const TRACKER_LEAD_SECONDS = 0.5; // how far ahead the lead line extrapolates the velocity
 export const TRACKER_RESIDUAL_TAU = 0.5; // smoothing time constant of the residual (s): lower = twitchier
-export const TRACKER_ERR_K = 2; // crosshair arms span +-k residuals
-export const TRACKER_ARM_MIN = 0.012; // crosshair arm clamp (viewport heights)...
-export const TRACKER_ARM_MAX = 0.12; // ...so it stays legible and never swamps the frame
+export const TRACKER_ARM = 0.03; // crosshair half-length (viewport heights); fixed, the readout carries the error
+export const TRACKER_HORIZON = 0.07; // half-length of the dotted roll horizon through the crosshair (viewport heights)
+export const TRACKER_SERVO_SHOW = 0.1; // servo engagement above which the square-up target marks are drawn
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {

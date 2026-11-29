@@ -80,9 +80,10 @@ crisp analysis superimposed.** Two layers, never confused:
   detects (reticles, readouts); the second it maps (syzygies, currents) and is confidently wrong once
   (a chord pairing to ten, not nine); the third it decodes (gates, demons, mesh crossings) and withdraws
   the wrong chord. It starts over at the seam. `Tab` → `INSIGHT` (or `?insight=full`) shows it all.
-- It also watches the robot: the Kalman estimate as a crosshair sized by the observed tracking error
-  (`kf` readout), a dotted lead to where it predicts the mass shortly, and 1px dots of its recent
-  estimates.
+- It also watches the robot: the Kalman estimate as a fixed crosshair with the observed tracking error
+  (`kf` readout), a dotted lead to where it predicts the mass shortly, 1px dots of its recent
+  estimates, and the roll servo: a dotted horizon at the camera roll that, while the servo is engaged,
+  squares up onto two small target boxes (`rl` readout, `angle > target`).
 
 ### The numogram is arithmetic
 Geometry is derived, not decorated: syzygies sum to nine, currents are differences, gates are
@@ -231,9 +232,12 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   tags lore text.
 - **Tracker internals** (`tracker.ts`): `trackerGeometry` projects the Kalman readout (`position`,
   `velocity`, `residual`) and its `TrackerTrail` through `frame.cameraOp`; all of it is drawn with
-  axis-aligned 1px `fillRect`s (no antialiasing). The crosshair and `kf` readout use `residual`, the
-  smoothed RMS innovation (`TRACKER_RESIDUAL_TAU`), not the filter covariance: with fixed Q, R and a
-  steady update rate the covariance converges to a data-independent constant. The trail clears on
+  axis-aligned 1px `fillRect`s (no antialiasing). The crosshair is a fixed size (`TRACKER_ARM`); the
+  `kf` readout is `residual`, the smoothed RMS innovation (`TRACKER_RESIDUAL_TAU`), not the filter
+  covariance: with fixed Q, R and a steady update rate the covariance converges to a data-independent
+  constant. The roll horizon comes from `frame.roll` (`BloomScene.rollState`: the physical roll from
+  `buildAlignTrack`, the servo's square-up goal, and its engagement); target marks show above
+  `TRACKER_SERVO_SHOW`, and the readout wraps the roll, which can wind whole turns. The trail clears on
   `kalmanReset`. Export runs its own `TrackerScope` on the measured centroid, since its camera uses the
   offline track.
 

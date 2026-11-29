@@ -3,15 +3,15 @@
 import {
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
-  TRACKER_ARM_MAX,
-  TRACKER_ARM_MIN,
+  TRACKER_ARM,
+  TRACKER_HORIZON,
   TRACKER_LEAD_SECONDS,
-  TRACKER_ERR_K,
+  TRACKER_SERVO_SHOW,
   TRACKER_TRAIL_FRAMES,
 } from "../config";
 import { KalmanTracker2D } from "../core/bloom";
 import { applyXfOp } from "../core/droste";
-import type { SceneFrame, Vec2 } from "../core/types";
+import type { RollState, SceneFrame, Vec2 } from "../core/types";
 import { overlayLocked } from "./glitch";
 
 /** Kalman state in chamber space. */
@@ -25,11 +25,16 @@ export interface TrackerReadout {
 /** Screen-space (viewport-height units) geometry for one frame. */
 export interface TrackerGeometry {
   readonly centre: Vec2;
-  /** Crosshair half-length: TRACKER_ERR_K residuals, clamped. */
+  /** Crosshair half-length (fixed). */
   readonly arm: number;
   readonly lead: Vec2;
   readonly trail: readonly Vec2[];
   readonly residual: number;
+  /** Dotted roll horizon through the crosshair, at the camera roll. */
+  readonly horizon: readonly [Vec2, Vec2];
+  /** Square-up target ends of the horizon, while the servo is engaged. */
+  readonly targetMarks: readonly [Vec2, Vec2] | null;
+  readonly roll: RollState;
 }
 
 /** Ring of the last TRACKER_TRAIL_FRAMES estimates (chamber space), oldest first. */
@@ -55,11 +60,22 @@ export function trackerGeometry(
   if (frame.inBoot || !overlayLocked(frame)) return null;
   const cam = frame.cameraOp;
   const proj = (p: Vec2): Vec2 => applyXfOp(cam, p[0], p[1]);
-  const scale = Math.sqrt(Math.abs(cam.m00 * cam.m11 - cam.m01 * cam.m10));
-  const arm = Math.min(TRACKER_ARM_MAX, Math.max(TRACKER_ARM_MIN, TRACKER_ERR_K * r.residual * scale));
+  const centre = proj(r.pos);
+  const ends = (a: number): [Vec2, Vec2] => {
+    const dx = TRACKER_HORIZON * Math.cos(a);
+    const dy = TRACKER_HORIZON * Math.sin(a);
+    return [
+      [centre[0] - dx, centre[1] - dy],
+      [centre[0] + dx, centre[1] + dy],
+    ];
+  };
+  const roll = frame.roll;
   return {
-    centre: proj(r.pos),
-    arm,
+    centre,
+    arm: TRACKER_ARM,
+    horizon: ends(roll.angle),
+    targetMarks: roll.servo >= TRACKER_SERVO_SHOW ? ends(roll.target) : null,
+    roll,
     lead: proj([r.pos[0] + r.vel[0] * TRACKER_LEAD_SECONDS, r.pos[1] + r.vel[1] * TRACKER_LEAD_SECONDS]),
     trail: trail.map(proj),
     residual: r.residual,

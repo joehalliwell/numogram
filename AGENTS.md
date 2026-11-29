@@ -43,10 +43,10 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - **Insight:** the overlay's model grows per segment (`INSIGHT_STAGES`: detect → topology with one
   wrong `hypothesis` chord summing to 10 → lore). Tests about lore or edges themselves set
   `scene.insightStages = [2, 2, 2]`; staging is tested in `insight.test.ts`.
-- **Tracker internals:** the overlay draws the Kalman estimate (crosshair, lead, trail) with
-  axis-aligned 1px `fillRect`s only. Size it from `residual` (observed innovation RMS), never `sigma`:
-  the covariance converges to a data-independent constant. Clear the trail on every `kalmanReset` or
-  tracker reset.
+- **Tracker internals:** the overlay draws the Kalman estimate (fixed-size crosshair, lead, trail)
+  and the roll servo (`frame.roll`: horizon + square-up target) with 1px `fillRect`s/dots only. The
+  `kf` readout is `residual` (observed innovation RMS), never `sigma`: the covariance converges to a
+  data-independent constant. Clear the trail on every `kalmanReset` or tracker reset.
 - `MESH-nn` numbering uses `mesh = a(a−1)/2 + b`; it matches two remembered anchors but is
   unverified. Check a CCRU source before treating it as lore.
 

@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { BloomScene, KalmanTracker2D } from "../src/core/bloom";
+import { BloomScene, KalmanTracker2D, servoTarget } from "../src/core/bloom";
 import type { AffineOp, SceneFrame } from "../src/core/types";
 import { TrackerScope, TrackerTrail, trackerGeometry } from "../src/overlay/tracker";
 import {
-  TRACKER_ARM_MAX,
-  TRACKER_ARM_MIN,
+  LOOP_BEATS,
+  SEG_BEATS,
+  SEG_BOUNDS,
+  SEG_HOLDS,
+  TRACKER_ARM,
+  TRACKER_HORIZON,
   TRACKER_LEAD_SECONDS,
-  TRACKER_ERR_K,
+  TRACKER_SERVO_SHOW,
   TRACKER_TRAIL_FRAMES,
 } from "../src/config";
 
@@ -89,13 +93,26 @@ describe("tracker overlay geometry", () => {
     expect(g.trail[0][0]).toBeCloseTo(2 * 0.3 + 0.1, 12);
   });
 
-  it("draws the arms at k residuals in screen units, clamped to a legible range", () => {
-    expect(trackerGeometry(frame, readout, [])!.arm).toBeCloseTo(
-      Math.min(TRACKER_ARM_MAX, Math.max(TRACKER_ARM_MIN, TRACKER_ERR_K * 0.01 * 2)),
-      12,
-    );
-    expect(trackerGeometry(frame, { ...readout, residual: 1e-6 }, [])!.arm).toBe(TRACKER_ARM_MIN);
-    expect(trackerGeometry(frame, { ...readout, residual: 10 }, [])!.arm).toBe(TRACKER_ARM_MAX);
+  it("keeps the crosshair a fixed size; only the readout carries the residual", () => {
+    for (const residual of [1e-6, 0.01, 10]) {
+      const g = trackerGeometry(frame, { ...readout, residual }, [])!;
+      expect(g.arm).toBe(TRACKER_ARM);
+      expect(g.residual).toBe(residual);
+    }
+  });
+
+  it("draws the roll as a horizon through the crosshair, and the servo target only while servoing", () => {
+    const roll = { angle: 0.3, target: -0.1, servo: 1 };
+    const g = trackerGeometry({ ...frame, roll }, readout, [])!;
+    const [a, b] = g.horizon;
+    expect(a[0]).toBeCloseTo(g.centre[0] - TRACKER_HORIZON * Math.cos(0.3), 12);
+    expect(a[1]).toBeCloseTo(g.centre[1] - TRACKER_HORIZON * Math.sin(0.3), 12);
+    expect(b[0]).toBeCloseTo(g.centre[0] + TRACKER_HORIZON * Math.cos(0.3), 12);
+    expect(g.targetMarks).not.toBeNull();
+    expect(g.targetMarks![1][0]).toBeCloseTo(g.centre[0] + TRACKER_HORIZON * Math.cos(-0.1), 12);
+    expect(g.targetMarks![1][1]).toBeCloseTo(g.centre[1] + TRACKER_HORIZON * Math.sin(-0.1), 12);
+    const idle = trackerGeometry({ ...frame, roll: { ...roll, servo: TRACKER_SERVO_SHOW / 2 } }, readout, [])!;
+    expect(idle.targetMarks).toBeNull();
   });
 
   it("disappears with the rest of the overlay (lost lock, boot)", () => {
@@ -115,5 +132,29 @@ describe("free-standing tracker scope (export)", () => {
     expect(g!.lead[0]).toBeGreaterThan(g!.centre[0]); // moving right: the lead points ahead
     const landed = scope.step({ ...frame, kalmanReset: [0.9, 0.5] }, [0.9, 0.5], 1 / 30);
     expect(landed!.trail.length).toBe(1);
+  });
+});
+
+describe("the roll servo is exposed on every frame", () => {
+  const scene = new BloomScene(0);
+  it("frame.roll.angle is the physical camera roll; the target is the servo's square-up goal", () => {
+    for (let k = 0; k < 1440; k += 11) {
+      const t = k / 1440;
+      const f = scene.buildFrame(t, k, 16 / 9, 2, false);
+      expect(f.roll.angle).toBeCloseTo(scene.cameraAlign(t), 9);
+      expect(f.roll.servo).toBeGreaterThanOrEqual(0);
+      expect(f.roll.servo).toBeLessThanOrEqual(1);
+      const seg = SEG_BOUNDS.findIndex((b, i) => i > 0 && t < b) - 1;
+      expect(f.roll.target).toBeCloseTo(servoTarget(f.roll.angle, scene.alignTarget(seg)), 9);
+    }
+  });
+  it("servo is engaged mid-segment and released through every dive", () => {
+    SEG_BEATS.forEach((len, s) => {
+      const start = SEG_BOUNDS[s] * LOOP_BEATS;
+      const mid = (start + len / 2) / LOOP_BEATS;
+      expect(scene.buildFrame(mid, Math.round(mid * 1440), 16 / 9, 2, false).roll.servo).toBeGreaterThan(0.9);
+      const dive = (start + SEG_HOLDS[s] * len + 0.5) / LOOP_BEATS;
+      expect(scene.buildFrame(dive, Math.round(dive * 1440), 16 / 9, 2, false).roll.servo).toBe(0);
+    });
   });
 });
