@@ -219,7 +219,7 @@ export const ROLL_DIVE_TORQUE = 3.2; // angular impulse the dive pumps into the 
 export const FOCUS_HUNTS = 2; // focus-hunt glitches per loop, each in a different segment (at most one per segment)
 export const FOCUS_HUNT_BEATS = 2; // length of each hunt (beats)
 export const FOCUS_HUNT_CELLS = 1.6; // peak display blur (Gaussian sigma, cells): higher = blurrier (mirror limit in swarm_display.wgsl)
-export const SNOW_GROUND = 0.3; // black snow: grey level of the ground particles absorb from
+export const SNOW_GROUND = 0.21; // black snow: grey level of the ground particles absorb from
 export const SNOW_INK = 2.0; // black snow: absorption per unit density; higher = darker flakes
 
 // ── Swarm ────────────────────────────────────────────────────────────────────────────────────
