@@ -41,7 +41,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   drop out with the analysis (no lock gate, no text gate); a test sweeps the loop for it. The beat
   count and zone path only draw with `LOG` on (`DEFAULTS.log`, off); the scene still emits them.
 - **Active zone:** outside startup exactly one zone anchor is `active` every frame and its reticle is
-  always shown (even with the overlay unlocked); a full-loop test enforces it.
+  always shown (even with the overlay unlocked); a full-loop test enforces it. The one exception: a
+  world blind to the `analysis` (`ZoneEnv.blind`, zone 0) draws only its own reticle (`frame.sees`), so
+  after the handover the next zone's active reticle is hidden there (the anchor stays active).
 - **Photosensitivity:** `FLASH` (`BloomScene.whiteFlash`) gates every 1-frame white frame (cold boot,
   shock relock, dive landing). With it off, `signalGain` must never reach the white rail, even
   with `FLICKER` on; a test sweeps the whole loop to enforce it. Keep any new bright effect under it.

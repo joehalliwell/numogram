@@ -68,8 +68,8 @@ crisp analysis superimposed.** Two layers, never confused:
   Plex's void, has it. Unlike the rest of the material it holds through the dive and lets go within
   `SNOW_RELEASE_BEATS` of landing, so no light leaks in before the transition.
 - **Blind worlds.** A zone can blind the analysis to parts of the lore (`ZoneEnv.blind`: `gates`,
-  `rites`, or `analysis`: everything but its own current, its own reticle and the active one; the HUD
-  stays): zone 0, flatline and loss of signal, sees nothing but the way out (`frame.sees`).
+  `rites`, or `analysis`: everything but its own current and its own reticle, not even the next
+  zone's active reticle; the HUD stays): zone 0, flatline and loss of signal, sees nothing but the way out (`frame.sees`).
 - **Claustrophobia.** Zone 0 has one numogram link, so one way out unsteered (the user's pick still
   wins); `regime.close` (scene zoom multiplier) presses the camera in and its crown is compact.
   A `straight` zone's exit does not dive: no wormhole, no twist, no spin. Through the dive beat the

@@ -209,7 +209,7 @@ export interface ZoneEnv {
   readonly score?: Acoustic;
   /**
    * What the analysis cannot read in this world: gate labels, rite traces, or (`analysis`) everything
-   * but its own current, its own reticle and the active one.
+   * but its own current and its own reticle (not even the next zone's active reticle).
    */
   readonly blind?: readonly ("gates" | "rites" | "analysis")[];
   /** Its exits are straight: the dive out of it does not spin. */
@@ -291,7 +291,7 @@ export interface SceneFrame {
   /** A crossing demon's rite, traced (screen space) up to `progress` (lore stage only). */
   readonly rite: { readonly pts: readonly Vec2[]; readonly progress: number } | null;
   readonly texts: readonly TextOp[];
-  /** Zones whose reticles the analysis may draw besides the active one (null = all). */
+  /** The only zones whose reticles the analysis may draw, the active one included (null = all). */
   readonly sees: readonly number[] | null;
 }
 

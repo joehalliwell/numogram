@@ -41,7 +41,7 @@ describe("a world can blind the analysis to parts of the lore (ZoneEnv.blind)", 
 
 describe("a world can blind the whole analysis (blind: analysis)", () => {
   const isHudRole = (r?: string) => r === "counter" || r === "timeloop";
-  it("only its own current, its own reticle and the active one; no lore text, no stray detections", () => {
+  it("only its own current and its own reticle, never the next zone's; no lore text, no stray detections", () => {
     (globalThis as Record<string, unknown>).Path2D ??= class {
       moveTo() {}
       lineTo() {}
@@ -64,6 +64,7 @@ describe("a world can blind the whole analysis (blind: analysis)", () => {
       frames.push(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false, undefined, 0, mass));
     }
     let drawn = 0;
+    let handedOver = 0;
     for (const f of frames) {
       expect(f.sees).toEqual([zone]);
       for (const e of f.graphEdges) {
@@ -75,12 +76,13 @@ describe("a world can blind the whole analysis (blind: analysis)", () => {
         total: 0,
         zones: f.zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 })),
       } as unknown as Parameters<typeof renderOverlay>[4];
+      if (f.zoneAnchors.some((a) => a.active && a.zone !== zone)) handedOver++;
       const observed = renderOverlay(nullCtx(), 1600, 900, f, telemetry, 0, true);
-      for (const a of observed) expect(a.active || a.zone === zone).toBe(true);
-      expect(observed.some((a) => a.active)).toBe(true);
+      for (const a of observed) expect(a.zone).toBe(zone); // the next zone's reticle is never drawn
       drawn += observed.length;
     }
     expect(drawn).toBeGreaterThan(0);
+    expect(handedOver).toBeGreaterThan(0); // the crisis did hand over: there was a next-zone reticle to hide
   });
 
   it("other worlds see everything", () => {

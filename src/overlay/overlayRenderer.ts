@@ -447,11 +447,9 @@ export function renderOverlay(
   const h = height;
   const aspect = width / height;
   const k = frame.frameIdx;
-  // A blind world: only the zones it sees (and the active one) get reticles
+  // A blind world draws only the zones it sees: not even the next zone's (active) reticle
   const sees = frame.sees;
-  const zonesNow = currentZones(frame, telemetry).filter(
-    (zm) => !sees || zm.anchor.active || sees.includes(zm.anchor.zone),
-  );
+  const zonesNow = currentZones(frame, telemetry).filter((zm) => !sees || sees.includes(zm.anchor.zone));
   const insight = sees ? Math.min(1, frame.insight) : frame.insight; // no reticle lore when blind
 
   // The instrument's HUD never drops out with the analysis
