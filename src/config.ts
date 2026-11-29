@@ -119,7 +119,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // of the ulterior depths"; no populations. A barren, motionless, heavy black-snow swarm; dead dry
   // air; flatline silence mid-world (only black-snow hiss and landing/launch accents)
   0: {
-    regime: { whorl: 0.0, speed: 0.12, pull: 0.1, spread: 0.8, smear: 2.4, shot: 0.25, sprouts: 0.05, pump: 0.0, snow: 1, close: 1.3 },
+    regime: { whorl: 0.0, speed: 0.12, pull: 0.1, spread: 0.8, smear: 2.4, shot: 0.25, sprouts: 0.05, pump: 0.0, snow: 1, close: 1.6 },
     acoustic: { roomSeconds: 0.3, roomDamp: 0.95, roomMix: 0.02, echoBeats: 2.0, echoFeedback: 0.2, echoToneHz: 600, lowCutHz: 60, highCutHz: 9000, wobble: 0 },
     score: { roomSeconds: 5.5, roomDamp: 0.85, roomMix: 0.5, echoBeats: 2.0, echoFeedback: 0.4, echoToneHz: 500, lowCutHz: 380, highCutHz: 1400, wobble: 0.3 },
     groove: { drone: "floor", kick: "none", bass: "mute", chh: false, snare: false, micro: null, chord: false },
@@ -224,6 +224,7 @@ export const FOCUS_HUNT_BEATS = 2; // length of each hunt (beats)
 export const FOCUS_HUNT_CELLS = 1.6; // peak display blur (Gaussian sigma, cells): higher = blurrier (mirror limit in swarm_display.wgsl)
 export const SNOW_GROUND = 0.21; // black snow: grey level of the ground particles absorb from
 export const SNOW_INK = 2.0; // black snow: absorption per unit density; higher = darker flakes
+export const SNOW_RELEASE_BEATS = 0.25; // snow holds through the dive and lets go this fast after landing (beats)
 export const SNOW_CRISIS_DARK = 0.85; // fraction of the snow ground lost at full crisis: higher = darker coil
 // ── Big bang: a landing out of a snow world (weighted by its snow) ────────────────────────────
 export const BANG_BEATS = 6; // overdrive release after a bang landing (beats; a normal landing eases back faster)

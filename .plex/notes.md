@@ -64,7 +64,8 @@ crisp analysis superimposed.** Two layers, never confused:
   per unit density, so dim regions are grainy and dense structure stays smooth.
 - **Black snow.** A world can absorb light instead of emitting it: the regime's `snow` mixes the
   display to dark flakes on a `SNOW_GROUND` grey (`SNOW_INK`: higher = darker). Only zone 0, the
-  Plex's void, has it; it crossfades over the dive like the rest of the material.
+  Plex's void, has it. Unlike the rest of the material it holds through the dive and lets go within
+  `SNOW_RELEASE_BEATS` of landing, so no light leaks in before the transition.
 - **Blind worlds.** A zone can blind the analysis to parts of the lore (`ZoneEnv.blind`: `gates`,
   `rites`): zone 0, flatline and loss of signal, shows no gate labels and no rite traces.
 - **Confined worlds.** A zone can be `confined` (`ZoneEnv`): steering can only leave along its numogram

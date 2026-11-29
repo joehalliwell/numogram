@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import { Itinerary } from "../src/core/itinerary";
-import { BANG_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BEATS, SEG_BOUNDS, SNOW_CRISIS_DARK, SNOW_GROUND } from "../src/config";
+import { regimeAt } from "../src/core/regime";
+import { BANG_BEATS, SNOW_RELEASE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BEATS, SEG_BOUNDS, SNOW_CRISIS_DARK, SNOW_GROUND } from "../src/config";
 import display from "../src/gpu/shaders/swarm_display.wgsl?raw";
 import engine from "../src/gpu/swarmEngine.ts?raw";
 import exporter from "../src/export/exporter.ts?raw";
@@ -67,6 +68,25 @@ describe("leaving the snow world is a big bang", () => {
     const scene = viaSnow(false);
     for (let k = 0; k < LOOP_FRAMES; k++) {
       expect(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).signalGain).toBeLessThan(2.0);
+    }
+  });
+});
+
+describe("snow holds through the dive and lets go at the landing", () => {
+  // Segment 1 is the snow world, everything else lights up
+  const zoneOf = (s: number) => (s === 1 ? 0 : 9);
+  const beatT = (b: number) => b / LOOP_BEATS;
+  const land = SEG_BOUNDS[2] * LOOP_BEATS;
+  it("stays dark right up to the landing: no light before the transition", () => {
+    for (const b of [land - 2, land - 0.5, land - 0.01]) expect(regimeAt(beatT(b), zoneOf).snow).toBe(1);
+  });
+  it("is gone within SNOW_RELEASE_BEATS of the landing, continuously", () => {
+    expect(regimeAt(beatT(land + SNOW_RELEASE_BEATS), zoneOf).snow).toBe(0);
+    let prev = 1;
+    for (let b = land; b <= land + SNOW_RELEASE_BEATS; b += SNOW_RELEASE_BEATS / 20) {
+      const s = regimeAt(beatT(b), zoneOf).snow;
+      expect(s).toBeLessThanOrEqual(prev + 1e-12);
+      prev = s;
     }
   });
 });
