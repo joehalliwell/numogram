@@ -62,6 +62,9 @@ crisp analysis superimposed.** Two layers, never confused:
   bound vs free (`QUANTUM_BOUND`: settled particles are far more localised than flying ones).
 - **Shot noise.** The display counts photons: each cell's density is a Poisson draw of `QUANTUM_SHOT_PHOTONS`
   per unit density, so dim regions are grainy and dense structure stays smooth.
+- **Black snow.** A world can absorb light instead of emitting it: the regime's `snow` mixes the
+  display to dark flakes on a `SNOW_GROUND` grey (`SNOW_INK`: higher = darker). Only zone 0, the
+  Plex's void, has it; it crossfades over the dive like the rest of the material.
 - Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the
   true positions. `Tab` → `QUANTUM` (or `?quantum=0`) draws the swarm classically.
 
@@ -119,6 +122,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Amber CRT** (bloom, scanlines, chromatic offset): handsome but hackneyed.
 - **Oscilloscope graticule** (dotted division grid on the glass): better without it.
 - **Flat 1-bit dither**: no particle conservation.
+- **Gloop** (blur + threshold into liquid blobs) and **cross sprites** (each cell stamped as a `+`):
+  tried as display optics, both bad.
 - **Flow advection**: screen-fixed line rasterisation caused ±1-cell churn and grey haze.
 - **Superimposed coronal rays / synthetic vortex pull** on activating zones: looked superimposed
   and shredded particles off the recursive branches.
@@ -262,12 +267,16 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Insight** (`frame.insight`, from `BloomScene.insightStages`): `0` suppresses graph edges and lore
   text, `1` adds edges plus one `hypothesis` syzygy edge from `INSIGHT_WRONG_CHORDS`, `2` adds lore. `TextOp.role`
   tags lore text.
-- **Telemetry dropout** (`src/core/dropout.ts`): `TELEMETRY_DROPOUTS` times a loop (one per chosen
-  segment, in Bars 2–7, never across a landing or the seam) the readback link stalls for
+- **Rare faults** share one deterministic schedule (`segmentEvents`, `src/core/schedule.ts`): at most
+  one event per segment, in Bars 2–7, never across a landing or the seam.
+- **Telemetry dropout** (`src/core/dropout.ts`): `TELEMETRY_DROPOUTS` times a loop the readback link stalls for
   `TELEMETRY_DROPOUT_BEATS`. `TelemetryLink` holds the last good packet: the Kalman only predicts, so
   the camera and crosshair coast on their last velocity, the overlay reads stale counts, and the first
   packet back pulls the camera in with a residual spike. `buildKalmanTrack` predicts through the same
   stalls, so export matches live.
+- **Focus hunting** (`src/core/focus.ts`): `FOCUS_HUNTS` times a loop the display loses focus for
+  `FOCUS_HUNT_BEATS` and racks back (Gaussian blur of the density grid, peak sigma `FOCUS_HUNT_CELLS`,
+  window mirrored in `swarm_display.wgsl`). It rides `frame.defocus`, so export blurs alike.
 - **Tracker internals** (`tracker.ts`): `trackerGeometry` projects the Kalman readout (`position`,
   `velocity`, `residual`) and its `TrackerTrail` through `frame.cameraOp`; all of it is drawn with
   axis-aligned 1px `fillRect`s (no antialiasing). The crosshair is a fixed size (`TRACKER_ARM`); the

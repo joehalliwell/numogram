@@ -23,6 +23,7 @@ function mix(a: Regime, b: Regime, w: number): Regime {
     shot: a.shot + (b.shot - a.shot) * w,
     sprouts: a.sprouts + (b.sprouts - a.sprouts) * w,
     pump: a.pump + (b.pump - a.pump) * w,
+    snow: a.snow + (b.snow - a.snow) * w,
   };
 }
 

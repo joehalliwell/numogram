@@ -1,6 +1,7 @@
 /** Bloom scene: every zone sprouts copies of the whole, which bud copies of their own. */
 
 import { telemetryLost } from "./dropout";
+import { defocusAt } from "./focus";
 import {
   Schedule,
   SeededRng,
@@ -2385,6 +2386,7 @@ export class BloomScene implements Scene {
       bootReveal,
       turbulence,
       regime,
+      defocus: defocusAt(t, this.seed),
       roll: this.rollState(t),
       insight,
       inBoot,

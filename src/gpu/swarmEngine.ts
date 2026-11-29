@@ -1,6 +1,5 @@
 /** 100% GPU-resident WebGPU particle swarm engine (tracked-curved, tracked, hilbert). */
 
-import { type OpticsMode, opticsUniform } from "../core/optics";
 import { SeededRng, hnoise } from "../core/anim";
 import {
   closeLoopMatch,
@@ -31,7 +30,7 @@ import {
 } from "./shaders/swarmRadixShaders";
 import stepWgsl from "./shaders/swarm_step.wgsl?raw";
 import displayWgsl from "./shaders/swarm_display.wgsl?raw";
-import { CHAMBER_OVERSCAN, KICK_SWARM_CELLS, QUANTUM_SMEAR_CELLS, QUANTUM_SHOT_PHOTONS, VISIBLE } from "../config";
+import { CHAMBER_OVERSCAN, KICK_SWARM_CELLS, QUANTUM_SMEAR_CELLS, QUANTUM_SHOT_PHOTONS, SNOW_GROUND, SNOW_INK, VISIBLE } from "../config";
 
 const TELEMETRY_U32 = 80;
 const TELEMETRY_BYTES = TELEMETRY_U32 * 4;
@@ -92,7 +91,6 @@ export class WebGpuSwarmEngine implements SwarmEngine {
   private mapInFlight = false;
   private telemetrySeq = 0;
   private lastTelemetry: SwarmTelemetry;
-  private optics: OpticsMode = "off";
   private readonly anchorsBuf: GPUBuffer;
 
   // Uniform buffers
@@ -455,11 +453,6 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     this.reset(config);
   }
 
-  /** Display optics (prototype): how the density grid is read; telemetry is untouched. */
-  setOptics(mode: OpticsMode): void {
-    this.optics = mode;
-  }
-
   setShadeMode(mode: ShadeMode): void {
     this.shadeMode = mode;
   }
@@ -551,6 +544,8 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       observation?: readonly number[];
       /** Kick-locked swarm perturbation impulse on kick onset frames (0..1). */
       kickImpulse?: number;
+      /** Display blur from focus hunting (Gaussian sigma, cells). */
+      defocus?: number;
     },
   ): void {
     const allowLose = options?.allowLose ?? true;
@@ -684,7 +679,11 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     dispF32[11] = OVERSCAN;
     dispF32[12] = options?.quantum ? QUANTUM_SHOT_PHOTONS * (options?.regime?.shot ?? 1.0) : 0;
     dispU32[13] = frameIdx >>> 0;
-    dispF32.set(opticsUniform(this.optics), 16);
+    // Optics: focus-hunt blur and black snow (display-only)
+    dispF32[16] = options?.defocus ?? 0;
+    dispF32[17] = options?.regime?.snow ?? 0;
+    dispF32[18] = SNOW_GROUND;
+    dispF32[19] = SNOW_INK;
     this.device.queue.writeBuffer(this.displayUniBuf, 0, dispAb);
 
     const toGridY = (chY: number) => ((chY - 0.5) / OVERSCAN + 0.5) * this.gridHeight;

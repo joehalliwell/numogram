@@ -9,7 +9,7 @@ struct DisplayUniforms {
   camInv0: vec4<f32>, // m00, m01, tx, aspect
   camInv1: vec4<f32>, // m10, m11, ty, overscan
   shot: vec4<f32>,    // x = photons per unit density (0 = no shot noise), y = frame key (bitcast u32)
-  optics: vec4<f32>,  // x = kind (0 off, 1 gloop, 2 defocus, 3 cross, 4 snow), yzw = per-kind params (optics.ts)
+  optics: vec4<f32>,  // x = focus-hunt blur sigma (cells), y = black snow (0..1), z = snow ground level, w = snow ink
 };
 
 fn hashD(a: u32, b: u32, c: u32) -> f32 {
@@ -74,31 +74,23 @@ fn cellDensity(x: i32, y: i32) -> f32 {
   return f32(displayGrid[u32(y) * u.w + u32(x)]) / 1000.0;
 }
 
-// Normalised Gaussian mean of the density over a disc of `radius` cells (sigma = radius / 2)
-fn blurDensity(cx: i32, cy: i32, radius: f32) -> f32 {
-  let r = clamp(i32(radius + 0.5), 0, 4);
-  let s2 = max(0.25, 0.25 * radius * radius);
+// Blur window (cells) each side: holds 3 sigma of FOCUS_HUNT_CELLS (config.ts; focus.test.ts checks)
+const DEFOCUS_WINDOW_CELLS: i32 = 5;
+
+// Normalised Gaussian mean of the density (sigma in cells): continuous in sigma, so the hunt racks smoothly
+fn blurDensity(cx: i32, cy: i32, sigma: f32) -> f32 {
+  let r = clamp(i32(ceil(3.0 * sigma)), 1, DEFOCUS_WINDOW_CELLS);
+  let k = -0.5 / max(sigma * sigma, 1e-4);
   var acc = 0.0;
   var wsum = 0.0;
   for (var dy = -r; dy <= r; dy++) {
     for (var dx = -r; dx <= r; dx++) {
-      let d2 = f32(dx * dx + dy * dy);
-      if (d2 > radius * radius + 0.5) { continue; }
-      let w = exp(-0.5 * d2 / s2);
+      let w = exp(k * f32(dx * dx + dy * dy));
       acc += w * cellDensity(cx + dx, cy + dy);
       wsum += w;
     }
   }
   return acc / max(wsum, 1e-6);
-}
-
-// Each particle stamped as a '+' of `arm` cells: gather the same kernel
-fn crossDensity(cx: i32, cy: i32, arm: i32) -> f32 {
-  var acc = cellDensity(cx, cy);
-  for (var k = 1; k <= clamp(arm, 0, 4); k++) {
-    acc += cellDensity(cx + k, cy) + cellDensity(cx - k, cy) + cellDensity(cx, cy + k) + cellDensity(cx, cy - k);
-  }
-  return acc;
 }
 
 @fragment
@@ -119,12 +111,9 @@ fn fs_display(in: VsOut) -> @location(0) vec4<f32> {
     let cy = u32(gy);
     let raw = displayGrid[cy * u.w + cx];
     if (u.displayMode == 1u) {
-      let kind = u32(u.optics.x + 0.5);
       var density = f32(raw) / 1000.0;
-      if (kind == 1u || kind == 2u) {
-        density = blurDensity(i32(cx), i32(cy), u.optics.y);
-      } else if (kind == 3u) {
-        density = crossDensity(i32(cx), i32(cy), i32(u.optics.y + 0.5));
+      if (u.optics.x > 1e-3) {
+        density = blurDensity(i32(cx), i32(cy), u.optics.x);
       }
       if (u.shot.x > 0.0) {
         density = shotNoise(density, u.shot.x, cy * u.w + cx, bitcast<u32>(u.shot.y));
@@ -132,15 +121,8 @@ fn fs_display(in: VsOut) -> @location(0) vec4<f32> {
       // Crisp optical-depth density: settled/tracked particles hit bright silver-white (up to 0.88),
       // while flying trails remain delicately translucent and orange overlay still pops cleanly on top.
       lvl = 0.88 * (1.0 - exp(-2.05 * density));
-      if (kind == 1u) {
-        // Gloop: a hard-edged liquid surface where the mean density clears the threshold
-        let th = u.optics.z;
-        let edge = smoothstep(th - u.optics.w, th + u.optics.w, density);
-        lvl = edge * 0.88 * (1.0 - exp(-2.05 * max(density, th) / max(th, 1e-4) * 0.6));
-      } else if (kind == 4u) {
-        // Black snow: particles absorb light from a grey ground
-        lvl = u.optics.z * exp(-u.optics.w * density);
-      }
+      // Black snow: particles absorb light from a grey ground instead of emitting it
+      lvl = mix(lvl, u.optics.z * exp(-u.optics.w * density), u.optics.y);
     } else {
       lvl = f32(raw & 0xFFu) / 255.0;
     }

@@ -154,6 +154,8 @@ export interface Regime {
   readonly shot: number;
   /** Background non-crisis sprout abundance multiplier (0 = barren, higher = denser). */
   readonly sprouts: number;
+  /** Black snow: 0 = particles emit light, 1 = they absorb it from a grey ground. */
+  readonly snow: number;
   /** Kick-pump visual gain and swarm perturbation intensity multiplier (0 = calm, higher = harder thump). */
   readonly pump: number;
 }
@@ -240,6 +242,8 @@ export interface SceneFrame {
   readonly bootReveal: number;
   readonly turbulence: number;
   readonly regime: Regime;
+  /** Display blur from focus hunting (Gaussian sigma, cells; 0 = sharp). */
+  readonly defocus: number;
   readonly roll: RollState;
   /** Analysis insight stage (INSIGHT_STAGES): 0 detect, 1 topology, 2 lore. */
   readonly insight: number;

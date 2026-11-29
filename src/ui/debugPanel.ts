@@ -16,7 +16,6 @@ export interface DebugPanelState {
   insightFull: boolean;
   log: boolean;
   quantum: boolean;
-  optics: string;
   exportRes: "viewport" | "720p" | "1080p" | "1440p";
 }
 
@@ -27,7 +26,6 @@ export interface DebugPanelCallbacks {
   onToggleInsight(): boolean;
   onToggleLog(): boolean;
   onToggleQuantum(): boolean;
-  onCycleOptics(): string;
   onToggleWhiteFlash(): boolean;
   onToggleGates(): boolean;
   onSeek(t: number): void;
@@ -57,7 +55,6 @@ export class DebugPanel {
   private readonly btnInsight: HTMLButtonElement;
   private readonly btnLog: HTMLButtonElement;
   private readonly btnQuantum: HTMLButtonElement;
-  private readonly btnOptics: HTMLButtonElement;
   private readonly btnFlash: HTMLButtonElement;
   private readonly btnGates: HTMLButtonElement;
   private readonly phaseSlider: HTMLInputElement;
@@ -149,10 +146,6 @@ export class DebugPanel {
         <button id="dbg-insight" class="dbg-btn" type="button">${initial.insightFull ? "FULL" : "STAGED"}</button>
       </div>
       <div class="dbg-row">
-        <label>OPTICS</label>
-        <button id="dbg-optics" class="dbg-btn" type="button">${initial.optics.toUpperCase()}</button>
-      </div>
-      <div class="dbg-row">
         <label>QUANTUM</label>
         <button id="dbg-quantum" class="dbg-btn" type="button">${initial.quantum ? "ON" : "OFF"}</button>
       </div>
@@ -198,7 +191,6 @@ export class DebugPanel {
     this.btnInsight = root.querySelector("#dbg-insight")!;
     this.btnLog = root.querySelector("#dbg-log")!;
     this.btnQuantum = root.querySelector("#dbg-quantum")!;
-    this.btnOptics = root.querySelector("#dbg-optics")!;
     this.btnFlash = root.querySelector("#dbg-flash")!;
     this.btnGates = root.querySelector("#dbg-gates")!;
     this.phaseSlider = root.querySelector("#dbg-phase")!;
@@ -230,9 +222,6 @@ export class DebugPanel {
     });
     this.btnInsight.addEventListener("click", () => {
       this.btnInsight.textContent = this.cb.onToggleInsight() ? "FULL" : "STAGED";
-    });
-    this.btnOptics.addEventListener("click", () => {
-      this.btnOptics.textContent = this.cb.onCycleOptics().toUpperCase();
     });
     this.btnQuantum.addEventListener("click", () => {
       this.btnQuantum.textContent = this.cb.onToggleQuantum() ? "ON" : "OFF";
