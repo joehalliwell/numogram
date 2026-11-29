@@ -33,8 +33,7 @@ import {
   SEG_HOLDS,
   DIVE_BEATS,
   SEG_BEATS,
-  SEGMENTS,
-  ZONE_VOICES,
+  envOf,
   SNARE_ENTRY_BARS,
 } from "../src/config";
 
@@ -134,7 +133,7 @@ describe("score: derived from the segment table, wrapped onto the loop", () => {
     for (let i = 0; i < SEG_BEATS.length; i++) {
       for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.25) {
         expect(droneHz(b)).toBe(droneHz(segStarts[i]));
-        expect(worldAcoustic(b)).toBe(SEGMENTS[i].acoustic);
+        expect(worldAcoustic(b)).toBe(worldAcoustic(segStarts[i]));
       }
     }
   });
@@ -163,8 +162,9 @@ describe("drone automation", () => {
 });
 
 describe("acoustics: stable and well-formed", () => {
-  it("keeps every world's echo loop and room damping stable and its air band ordered", () => {
-    for (const { acoustic: a } of SEGMENTS) {
+  it("keeps every zone's echo loop and room damping stable and its air band ordered", () => {
+    for (let z = 0; z < 10; z++) {
+      const a = envOf(z).acoustic;
       expect(a.echoFeedback).toBeGreaterThanOrEqual(0);
       expect(a.echoFeedback).toBeLessThan(1);
       expect(a.roomDamp).toBeGreaterThanOrEqual(0);
@@ -234,10 +234,10 @@ describe("stab motif contract", () => {
 });
 
 describe("zone entry voices: dispatch", () => {
-  it("picks each world's entry voice from ZONE_VOICES by the zone it remerges on", () => {
+  it("picks each world's entry voice from its zone's environment", () => {
     for (let i = 0; i < SEG_BEATS.length; i++) {
       for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.5) {
-        expect(entryVoice(b)).toBe(ZONE_VOICES[worldZone(b)] ?? null);
+        expect(entryVoice(b)).toBe(envOf(worldZone(b)).voice ?? null);
       }
     }
   });
@@ -281,7 +281,7 @@ describe("steering: zone-dependent score functions honour an explicit zone", () 
   it("plays the given zone's world instead of the lore's, wherever in the loop", () => {
     for (let z = 0; z < 10; z++) {
       for (const beat of [1, 40, 70]) {
-        expect(entryVoice(beat, z)).toBe(ZONE_VOICES[z] ?? null);
+        expect(entryVoice(beat, z)).toBe(envOf(z).voice ?? null);
         // Same zone, same key, wherever it is played
         expect(droneHz(beat, z)).toBe(droneHz(beat + 32, z));
         expect(bassHz(beat * 4, 0, z)).toBeCloseTo(droneHz(beat, z) * 2, 9);

@@ -791,6 +791,16 @@ export class BloomScene implements Scene {
   }
 
   /** Dive target of absolute world `w` (loopCount * segments + seg). */
+  /** Zone segment `seg` lands in this frame: steered (current world, or the next one it dives to) or the lore's. */
+  private worldZoneOfSeg(seg: number): number {
+    const n = STAGE_ANGLES.length;
+    const here = this.live.get(seg);
+    if (here) return here.from;
+    const prev = this.live.get((seg + n - 1) % n);
+    if (prev) return prev.to;
+    return this.remergeZone(seg);
+  }
+
   private destOf(w: number): number {
     return this.itinerary ? this.itinerary.to(w) : ROUTE[((w % ROUTE.length) + ROUTE.length) % ROUTE.length];
   }
@@ -1452,7 +1462,7 @@ export class BloomScene implements Scene {
       this.live.set(seg0, { from: it.from(w), to: it.to(w) });
       this.live.set((seg0 + nSeg - 1) % nSeg, { from: it.from(w - 1), to: it.to(w - 1) });
     }
-    const regime = regimeAt(t);
+    const regime = regimeAt(t, (s) => this.worldZoneOfSeg(s)); // the steered zones live
     const elapsedSec = t * LOOP_SECONDS;
     const inColdBoot = coldBoot && loopCount === 0 && elapsedSec < BOOT_SECONDS;
     const inRelock = relockSec !== undefined && relockSec < BOOT_SECONDS;

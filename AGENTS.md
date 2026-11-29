@@ -64,6 +64,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - **Steering:** a pick (`Itinerary`, keys/clicks) only sets the next dive target; the crisis then
   grows there and the swarm, camera and reticle follow as usual. Offline tables, export and tests
   follow the lore's `ROUTE`; only live frames read the itinerary.
+- **Zone environments:** what a world is made of (`regime`), sounds like (`acoustic`) and its entry
+  voice come from `ZONES` (`config.ts`) by the zone it lands in, `ZONE_DEFAULT` otherwise; the
+  segment slot keeps only geometry (`stageAngle`) and `insight`.
 - **The one deliberate exception — observation:** the overlay's drawn reticles (`renderOverlay`'s
   return, one frame late, `observationWeights` → anchor `.w`) collapse the swarm's superposition. It
   touches only where particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or

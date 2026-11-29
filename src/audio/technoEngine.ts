@@ -26,6 +26,14 @@ import {
   BASS_SUB,
   STAB_DECAY,
   HAT_ECHO_SEND,
+  DEEP_BUBBLE_LEVEL,
+  DEEP_HUM_FORMANTS_HZ,
+  DEEP_HUM_LEVEL,
+  DEEP_HUM_Q,
+  WOBBLE_CYCLES,
+  WOBBLE_DEPTH,
+  ZONE_DEFAULT,
+  ZONES,
   SNARE_BODY,
   SNARE_BODY_HZ,
   SNARE_CRACK_HZ,
@@ -77,6 +85,8 @@ import {
   bassSwing,
   segmentOf,
   arpNote,
+  bubbleAt,
+  entryVoice,
   snareAt,
   klaxonAt,
   sweepFade,
@@ -100,7 +110,12 @@ interface Space {
   echoFb: GainNode;
   /** The klaxon's own massive reverb send, independent of the world's room. */
   klaxonVerb: GainNode;
+  /** LFO depth into the master wobble delay (0 = none). */
+  wobbleDepth: GainNode;
 }
+
+/** Every distinct acoustic (the default first): one convolver room each. */
+const ACOUSTICS = [ZONE_DEFAULT, ...Object.values(ZONES)].map((e) => e!.acoustic);
 
 export { stepKind, type StepKind } from "./pattern";
 
@@ -147,6 +162,7 @@ export class TechnoEngine {
   private bassLastHz = 0;
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
+  private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
   private lastActiveZone: number | null = null;
   /** The last zone whose motif played (a pick or the handover): never announce the same one twice running. */
   private announced: number | null = null;
@@ -214,6 +230,7 @@ export class TechnoEngine {
     this.buildDrone(ctx);
     this.buildBass(ctx);
     this.buildSweep(ctx);
+    this.buildHum(ctx);
     this.applyAcoustic(ctx.currentTime, 0);
     return ctx;
   }
@@ -278,9 +295,20 @@ export class TechnoEngine {
     airLow.type = "highpass";
     const airHigh = ctx.createBiquadFilter();
     airHigh.type = "lowpass";
+    // Master wobble: a slowly modulated short delay on the whole mix (vibrato; depth 0 = still)
+    const wobble = ctx.createDelay(0.05);
+    wobble.delayTime.value = 0.012;
+    const wobbleLfo = ctx.createOscillator();
+    wobbleLfo.frequency.value = WOBBLE_CYCLES / LOOP_SECONDS;
+    const wobbleDepth = ctx.createGain();
+    wobbleDepth.gain.value = 0;
+    wobbleLfo.connect(wobbleDepth);
+    wobbleDepth.connect(wobble.delayTime);
+    wobbleLfo.start();
     mixIn.connect(airLow);
     airLow.connect(airHigh);
-    airHigh.connect(out);
+    airHigh.connect(wobble);
+    wobble.connect(out);
 
     const roomBus = ctx.createGain();
     const roomSend = Object.fromEntries(
@@ -291,7 +319,7 @@ export class TechnoEngine {
         return [v, g];
       }),
     ) as Record<Voice, GainNode>;
-    const worldRooms = SEGMENTS.map(({ acoustic: a }, i) => {
+    const worldRooms = ACOUSTICS.map((a, i) => {
       const ir = impulseResponse(a.roomSeconds, a.roomDamp, ctx.sampleRate, 0x900d + i);
       const buf = ctx.createBuffer(2, ir[0].length, ctx.sampleRate);
       buf.copyToChannel(ir[0], 0);
@@ -337,7 +365,7 @@ export class TechnoEngine {
     klaxonVerb.connect(kconv);
     kconv.connect(kcut);
     kcut.connect(mixIn);
-    return { mixIn, airLow, airHigh, roomSend, worldRooms, echoIn, echoSend, echoDelay, echoTone, echoFb, klaxonVerb };
+    return { mixIn, airLow, airHigh, roomSend, worldRooms, echoIn, echoSend, echoDelay, echoTone, echoFb, klaxonVerb, wobbleDepth };
   }
 
   /** Connect a voice's output: dry, plus its room and echo sends. */
@@ -353,8 +381,9 @@ export class TechnoEngine {
   private applyAcoustic(time: number, beat: number): void {
     if (!this.space) return;
     const sp = this.space;
-    const a = worldAcoustic(beat);
-    const world = SEGMENTS.findIndex((s) => s.acoustic === a);
+    const a = worldAcoustic(beat, this.stepZone);
+    const world = ACOUSTICS.indexOf(a);
+    sp.wobbleDepth.gain.setValueAtTime(a.wobble * WOBBLE_DEPTH, time);
     sp.worldRooms.forEach((g, i) => g.gain.setValueAtTime(i === world ? a.roomMix : 0, time));
     sp.echoDelay.delayTime.setValueAtTime(a.echoBeats * BEAT_SECONDS, time);
     sp.echoFb.gain.setValueAtTime(a.echoFeedback, time);
@@ -522,6 +551,7 @@ export class TechnoEngine {
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
+      this.driveHum(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (klaxonAt(this.stepIdx, this.stepZone)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
@@ -529,6 +559,8 @@ export class TechnoEngine {
         this.playBass(t16 + bassSwing(s), s);
         const arp = arpNote(s, this.stepZone);
         if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
+        const bubble = bubbleAt(s, this.stepZone);
+        if (bubble !== null) this.triggerBubble(t16, bubble);
       }
       this.nextStepTime += EIGHTH_SECONDS;
       this.stepIdx = (this.stepIdx + 1) % totalEighths;
@@ -604,6 +636,69 @@ export class TechnoEngine {
       g.gain.linearRampToValueAtTime(level, time);
       filter.frequency.exponentialRampToValueAtTime(hz, time);
     }
+  }
+
+  /** The 'mnm' hum: saw + triangle on the world's root through nasal formants (0 outside deep worlds). */
+  private buildHum(ctx: AudioContext): void {
+    const bus = ctx.createGain();
+    const oscs = (["sawtooth", "triangle"] as const).map((type, i) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.detune.value = i === 0 ? -6 : 6;
+      o.frequency.value = DRONE_HZ * 2;
+      o.connect(bus);
+      o.start();
+      return o;
+    });
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    DEEP_HUM_FORMANTS_HZ.forEach((hz, i) => {
+      const f = ctx.createBiquadFilter();
+      f.type = "bandpass";
+      f.frequency.value = hz;
+      f.Q.value = DEEP_HUM_Q;
+      const g = ctx.createGain();
+      g.gain.value = i === 0 ? 1 : 0.35;
+      bus.connect(f);
+      f.connect(g);
+      g.connect(level);
+    });
+    this.route(level, "deep");
+    this.hum = { oscs, level };
+  }
+
+  /** Ramp the hum's fade to this eighth; on a landing (or resync) retune and jump. */
+  private driveHum(time: number, beat: number, jump: boolean): void {
+    if (!this.hum) return;
+    const on = entryVoice(beat, this.stepZone) === "deep";
+    const level = on ? DEEP_HUM_LEVEL * sweepFade(beat) : 0;
+    const g = this.hum.level.gain;
+    if (jump) {
+      g.cancelScheduledValues(time);
+      g.setValueAtTime(level, time);
+      const hz = droneHz(beat, this.stepZone) * 2;
+      for (const o of this.hum.oscs) o.frequency.setValueAtTime(hz, time);
+    } else {
+      g.linearRampToValueAtTime(level, time);
+    }
+  }
+
+  /** A bubble: a short sine blip rising fast in pitch. */
+  private triggerBubble(time: number, ratio: number): void {
+    if (!this.ctx || !this.space) return;
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    const f0 = 500 * ratio;
+    o.frequency.setValueAtTime(f0, time);
+    o.frequency.exponentialRampToValueAtTime(f0 * 3, time + 0.05);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(DEEP_BUBBLE_LEVEL, time + 0.004);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.07);
+    o.connect(env);
+    o.start(time);
+    o.stop(time + 0.09);
+    this.route(env, "deep");
   }
 
   /**

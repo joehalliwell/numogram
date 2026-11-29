@@ -11,11 +11,11 @@ import {
   LOOP_BEATS,
   PHRASE_BEATS,
   SEG_BEATS,
-  SEGMENTS,
   SNARE_ENTRY_BARS,
   STAB_MOTIF_STEP,
   SWEEP_FADE_BEATS,
-  ZONE_VOICES,
+  envOf,
+  DEEP_BUBBLE_RATE,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -97,7 +97,7 @@ export function droneHz(beat: number, zone = worldZone(beat)): number {
 // ── Zone entry voices ────────────────────────────────────────────────────────────────────────
 /** The entry voice of the world playing at this beat (by the zone it remerged on), if any. */
 export function entryVoice(beat: number, zone = worldZone(beat)): EntryVoice | null {
-  return ZONE_VOICES[zone] ?? null;
+  return envOf(zone).voice ?? null;
 }
 
 /** Beats since landing, and whether this beat is in the world's playable span (not the dive). */
@@ -210,9 +210,21 @@ export function bassSwing(s: number): number {
   return wrap(s, 2) === 1 ? (BASS_SWING * 15) / BPM : 0; // a sixteenth is 15/BPM s
 }
 
-/** The acoustic of the world playing at this beat (from its SEGMENTS entry). */
-export function worldAcoustic(beat: number): Acoustic {
-  return SEGMENTS[segAt(beat).seg].acoustic;
+/** The acoustic of the world playing at this beat (its zone's environment). */
+export function worldAcoustic(beat: number, zone = worldZone(beat)): Acoustic {
+  return envOf(zone).acoustic;
+}
+
+/**
+ * A bubble on loop sixteenth `s` in a deep world: its pitch ratio (scaling the blip's rise), or
+ * null. Sparse and deterministic (hnoise), never through the dive.
+ */
+export function bubbleAt(s: number, zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4)): number | null {
+  const i = wrap(s, LOOP_BEATS * 4);
+  const beat = i / 4;
+  if (entryVoice(beat, zone) !== "deep" || !inWorld(beat).live) return null;
+  if (hnoise(0xb0bb1e, i) >= DEEP_BUBBLE_RATE) return null;
+  return 0.7 + 0.9 * hnoise(0xb0bb1f, i);
 }
 
 /**

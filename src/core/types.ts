@@ -138,7 +138,7 @@ export interface WormholeFlow {
   readonly rotDelta: number;
 }
 
-/** The material a world is made of: one per segment, crossfaded across each dive (see regime.ts). */
+/** The material a world is made of: one per zone environment, crossfaded across each dive (see regime.ts). */
 export interface Regime {
   /** Swarm whorl multiplier; the sign is the handedness of the flight curl. */
   readonly whorl: number;
@@ -163,16 +163,22 @@ export interface Segment {
   readonly beats: number;
   /** Resting orientation of the world's stage (radians). */
   readonly stageAngle: number;
-  /** The material the world is made of. */
-  readonly regime: Regime;
   /** What the analysis has worked out: 0 detect, 1 + topology, 2 + lore. */
   readonly insight: 0 | 1 | 2;
-  /** How the world sounds: its room, echo and air (switched on the landing cut). */
+}
+
+/** A zone's environment: what the world entered through it is made of and sounds like. */
+export interface ZoneEnv {
+  /** The swarm's material (crossfaded across each dive, see regime.ts). */
+  readonly regime: Regime;
+  /** The world's acoustic space (switched on the landing cut). */
   readonly acoustic: Acoustic;
+  /** The sound that announces and inhabits the world, if any. */
+  readonly voice?: EntryVoice;
 }
 
 /** A sound that announces and inhabits the world entered through a given zone. */
-export type EntryVoice = "sweep" | "klaxon" | "arp";
+export type EntryVoice = "sweep" | "klaxon" | "arp" | "deep";
 
 /** A world's acoustic space. */
 export interface Acoustic {
@@ -191,6 +197,8 @@ export interface Acoustic {
   /** The world's air band: highpass floor and lowpass ceiling on the whole mix. */
   readonly lowCutHz: number;
   readonly highCutHz: number;
+  /** Slow pitch-wobble (modulated delay) on the whole mix in [0, 1]: 0 = none, 1 = seasick. */
+  readonly wobble: number;
 }
 
 export interface SceneFrame {

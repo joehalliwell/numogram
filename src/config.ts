@@ -6,7 +6,7 @@
  * WGSL cannot import this: `CHAMBER_OVERSCAN` is mirrored in `scene.wgsl` (guarded by wgsl.test.ts).
  */
 
-import { TEXT_ROLES, type EntryVoice, type Regime, type Segment, type TextRole } from "./core/types";
+import { TEXT_ROLES, type Segment, type TextRole, type ZoneEnv } from "./core/types";
 
 // ── Loop & pacing ────────────────────────────────────────────────────────────────────────────
 export const BPM = 144; // tempo shared by the visual clock and the audio synth
@@ -16,33 +16,56 @@ export const PHRASE_BEATS = 32; // length of the 8-bar macro cycle each dive clo
 export const DIVE_BEATS = 1; // length of the wormhole dive that ends each segment
 export const BOOT_SECONDS = 4.5; // length of the cold-boot / shock re-lock envelope
 
-// ── Segments: one world per dive of the Time-Circuit route ───────────────────────────────────
-// beats: one 8-bar phrase each; stageAngle: the world's resting orientation
-// (radians); regime: its material (whorl: flight curl multiplier, sign = handedness; speed: flight
-// stride multiplier; pull: Bars 2-7 crisis suction multiplier, <= 1 as TRACK_R is the ceiling;
-// spread: crisis branch length); insight: what the analysis has worked out (0 = detect, 1 = + topology
-// with one wrong chord, 2 = + lore; used when insight is staged, see DEFAULTS.insightFull);
-// acoustic: how the world sounds (see `Acoustic`), switched on the landing cut.
+// ── Segments: the loop's slots, one 8-bar world each ─────────────────────────────────────────
+// beats: one 8-bar phrase each; stageAngle: the world's resting orientation (radians); insight:
+// what the analysis has worked out (0 = detect, 1 = + topology with one wrong chord, 2 = + lore;
+// used when insight is staged, see DEFAULTS.insightFull). What a world is made of and sounds like
+// comes from the zone it lands in (ZONES), not from its slot.
 export const SEGMENTS: readonly Segment[] = [
-  // -> 7: viscous, heavy curl; a damp, dark, low-ceilinged chamber with a thick dub tail
-  {
-    beats: PHRASE_BEATS, stageAngle: 0.0, insight: 0,
-    regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 },
-    acoustic: { roomSeconds: 2.2, roomDamp: 0.75, roomMix: 0.22, echoBeats: 0.75, echoFeedback: 0.55, echoToneHz: 1100, lowCutHz: 25, highCutHz: 6500 },
-  },
-  // -> 5: counter-handed, frantic, tight crown; a small bright box, thin floor, quick slapback
-  {
-    beats: PHRASE_BEATS, stageAngle: 2.72, insight: 1,
-    regime: { whorl: -1.7, speed: 1.9, pull: 0.6, spread: 0.75 },
-    acoustic: { roomSeconds: 0.6, roomDamp: 0.15, roomMix: 0.14, echoBeats: 0.25, echoFeedback: 0.35, echoToneHz: 3600, lowCutHz: 70, highCutHz: 17000 },
-  },
-  // -> 1: near-ballistic, slow, sprawling crown; a vast open hall, long wide echo
-  {
-    beats: PHRASE_BEATS, stageAngle: -0.4, insight: 2,
-    regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.3 },
-    acoustic: { roomSeconds: 5.0, roomDamp: 0.45, roomMix: 0.3, echoBeats: 1.5, echoFeedback: 0.62, echoToneHz: 1800, lowCutHz: 20, highCutHz: 11000 },
-  },
+  { beats: PHRASE_BEATS, stageAngle: 0.0, insight: 0 },
+  { beats: PHRASE_BEATS, stageAngle: 2.72, insight: 1 },
+  { beats: PHRASE_BEATS, stageAngle: -0.4, insight: 2 },
 ];
+
+// ── Zone environments: the world entered through each zone (lore in .plex/lore/) ─────────────
+// regime: the swarm's material (whorl: flight curl multiplier, sign = handedness; speed: flight
+// stride multiplier; pull: Bars 2-7 crisis suction multiplier, <= 1 as TRACK_R is the ceiling;
+// spread: crisis branch length); acoustic: how it sounds (see `Acoustic`); voice: its entry voice.
+// Zones without an entry fall back to ZONE_DEFAULT.
+export const ZONE_DEFAULT: ZoneEnv = {
+  regime: { whorl: 1.0, speed: 1.0, pull: 0.8, spread: 1.0 },
+  acoustic: { roomSeconds: 1.6, roomDamp: 0.5, roomMix: 0.18, echoBeats: 0.75, echoFeedback: 0.4, echoToneHz: 2000, lowCutHz: 30, highCutHz: 12000, wobble: 0 },
+};
+export const ZONES: Readonly<Partial<Record<number, ZoneEnv>>> = {
+  // 1: viscous, heavy curl; a damp, dark, low-ceilinged chamber with a thick dub tail; noise sweep
+  1: {
+    regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 },
+    acoustic: { roomSeconds: 2.2, roomDamp: 0.75, roomMix: 0.22, echoBeats: 0.75, echoFeedback: 0.55, echoToneHz: 1100, lowCutHz: 25, highCutHz: 6500, wobble: 0 },
+    voice: "sweep",
+  },
+  // 7: counter-handed, frantic, tight crown; a small bright box, thin floor, quick slapback; klaxon
+  7: {
+    regime: { whorl: -1.7, speed: 1.9, pull: 0.6, spread: 0.75 },
+    acoustic: { roomSeconds: 0.6, roomDamp: 0.15, roomMix: 0.14, echoBeats: 0.25, echoFeedback: 0.35, echoToneHz: 3600, lowCutHz: 70, highCutHz: 17000, wobble: 0 },
+    voice: "klaxon",
+  },
+  // 5: near-ballistic, slow, sprawling crown; a vast open hall, long wide echo; crystalline arp
+  5: {
+    regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.3 },
+    acoustic: { roomSeconds: 5.0, roomDamp: 0.45, roomMix: 0.3, echoBeats: 1.5, echoFeedback: 0.62, echoToneHz: 1800, lowCutHz: 20, highCutHz: 11000, wobble: 0 },
+    voice: "arp",
+  },
+  // 8: underwater, the drowned cities of the Mu Nma and the deep sea; 'mnm', the subvocal hum.
+  // Heavy, slow, barely curling mass; everything muffled under a low ceiling in a long dark room,
+  // the whole mix wobbling; the hum and bubbles as its voice
+  8: {
+    regime: { whorl: 0.35, speed: 0.3, pull: 0.5, spread: 1.15 },
+    acoustic: { roomSeconds: 6.0, roomDamp: 0.88, roomMix: 0.38, echoBeats: 1.0, echoFeedback: 0.5, echoToneHz: 600, lowCutHz: 20, highCutHz: 1300, wobble: 0.7 },
+    voice: "deep",
+  },
+};
+/** The environment of the world entered through `zone`. */
+export const envOf = (zone: number): ZoneEnv => ZONES[zone] ?? ZONE_DEFAULT;
 // Derived from SEGMENTS (never edit these directly)
 export const SEG_BEATS: readonly number[] = SEGMENTS.map((s) => s.beats);
 export const LOOP_BEATS = SEG_BEATS.reduce((a, b) => a + b, 0);
@@ -56,7 +79,6 @@ export const SEG_BOUNDS: readonly number[] = SEG_BEATS.reduce<number[]>(
 /** Fraction of each segment spent resting before its dive launches. */
 export const SEG_HOLDS: readonly number[] = SEG_BEATS.map((b) => (b - DIVE_BEATS) / b);
 export const STAGE_ANGLES: readonly number[] = SEGMENTS.map((s) => s.stageAngle);
-export const REGIMES: readonly Regime[] = SEGMENTS.map((s) => s.regime);
 export const INSIGHT_STAGES: readonly (0 | 1 | 2)[] = SEGMENTS.map((s) => s.insight);
 export const REGIME_SETTLE_BEATS = 2.0; // how long after landing the crossfade to the new regime ends
 // Confident wrong chords the topology insight stage may draw: pairs summing to ten, not nine.
@@ -199,7 +221,6 @@ export const BASS_ENV_DECAY = 0.07; // filter envelope time constant (s): lower 
 export const BASS_RESONANCE = 5; // filter Q: higher = more squelch
 
 // ── Audio entry voices (what entering a zone's world sounds like; the score is in audio/pattern.ts) ─
-export const ZONE_VOICES: Readonly<Partial<Record<number, EntryVoice>>> = { 1: "sweep", 7: "klaxon", 5: "arp" };
 export const SWEEP_HZ = [180, 7000] as const; // noise band-pass centre at landing and at the dive (swept exponentially)
 export const SWEEP_Q = 4; // noise band-pass resonance: higher = more whistling
 export const SWEEP_LEVEL = 0.22; // noise level at full fade-in
@@ -227,9 +248,17 @@ export const ARP_LEVEL = 0.07; // arp note peak gain
 export const ARP_DECAY = 0.28; // arp note decay (s)
 export const ARP_BREATH = 0.5; // breath noise relative to the tone
 
+export const DEEP_HUM_LEVEL = 0.12; // the 'mnm' hum at full fade-in
+export const DEEP_HUM_FORMANTS_HZ = [260, 2500] as const; // nasal 'm' formants: the murmur and its ring
+export const DEEP_HUM_Q = 5; // formant resonance: higher = more vocal
+export const DEEP_BUBBLE_RATE = 0.07; // chance of a bubble on each sixteenth
+export const DEEP_BUBBLE_LEVEL = 0.05; // bubble blip peak gain
+export const WOBBLE_DEPTH = 0.004; // pitch-wobble delay swing at full wobble (s)
+export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
+
 export const STAB_ECHO_SEND = 1.0; // how much of the stab goes into the world's dub echo
 export const HAT_ECHO_SEND = 0.12; // ...and of the open hat (so the slapback world chatters)
-export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35, bass: 0.08, sweep: 0.6, klaxon: 0, arp: 1.0, snare: 0.4 } as const; // per-voice room sends, scaled by the world's roomMix
+export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35, bass: 0.08, sweep: 0.6, klaxon: 0, arp: 1.0, snare: 0.4, deep: 0.8 } as const; // per-voice room sends, scaled by the world's roomMix
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
