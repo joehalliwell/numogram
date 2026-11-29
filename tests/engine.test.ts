@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { TechnoEngine } from "../src/audio/technoEngine";
 import { Itinerary } from "../src/core/itinerary";
+import { zoneWhere } from "./zoneFlags";
+
+const STRAIGHT = zoneWhere((e) => e.straight === true);
 import { KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS } from "../src/config";
 
 /**
@@ -221,7 +224,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     engine.dispose();
   });
 
-  it("a straight exit (zone 0) is silent machinery: no landing ker-chunk drags through its death", async () => {
+  it.skipIf(STRAIGHT === undefined)("a straight exit is silent machinery: no landing ker-chunk drags through its death", async () => {
     const fake = new FakeContext();
     g.window = {
       AudioContext: function () {
@@ -239,7 +242,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     };
     const engine = new TechnoEngine();
     const itin = new Itinerary();
-    itin.pick(0, 0, 10); // world 1 is zone 0; it leaves (unsteered) into 9 at world 2's landing
+    itin.pick(0, STRAIGHT!, 10); // world 1 is a straight-exit world; it leaves (unsteered) at world 2's landing
     engine.setItinerary(itin);
     engine.setMuted(false);
     const landings: number[] = [];
@@ -258,7 +261,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     engine.dispose();
     const landingBeat = (s: number) => SEG_BEATS.slice(0, s).reduce((a, b) => a + b, 0);
     expect(landings).toContain(landingBeat(1)); // an ordinary landing still drags its machinery
-    expect(landings).not.toContain(landingBeat(2)); // the cut out of zone 0 does not
+    expect(landings).not.toContain(landingBeat(2)); // the cut out of the straight world does not
   });
 
   it("pulls up the music (score) bus gain & LPF with swarm gain without ducking masterFilter", async () => {

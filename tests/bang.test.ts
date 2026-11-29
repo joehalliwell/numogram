@@ -2,17 +2,22 @@ import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import { Itinerary } from "../src/core/itinerary";
 import { regimeAt } from "../src/core/regime";
-import { BANG_BEATS, SNOW_RELEASE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BEATS, SEG_BOUNDS, SNOW_CRISIS_DARK, SNOW_GROUND } from "../src/config";
+import { envOf } from "../src/config";
+import { BANG_BEATS, BANG_EXPAND_FROM, EXPAND_FROM, SNOW_RELEASE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BEATS, SEG_BOUNDS, SNOW_CRISIS_DARK, SNOW_GROUND } from "../src/config";
 import display from "../src/gpu/shaders/swarm_display.wgsl?raw";
 import engine from "../src/gpu/swarmEngine.ts?raw";
 import exporter from "../src/export/exporter.ts?raw";
 import mainSrc from "../src/main.ts?raw";
+import { zoneWhere } from "./zoneFlags";
 
-/** World 1 (segment 1) steered into the snow world (zone 0); it leaves by its one way out. */
+const SNOW = zoneWhere((e) => e.regime.snow > 0);
+const PLAIN = zoneWhere((e) => e.regime.snow === 0 && !e.straight)!;
+
+/** World 1 (segment 1) steered into a snow world; it leaves unsteered. */
 function viaSnow(flash = false) {
   const scene = new BloomScene(0, false, flash);
   const it = new Itinerary();
-  it.pick(0, 0, 10);
+  it.pick(0, SNOW!, 10);
   scene.setItinerary(it);
   return scene;
 }
@@ -21,7 +26,7 @@ const at = (scene: BloomScene, seg: number, beat: number) => {
   return scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false);
 };
 
-describe("the snow world darkens into its crisis", () => {
+describe.skipIf(SNOW === undefined)("a snow world darkens into its crisis", () => {
   it("the ground fades as the crisis grows, by SNOW_CRISIS_DARK at full crisis", () => {
     const scene = viaSnow();
     const early = at(scene, 1, 6).snowGround;
@@ -39,7 +44,7 @@ describe("the snow world darkens into its crisis", () => {
   });
 });
 
-describe("leaving the snow world is a big bang", () => {
+describe.skipIf(SNOW === undefined)("leaving a snow world is a big bang", () => {
   it("the landing out of darkness releases its overdrive over BANG_BEATS", () => {
     const bang = viaSnow();
     expect(at(bang, 2, 0.5 * BANG_BEATS).signalGain).toBeGreaterThan(1.0);
@@ -53,14 +58,21 @@ describe("leaving the snow world is a big bang", () => {
     expect(at(plain, 2, 0.05).kickImpulse).toBe(0);
   });
 
-  it("bursts the diagram from smaller than a normal landing", () => {
-    const bang = viaSnow();
-    const plain = new BloomScene(0);
+  it("a bang bursts the diagram from BANG_EXPAND_FROM instead of EXPAND_FROM", () => {
+    class Bang extends BloomScene {
+      protected override bangOf(): number {
+        return 1;
+      }
+    }
+    class NoBang extends BloomScene {
+      protected override bangOf(): number {
+        return 0;
+      }
+    }
     const k = Math.round(SEG_BOUNDS[2] * LOOP_FRAMES) + 1;
-    bang.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false); // fills in the steered worlds
-    const zb = bang["zoomStageAt"](k / LOOP_FRAMES, k).sceneZoom as number;
-    const zp = plain["zoomStageAt"](k / LOOP_FRAMES, k).sceneZoom as number;
-    expect(zb).toBeLessThan(zp);
+    const zb = new Bang(0)["zoomStageAt"](k / LOOP_FRAMES, k).sceneZoom as number;
+    const zp = new NoBang(0)["zoomStageAt"](k / LOOP_FRAMES, k).sceneZoom as number;
+    expect(zb / zp).toBeCloseTo(BANG_EXPAND_FROM / EXPAND_FROM, 9);
   });
 
   it("photosensitivity: with FLASH off the bang never reaches the white rail", () => {
@@ -71,24 +83,27 @@ describe("leaving the snow world is a big bang", () => {
   });
 });
 
+const STRAIGHT_SNOW = zoneWhere((e) => e.regime.snow > 0 && e.straight === true);
+
 describe("snow and the cut", () => {
   const beatT = (b: number) => b / LOOP_BEATS;
-  it("leaving a snow world: dark right up to the cut, gone on the cut itself (the bang lands fully lit)", () => {
-    const zoneOf = (s: number) => (s === 1 ? 0 : 9);
-    const land = SEG_BOUNDS[2] * LOOP_BEATS;
-    for (const b of [land - 2, land - 0.5, land - 0.01]) expect(regimeAt(beatT(b), zoneOf).snow).toBe(1);
+  const land = SEG_BOUNDS[2] * LOOP_BEATS;
+  it.skipIf(STRAIGHT_SNOW === undefined)("out of a straight snow world: held to the cut, gone on the cut itself", () => {
+    const zoneOf = (s: number) => (s === 1 ? STRAIGHT_SNOW! : PLAIN);
+    const snow = envOf(STRAIGHT_SNOW!).regime.snow;
+    for (const b of [land - 2, land - 0.5, land - 0.01]) expect(regimeAt(beatT(b), zoneOf).snow).toBe(snow);
     expect(regimeAt(beatT(land), zoneOf).snow).toBe(0);
   });
-  it("entering a snow world: the snow comes in within SNOW_RELEASE_BEATS of the landing, continuously", () => {
-    const zoneOf = (s: number) => (s === 2 ? 0 : 9);
-    const land = SEG_BOUNDS[2] * LOOP_BEATS;
+  it.skipIf(SNOW === undefined)("into a snow world: none before the landing, in within SNOW_RELEASE_BEATS, continuously", () => {
+    const zoneOf = (s: number) => (s === 2 ? SNOW! : PLAIN);
+    const snow = envOf(SNOW!).regime.snow;
     expect(regimeAt(beatT(land - 0.01), zoneOf).snow).toBe(0);
-    expect(regimeAt(beatT(land + SNOW_RELEASE_BEATS), zoneOf).snow).toBe(1);
+    expect(regimeAt(beatT(land + SNOW_RELEASE_BEATS), zoneOf).snow).toBe(snow);
     let prev = 0;
     for (let b = land; b <= land + SNOW_RELEASE_BEATS; b += SNOW_RELEASE_BEATS / 20) {
-      const s = regimeAt(beatT(b), zoneOf).snow;
-      expect(s).toBeGreaterThanOrEqual(prev - 1e-12);
-      prev = s;
+      const x = regimeAt(beatT(b), zoneOf).snow;
+      expect(x).toBeGreaterThanOrEqual(prev - 1e-12);
+      prev = x;
     }
   });
 });
