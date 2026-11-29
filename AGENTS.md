@@ -1,7 +1,8 @@
 # CLAUDE.md
 
-A seamless looping realtime WebGPU motion-graphics piece of the CCRU numogram. `README.md` is the
-source of truth for the **aesthetic principles** (§1) and the **algorithms** (§2). Read §1 before
+A seamless looping realtime WebGPU motion-graphics piece of the CCRU numogram. `.plex/notes.md` is
+the source of truth for the **aesthetic principles** (§1) and the **algorithms** (§2); the README is
+deliberately short and cryptic, so keep it that way. Read §1 before
 any visual change, and §2 before touching zoom, bloom, swarm, camera, or overlay code.
 
 ## Where things stand
@@ -46,7 +47,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   can refresh and check.
 - Overlay taste, in brief: allusive rather than explanatory, plain rather than Hollywood, one
   orange (`#ff9424`), opaque and aliased, labels in the screen plane, larger rather than smaller.
-  The full rules are in `README.md` §1.
+  The full rules are in `.plex/notes.md` §1.
 
 ## Invariants that keep the loop seamless
 - Animate with whole numbers of cycles per loop (`anim.wave/osc/travel` enforce this).
