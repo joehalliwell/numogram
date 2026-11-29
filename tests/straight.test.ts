@@ -39,17 +39,6 @@ describe.skipIf(STRAIGHT === undefined)("a straight exit: the world dies, dives 
     expect(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).signalGain).toBeGreaterThan(0);
   });
 
-  it("the world's material holds through the death beat and hands over at the cut", () => {
-    const scene = viaConfined();
-    const at = (t: number) => {
-      const k = Math.round(t * LOOP_FRAMES);
-      return scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).regime;
-    };
-    const before = at(launch(1) - 0.1 / LOOP_BEATS).close;
-    expect(at(SEG_BOUNDS[2] - 1 / LOOP_FRAMES).close).toBe(before);
-    expect(at(SEG_BOUNDS[2] + 1 / LOOP_FRAMES).close).toBe(at(SEG_BOUNDS[2] + 8 / LOOP_BEATS).close);
-  });
-
   it("dies over DEATH_FADE_BEATS, then holds pure black for DEATH_DARK_BEATS before the cut", () => {
     const scene = viaConfined();
     const gainAt = (beatsBeforeCut: number) => {

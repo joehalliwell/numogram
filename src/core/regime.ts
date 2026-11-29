@@ -45,18 +45,16 @@ export function regimeAt(t: number, zoneOf: (seg: number) => number = loreZone):
   const win = DIVE_BEATS + REGIME_SETTLE_BEATS;
   const straight = (seg: number) => envOf(zoneOf((seg + n) % n)).straight === true;
   // Snow keeps its own window: it holds through the dive and changes just after landing, so no light
-  // leaks in during a dive; out of a straight exit (a cut) it is gone on the cut, so the bang lands lit
+  // leaks in during a dive; out of a straight exit it is gone on the cut, so the next world lands lit
   const snow =
     b - start < SNOW_RELEASE_BEATS && !straight(s - 1)
       ? R(s - 1).snow + (R(s).snow - R(s - 1).snow) * smooth((b - start) / SNOW_RELEASE_BEATS)
       : R(s).snow;
-  // A straight exit is a cut, not a dive: the dying world keeps its material to the end, and the
-  // next world's holds from the landing
   let r = R(s);
   if (b - start < REGIME_SETTLE_BEATS) {
-    if (!straight(s - 1)) r = mix(R(s - 1), R(s), smooth((b - start + DIVE_BEATS) / win));
+    r = mix(R(s - 1), R(s), smooth((b - start + DIVE_BEATS) / win));
   } else if (end - b < DIVE_BEATS) {
-    if (!straight(s)) r = mix(R(s), R(s + 1), smooth((b - end + DIVE_BEATS) / win));
+    r = mix(R(s), R(s + 1), smooth((b - end + DIVE_BEATS) / win));
   }
   return { ...r, snow };
 }

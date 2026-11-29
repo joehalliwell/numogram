@@ -74,14 +74,14 @@ crisp analysis superimposed.** Two layers, never confused:
 - **Claustrophobia.** Zone 0 has one numogram link, so one way out unsteered (the user's pick still
   wins); `regime.close` (scene zoom multiplier) presses the camera in and its crown is compact.
   A `straight` zone's exit dies: it fades to black over `DEATH_FADE_BEATS`, then stays pure black
-  for `DEATH_DARK_BEATS` (never less than the dive) up to the cut, keeping its material to the end.
+  for `DEATH_DARK_BEATS` (never less than the dive) up to the cut.
   The dive still runs, unseen in the black, so the swarm goes through the singularity and the next
   world lands like any other (freezing the world instead left the mass spread out and it swirled in).
-  No twist kicks, and the roll rides that dive's calm variant (no `ROLL_DIVE_TORQUE`), rejoining the
+  The roll rides that dive's calm variant (no `ROLL_DIVE_TORQUE`), rejoining the
   normal roll at the next launch.
 - **Darkness.** In a snow world the ground darkens into the crisis (`SNOW_CRISIS_DARK`; the overdrive
-  never brightens it, blackout still does). The landing out of it smashes (`SMASH_*`, a ride/crash
-  cymbal, weighted by that world's snow). A visual big bang (radial burst, tiny unfurl) was tried and
+  never brightens it, blackout still does). The landing out of it smashes (`SMASH_*`: a short explosion thrown
+  into the score's dub echo, weighted by that world's snow). A visual big bang (radial burst, tiny unfurl) was tried and
   looked worse than the ordinary landing.
 - Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the
   true positions. `Tab` → `QUANTUM` (or `?quantum=0`) draws the swarm classically.

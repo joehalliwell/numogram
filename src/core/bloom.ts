@@ -1358,9 +1358,9 @@ export class BloomScene implements Scene {
     const nStage = SEG_BEATS.length;
     const prevSeg = (seg + nStage - 1) % nStage;
     const prevTarget = this.remergeZone(seg); // the zone the previous dive passed through
-    // Twist kicks at the landing and the coil, signed by the dive's twist; none on a straight exit
-    const prevSign = this.straightExit(prevSeg) ? 0 : this.twistOf(prevSeg, prevTarget) >= 0 ? 1 : -1;
-    const nextSign = this.straightExit(seg) ? 0 : this.twistOf(seg, target) >= 0 ? 1 : -1;
+    // Twist kicks at the landing and the coil, signed by the dive's twist
+    const prevSign = this.twistOf(prevSeg, prevTarget) >= 0 ? 1 : -1;
+    const nextSign = this.twistOf(seg, target) >= 0 ? 1 : -1;
 
     // Accelerating Bar 8 pull-in crescendo (3.5 -> 0 beats before launch): draws camera into the
     // collapsing singularity and holds full zoom through the throat pinch before handing off to Zoom.child.

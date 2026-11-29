@@ -2261,14 +2261,14 @@ export class TechnoEngine {
     const bp = ctx.createBiquadFilter();
     bp.type = "bandpass";
     bp.frequency.setValueAtTime(4800, time);
-    bp.frequency.exponentialRampToValueAtTime(7200, time + 0.5);
+    bp.frequency.exponentialRampToValueAtTime(7200, time + 0.15 * ring);
     bp.frequency.exponentialRampToValueAtTime(4500, time + ring);
     bp.Q.setValueAtTime(0.5, time);
     const shimmer = ctx.createGain();
     shimmer.gain.setValueAtTime(0.0001, time);
     shimmer.gain.linearRampToValueAtTime(0.35, time + 0.003);
-    shimmer.gain.exponentialRampToValueAtTime(0.2, time + 0.12);
-    shimmer.gain.linearRampToValueAtTime(0.6, time + 0.6);
+    shimmer.gain.exponentialRampToValueAtTime(0.2, time + 0.04 * ring);
+    shimmer.gain.linearRampToValueAtTime(0.6, time + 0.15 * ring);
     shimmer.gain.exponentialRampToValueAtTime(0.0001, time + ring);
     const metal = ctx.createGain();
     metal.gain.value = 0.3;
