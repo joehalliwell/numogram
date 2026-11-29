@@ -241,6 +241,7 @@ export class TechnoEngine {
   private groanCurve: Float32Array<ArrayBuffer> | null = null;
   private hooverCurve: Float32Array<ArrayBuffer> | null = null;
   private hooverBus: GainNode | null = null;
+  private hooverEnv: GainNode | null = null; // the sounding stab, choked by the next (monophonic)
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
@@ -1018,6 +1019,13 @@ export class TechnoEngine {
     shaper.connect(lp);
     lp.connect(env);
     env.connect(bus);
+    // Monophonic: this stab cuts the last one off
+    if (this.hooverEnv) {
+      const prev = this.hooverEnv.gain;
+      prev.cancelScheduledValues(time);
+      prev.setTargetAtTime(0, time, 0.005);
+    }
+    this.hooverEnv = env;
   }
 
   /**
