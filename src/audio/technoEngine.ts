@@ -31,8 +31,12 @@ import {
   ARP_LEVEL,
   ARP_OCTAVES,
   KLAXON_BEND,
-  KLAXON_HORN_HZ,
-  KLAXON_HORN_Q,
+  KLAXON_ATTACK,
+  KLAXON_LOW_CUT_HZ,
+  KLAXON_PRESENCE_DB,
+  KLAXON_PRESENCE_HZ,
+  KLAXON_RASP_HZ,
+  KLAXON_RASP_Q,
   KLAXON_DETUNE_CENTS,
   KLAXON_DRIVE,
   KLAXON_DRIVE_CURVE,
@@ -542,7 +546,7 @@ export class TechnoEngine {
 
   /**
    * A dive klaxon blast: a wide-detuned saw/square stack with a sub-octave saw, bent up into pitch,
-   * slammed through its own waveshaper, then a wide horn band-pass.
+   * slammed through its own waveshaper, then high-pass -> snapping resonant low-pass -> presence peak.
    */
   private triggerKlaxon(time: number, beat: number): void {
     if (!this.ctx || !this.space) return;
@@ -561,13 +565,21 @@ export class TechnoEngine {
     const shaper = ctx.createWaveShaper();
     shaper.curve = (this.klaxonCurve ??= makeDriveCurve(KLAXON_DRIVE_CURVE));
     shaper.oversample = "4x";
-    const horn = ctx.createBiquadFilter();
-    horn.type = "bandpass";
-    horn.frequency.value = KLAXON_HORN_HZ;
-    horn.Q.value = KLAXON_HORN_Q;
+    const lowCut = ctx.createBiquadFilter();
+    lowCut.type = "highpass";
+    lowCut.frequency.value = KLAXON_LOW_CUT_HZ;
+    const rasp = ctx.createBiquadFilter();
+    rasp.type = "lowpass";
+    rasp.Q.value = KLAXON_RASP_Q;
+    rasp.frequency.setValueAtTime(KLAXON_RASP_HZ[0], time);
+    rasp.frequency.exponentialRampToValueAtTime(KLAXON_RASP_HZ[1], time + KLAXON_SECONDS);
+    const presence = ctx.createBiquadFilter();
+    presence.type = "peaking";
+    presence.frequency.value = KLAXON_PRESENCE_HZ;
+    presence.gain.value = KLAXON_PRESENCE_DB;
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(KLAXON_LEVEL, time + 0.02);
+    env.gain.linearRampToValueAtTime(KLAXON_LEVEL, time + KLAXON_ATTACK);
     env.gain.setValueAtTime(KLAXON_LEVEL, time + KLAXON_SECONDS * 0.8);
     env.gain.exponentialRampToValueAtTime(0.0001, time + KLAXON_SECONDS);
     for (const [type, mult, cents] of voices) {
@@ -581,8 +593,10 @@ export class TechnoEngine {
       o.stop(time + KLAXON_SECONDS + 0.02);
     }
     pre.connect(shaper);
-    shaper.connect(horn);
-    horn.connect(env);
+    shaper.connect(lowCut);
+    lowCut.connect(rasp);
+    rasp.connect(presence);
+    presence.connect(env);
     this.route(env, "klaxon");
   }
 
