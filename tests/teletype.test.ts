@@ -4,11 +4,11 @@ import type { SceneFrame, WormholeFlow } from "../src/core/types";
 import { Teletype, frameEvents, teletypeLine } from "../src/overlay/teletype";
 import { activeZoneLore } from "../src/overlay/overlayRenderer";
 import { telemetryDropouts } from "../src/core/dropout";
-import { OVERLAY_MIN_GAIN, TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_PREFIX, TELETYPE_SUBSYSTEM, TELETYPE_TEXT } from "../src/config";
+import { LOOP_BEATS, OVERLAY_MIN_GAIN, SEG_BOUNDS, TELETYPE_INTERCEPTS, TELETYPE_INTERCEPT_BEATS, TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_PREFIX, TELETYPE_SUBSYSTEM, TELETYPE_TEXT } from "../src/config";
 
 const scene = new BloomScene(0);
 const k = 900;
-const base: SceneFrame = { ...scene.buildFrame(k / 1440, k, 16 / 9, 2, false), seek: null, next: 0, signalGain: 1, wormhole: null, defocus: 0, kalmanReset: null, texts: [] };
+const base: SceneFrame = { ...scene.buildFrame(k / 1440, k, 16 / 9, 2, false), seek: null, next: 0, world: 5, signalGain: 1, wormhole: null, defocus: 0, kalmanReset: null, texts: [] };
 const dive: WormholeFlow = { kind: "dive", x: 0, y: 0, prevX: 0, prevY: 0, zoomRatio: 0.9, rotDelta: 0 };
 const kinds = (a: SceneFrame, b: SceneFrame) => frameEvents(a, b, 0).map((e) => e.kind);
 
@@ -64,16 +64,43 @@ describe("teletype events: what changed between two frames", () => {
   });
 });
 
-describe("teletype lines and typing", () => {
-  it("prefixes each line by its subsystem (none for an empty prefix), then fills the event's template", () => {
+describe("teletype flavour: variants and intercepts", () => {
+  const variants = (k: keyof typeof TELETYPE_TEXT): readonly string[] => {
+    const t = TELETYPE_TEXT[k] as string | readonly string[];
+    return typeof t === "string" ? [t] : t;
+  };
+  it("picks one of an event's variants, deterministically by its salt", () => {
     for (const kind of Object.keys(TELETYPE_TEXT) as (keyof typeof TELETYPE_TEXT)[]) {
-      const prefix = TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[kind]];
-      expect(typeof prefix).toBe("string");
-      const e = { kind, fields: { zone: "9", name: "z_09 tn x", mesh: "mesh_30 8::2" } };
-      const filled = TELETYPE_TEXT[kind].replace("{zone}", "9").replace("{name}", "z_09 tn x").replace("{mesh}", "mesh_30 8::2");
-      expect(teletypeLine(e)).toBe(prefix ? `${prefix} ${filled}` : filled); // an empty prefix: the bare line
+      const prefix: string = TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[kind]];
+      const fill = (t: string) => t.replace("{zone}", "9").replace("{name}", "z_09 tn x").replace("{mesh}", "mesh_30 8::2");
+      const allowed = variants(kind).map((v) => (prefix ? `${prefix} ${fill(v)}` : fill(v)));
+      for (let salt = 0; salt < 20; salt++) {
+        const e = { kind, fields: { zone: "9", name: "z_09 tn x", mesh: "mesh_30 8::2" }, salt };
+        expect(allowed).toContain(teletypeLine(e));
+        expect(teletypeLine(e)).toBe(teletypeLine({ ...e }));
+      }
     }
   });
+  it("prints a world's intercept on each TELETYPE_INTERCEPT_BEATS after its landing, from its own lines", () => {
+    const at = (beat: number, world: number) => ({ ...base, t: (SEG_BOUNDS[1] * LOOP_BEATS + beat) / LOOP_BEATS, world });
+    for (let world = 0; world < 10; world++) {
+      const lines = TELETYPE_INTERCEPTS[world] ?? [];
+      for (const b of TELETYPE_INTERCEPT_BEATS) {
+        const ev = frameEvents(at(b - 0.01, world), at(b + 0.01, world), 0).filter((e) => e.kind === "intercept");
+        if (lines.length === 0) expect(ev).toHaveLength(0);
+        else {
+          expect(ev).toHaveLength(1);
+          expect(lines).toContain(ev[0].fields.text);
+        }
+      }
+      expect(frameEvents(at(2.0, world), at(2.02, world), 0).filter((e) => e.kind === "intercept")).toHaveLength(
+        TELETYPE_INTERCEPT_BEATS.some((b) => b > 2.0 && b <= 2.02) ? 1 : 0,
+      );
+    }
+  });
+});
+
+describe("teletype lines and typing", () => {
   it("types each line out in order, the next waiting for the last, keeping the last TELETYPE_LINES", () => {
     const tt = new Teletype();
     tt.print(["abcdefgh", "ijkl"]);

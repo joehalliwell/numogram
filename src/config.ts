@@ -264,18 +264,21 @@ export const TEXT_MIN: Partial<Record<TextRole, number>> = {
 // ── Teletype: the instrument's log (behind LOG), typed out line by line ──────────────────────
 // What it prints for each event (after its subsystem's prefix): lower case at draw time; {zone} (number), {name} (the zone's lore
 // name, as on the active reticle) and {mesh} are filled in.
+// A line may be one string or a list of variants (one is picked per moment, deterministically).
+// STUB flavour text: rework freely.
 export const TELETYPE_TEXT = {
-  dive: "dive {name}",
-  land: "land {name}",
-  seek: "seek {name}",
+  dive: ["dive {name}", "descend {name}"],
+  land: ["land {name}", "surface {name}"],
+  seek: ["seek {name}", "bearing {name}"],
   next: "next {name}",
-  trackingLost: "tracking lost",
-  tracking: "tracking",
-  refocus: "refocusing",
-  rxLost: "rx lost",
-  rx: "rx",
+  trackingLost: ["tracking lost", "lock lost", "contact lost"],
+  tracking: ["tracking", "lock regained"],
+  refocus: "refocus",
+  rxLost: ["rx lost", "carrier lost"],
+  rx: ["rx", "carrier"],
   meshLost: "{mesh} lost",
-} as const;
+  intercept: "{text}",
+} as const satisfies Record<string, string | readonly string[]>;
 // Which part of the instrument reports each event, and the prefix each subsystem's lines carry
 export const TELETYPE_SUBSYSTEM = {
   dive: "drive",
@@ -288,10 +291,27 @@ export const TELETYPE_SUBSYSTEM = {
   refocus: "instrument",
   rxLost: "instrument",
   rx: "instrument",
+  intercept: "instrument",
 } as const satisfies Record<keyof typeof TELETYPE_TEXT, string>;
 // The sensing instrument (detector, telemetry link, optics) and the drive (navigation)
 export const TELETYPE_PREFIX = { instrument: "+++", drive: "" } as const; // empty: bare lines, which stand out
 export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport heights); the teletype stacks above it
+// Intercepts: what the instrument picks up in each world, printed TELETYPE_INTERCEPT_BEATS after landing
+// (one line per beat listed, picked deterministically). STUBS: verbatim fragments from .plex/lore
+// (a secondary copy): every line is UNVERIFIED against Ccru: Writings 1997-2003 until checked.
+export const TELETYPE_INTERCEPT_BEATS: readonly number[] = [6, 20];
+export const TELETYPE_INTERCEPTS: Readonly<Partial<Record<number, readonly string[]>>> = {
+  0: ["flatline and loss of signal", "absolute desolation crosses infinity", "the dense void of the cosmic hypermatrix"],
+  1: ["'gl'", "collapsed gargle", "(meta)static pod-deliria", "techno-immortalism"],
+  2: ["'dt'", "crypt-navigation", "occulted cyberspace", "time fragmentation", "the way of the storm-worm"],
+  3: ["'zx'", "swirling nebulae", "alien pattern"],
+  4: ["'skr'", "terminal deliria", "geoconvulsions", "red-out"],
+  5: ["'ktt'", "paravocal tic", "hyperborean or wendigo mythology"],
+  6: ["'tch'", "the occulted dimensions of undu", "turbular erosion", "the dead eye of the cyclone"],
+  7: ["'pb'", "compounded plosive", "emergence from the depths", "amphibious colonization"],
+  8: ["'mnm'", "the diffuse subvocal hum", "limbic drift", "foetal sentience"],
+  9: ["'tn'", "the ultimate unutterable mystery of vocal nullity", "the cthellloid metallic ocean of the earth's iron core"],
+};
 export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)
 export const TELETYPE_CHARS_PER_FRAME = 1; // typing speed: higher = faster
 export const OVERLAY_MIN_GAIN = 0.68; // signal gain below which the overlay loses lock

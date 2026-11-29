@@ -2418,6 +2418,7 @@ export class BloomScene implements Scene {
       sees: blindAll ? [worldZone] : null,
       seek: this.itinerary && loopCount >= 0 ? this.itinerary.destination(loopCount * SEG_HOLDS.length + seg) : null,
       next: target,
+      world: worldZone,
     };
   }
 }

@@ -6,7 +6,18 @@
 
 import { telemetryLost } from "../core/dropout";
 import type { SceneFrame } from "../core/types";
-import { TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_PREFIX, TELETYPE_SUBSYSTEM, TELETYPE_TEXT } from "../config";
+import {
+  LOOP_BEATS,
+  SEG_BOUNDS,
+  TELETYPE_CHARS_PER_FRAME,
+  TELETYPE_INTERCEPTS,
+  TELETYPE_INTERCEPT_BEATS,
+  TELETYPE_LINES,
+  TELETYPE_PREFIX,
+  TELETYPE_SUBSYSTEM,
+  TELETYPE_TEXT,
+} from "../config";
+import { frac, hnoise } from "../core/anim";
 import { overlayLocked } from "./glitch";
 import { activeZoneLore } from "./overlayRenderer";
 
@@ -14,6 +25,8 @@ export type TeletypeKind = keyof typeof TELETYPE_TEXT;
 export interface TeletypeEvent {
   readonly kind: TeletypeKind;
   readonly fields: Readonly<Record<string, string>>;
+  /** Picks among the line's variants (deterministic: the loop beat it happened on). */
+  readonly salt?: number;
 }
 
 /** "MESH-30  8::2 name" -> "mesh_30 8::2" (the crossing's number and pair). */
@@ -32,7 +45,8 @@ const meshes = (f: SceneFrame) => new Set(f.texts.filter((op) => op.role === "me
 export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number): TeletypeEvent[] {
   if (!prev) return [];
   const out: TeletypeEvent[] = [];
-  const ev = (kind: TeletypeKind, fields: Record<string, string> = {}) => out.push({ kind, fields });
+  const salt = Math.floor(frac(f.t) * LOOP_BEATS);
+  const ev = (kind: TeletypeKind, fields: Record<string, string> = {}) => out.push({ kind, fields, salt });
   if (f.wormhole?.kind === "dive" && prev.wormhole?.kind !== "dive") {
     const target = f.zoneAnchors.find((a) => a.diveTarget) ?? f.zoneAnchors.find((a) => a.active);
     ev("dive", zoneFields(target?.zone));
@@ -49,14 +63,41 @@ export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number
   const lostNow = telemetryLost(f.t, seed);
   if (!lostBefore && lostNow) ev("rxLost");
   if (lostBefore && !lostNow) ev("rx");
+  // Intercepts: what the instrument picks up in this world, on the listed beats after its landing
+  const lines = TELETYPE_INTERCEPTS[f.world] ?? [];
+  if (lines.length > 0) {
+    const since = (t: number) => beatsSinceLanding(t);
+    const a = since(prev.t);
+    const b = since(f.t);
+    for (const beat of TELETYPE_INTERCEPT_BEATS) {
+      if (b >= beat && (a < beat || a > b)) {
+        ev("intercept", { text: lines[Math.floor(hnoise(seed, 0x1c7, f.world, salt, beat) * lines.length)] });
+      }
+    }
+  }
   const now = meshes(f);
   for (const m of meshes(prev)) if (!now.has(m)) ev("meshLost", { mesh: m });
   return out;
 }
 
-/** The event's line: its subsystem's prefix, then its TELETYPE_TEXT template with the fields filled in. */
+/** One of the line's variants (TELETYPE_TEXT may list several), picked by the event's salt. */
+function variant(kind: TeletypeKind, salt = 0): string {
+  const t: string | readonly string[] = TELETYPE_TEXT[kind];
+  if (typeof t === "string") return t;
+  return t[Math.floor(hnoise(0x7e1e, salt, t.length) * t.length)];
+}
+
+/** Beats since the landing of the world playing at loop phase `t`. */
+function beatsSinceLanding(t: number): number {
+  const u = frac(t);
+  let s = 0;
+  while (s < SEG_BOUNDS.length - 2 && u >= SEG_BOUNDS[s + 1]) s++;
+  return (u - SEG_BOUNDS[s]) * LOOP_BEATS;
+}
+
+/** The event's line: its subsystem's prefix, then its TELETYPE_TEXT template (a variant) with the fields filled in. */
 export function teletypeLine(e: TeletypeEvent): string {
-  const text = Object.entries(e.fields).reduce<string>((s, [k, v]) => s.replaceAll(`{${k}}`, v), TELETYPE_TEXT[e.kind]);
+  const text = Object.entries(e.fields).reduce<string>((s, [k, v]) => s.replaceAll(`{${k}}`, v), variant(e.kind, e.salt));
   const prefix: string = TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[e.kind]];
   return prefix ? `${prefix} ${text}` : text;
 }

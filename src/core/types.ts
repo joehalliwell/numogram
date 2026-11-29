@@ -298,6 +298,8 @@ export interface SceneFrame {
   readonly seek: number | null;
   /** The zone this world dives into next (the steered target live, the lore's otherwise). */
   readonly next: number;
+  /** The zone of the world playing (its environment: regime, acoustic, intercepts). */
+  readonly world: number;
   /** The only zones whose reticles the analysis may draw, the active one included (null = all). */
   readonly sees: readonly number[] | null;
 }
