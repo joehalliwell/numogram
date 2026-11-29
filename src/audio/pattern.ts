@@ -171,32 +171,10 @@ export function breathSwell(beat: number): number {
   return Math.sin((Math.PI * segAt(beat).x) / 16) ** 2;
 }
 
-/**
- * Dark Phrygian 303 acid sequence on the 16th grid (Zone 4 only, stripped on the dive beat):
- * [semitones above acid root, accent, slide]. Uses flat-2nd, minor-3rd and flat-7th intervals.
- */
-// prettier-ignore
-const ACID_SEQ: readonly ([number, boolean, boolean] | null)[] = [
-  [0, true, false],  null,              [0, false, false],  [1, false, true],
-  null,              [0, false, false], [3, true, false],   null,
-  [0, false, false], [1, false, true],  [0, false, false],  null,
-  [7, true, false],  [10, false, true], null,               [1, false, false],
-  [0, true, false],  null,              [0, false, false],  [12, true, true],
-  null,              [10, false, false],[7, false, true],   null,
-  [0, false, false], null,              [1, true, false],   [0, false, true],
-  null,              [3, false, false], [1, true, true],    null,
-];
-
-export function acidNote(
-  s: number,
-  zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
-): { semis: number; vel: number; slide: boolean } | null {
-  const i = wrap(s, LOOP_SIXTEENTHS);
-  const beat = i / 4;
-  const { x, live } = inWorld(beat);
-  if (entryVoice(beat, zone) !== "acid" || !live) return null;
-  const step = ACID_SEQ[Math.round(x * 4) % ACID_SEQ.length];
-  return step ? { semis: step[0], vel: step[1] ? 1.0 : 0.65, slide: step[2] } : null;
+/** Single-note beating Reese fade-in in [0, 1] across a reese world, or null outside one. */
+export function reeseLevel(beat: number, zone = worldZone(beat)): number | null {
+  if (entryVoice(beat, zone) !== "reese") return null;
+  return sweepFade(beat);
 }
 
 /** Hydrophone sonar ping on loop sixteenth `s` in a deep world: pitch ratio, or null (never on dive). */

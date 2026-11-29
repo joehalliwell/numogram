@@ -96,13 +96,13 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // 4: Mars and the volcanic jungles of the Tak Nma; riverine flow, delta-phase terminal deliria,
   // malarial nightmares, red-out, rabid predators; "the 'four-four beats' of rigidly metric
   // dance-music". A razor-sharp, counter-handed, predatory swarm; a hot humid room with heat-haze
-  // wobble; the beat hard, tight and dry (its own score acoustic); dark Phrygian acid line
+  // wobble; the beat hard, tight and dry (its own score acoustic); single-note beating Reese pulse
   4: {
     regime: { whorl: -1.4, speed: 1.7, pull: 1.0, spread: 1.1, smear: 0.35, shot: 1.8, sprouts: 1.6, pump: 1.3 },
     acoustic: { roomSeconds: 2.5, roomDamp: 0.7, roomMix: 0.25, echoBeats: 0.75, echoFeedback: 0.5, echoToneHz: 1500, lowCutHz: 30, highCutHz: 8000, wobble: 0.25 },
     score: { roomSeconds: 0.6, roomDamp: 0.5, roomMix: 0.08, echoBeats: 0.5, echoFeedback: 0.2, echoToneHz: 3000, lowCutHz: 25, highCutHz: 16000, wobble: 0 },
-    groove: { drone: "off", kick: "four", bass: "mute", chh: true, snare: true, micro: null, chord: false },
-    voice: "acid",
+    groove: { drone: "off", kick: "four", bass: "full", chh: true, snare: true, micro: null, chord: false },
+    voice: "reese",
   },
   // 9: the Plex, the bottom of everything: the "Cthellloid metallic ocean of the earth's iron core",
   // the City of the Worms, the Old Ones, the deep past; 'tn', vocal nullity. Loops on itself. A heavy,
@@ -376,14 +376,13 @@ export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 
 export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
 export const ARP_RESONANCE = 10; // arp filter Q
 
-export const ACID_OCTAVES = 1; // dark Phrygian acid root above the drone's world root (octaves)
-export const ACID_LEVEL = 0.24; // acid line peak gain (accented step)
-export const ACID_CUTOFF_HZ = [180, 1100] as const; // acid low-pass floor at rest and at phrase peak (Hz)
-export const ACID_ENV_OCTAVES = 2.6; // filter envelope snap above the floor on an accent (octaves)
-export const ACID_RESONANCE = 11; // acid dual-stage low-pass Q: higher = sharper squelch
-export const ACID_DECAY = 0.14; // acid filter and amp decay time constant (s)
-export const ACID_SLIDE_TAU = 0.032; // portamento slide time constant between tied acid notes (s)
-export const ACID_DRIVE = 8; // overdrive into the acid waveshaper: higher = gnarlier snarl
+export const REESE_OCTAVES = 1; // single-note Reese root above the drone's world root (octaves)
+export const REESE_LEVEL = 0.2; // Reese peak gain at full fade-in (ducked by kick)
+export const REESE_DETUNE_CENTS = [-26, -9, 9, 26] as const; // detuned sawtooth spread for slow phase-beating
+export const REESE_CUTOFF_HZ = [240, 1250] as const; // low-pass floor at rest and peak heat-haze creep (Hz)
+export const REESE_RESONANCE = 3.2; // Reese low-pass Q: higher = more nasal growl
+export const REESE_LFO_CYCLES = 11; // heat-haze filter creep rate (whole cycles per loop)
+export const REESE_DRIVE = 5; // soft saturation drive on the Reese stack
 export const CORE_OCTAVES = 1; // the metal tone's root above the drone's world root (octaves)
 export const CORE_PARTIALS = [1, 2.76, 5.4, 8.93] as const; // its inharmonic (plate / bell) partials
 export const CORE_LEVEL = 0.07; // metal tone at full fade-in
@@ -430,20 +429,20 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
  * Which bus each voice plays on:
  * - lab: the lab the worlds are watched from (zone motif, servo motors); outside everything,
  *   straight to the master gain, past the master filter and drive.
- * - score: the non-diegetic score (drone, kick, hat, snare, bass, acid, micro, chord); its own FX chain,
+ * - score: the non-diegetic score (drone, kick, hat, snare, bass, reese, micro, chord); its own FX chain,
  *   coloured per zone by the zone's score acoustic (by default the same settings as the world's, never its chain).
  * - zone: diegetic, the world's own sounds; through the world's air band, room, dub echo and wobble.
  * - machine: diegetic machinery; dry plus the heavy machinery reverb (low-passed return).
  */
 export const VOICE_BUS = {
   stab: "lab", servo: "lab",
-  drone: "score", kick: "score", hat: "score", snare: "score", bass: "score", acid: "score", micro: "score", chord: "score",
+  drone: "score", kick: "score", hat: "score", snare: "score", bass: "score", reese: "score", micro: "score", chord: "score",
   sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
 export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05 } as const; // zone voices' room sends, scaled by the world's roomMix
 export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3 } as const; // zone voices' sends into the world's dub echo
-export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, acid: 0.1, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
+export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND } as const; // rhythm track's sends into its own dub echo
 export const SCORE_SWARM_CUTOFF_HZ = [180, 18500] as const; // music (score) bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)
 export const SCORE_SWARM_GAIN_CURVE = 1.0; // exponent shaping the music bus gain ramp with swarm gain (higher = stays quiet longer)

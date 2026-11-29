@@ -4,13 +4,13 @@ import { regimeAt } from "../src/core/regime";
 import { ROUTE } from "../src/core/droste";
 import { SEG_BEATS, LOOP_BEATS, DIVE_BEATS, REGIME_SETTLE_BEATS } from "../src/config";
 import {
-  acidNote,
   breathLine,
   breathSwell,
   bubbleAt,
   buzzGate,
   coreStrikeAt,
   eyeFall,
+  reeseLevel,
   sonarAt,
   tchAt,
   entryVoice,
@@ -133,20 +133,15 @@ describe("zone environments: keyed by the zone a world lands in", () => {
     expect(heard.tch).toBeGreaterThan(0);
   });
 
-  it("plays the 303 acid line only in an acid world, on the 16th grid, never through the dive", () => {
+  it("drives the single-note Reese pulse only in a reese world, bounded in [0, 1]", () => {
     let heard = 0;
-    for (let s = 0; s < LOOP_BEATS * 4; s++) {
-      const b = s / 4;
-      const seg = starts.findIndex((s0, i) => b >= s0 && b < starts[i + 1]);
+    for (let b = 0; b < LOOP_BEATS; b += 0.5) {
       for (let z = 0; z < 10; z++) {
-        const a = acidNote(s, z);
-        if (!a) continue;
-        expect(entryVoice(b, z)).toBe("acid");
-        expect(b).toBeLessThan(starts[seg + 1] - DIVE_BEATS);
-        expect(Number.isFinite(a.semis)).toBe(true);
-        expect(a.vel).toBeGreaterThan(0);
-        expect(a.vel).toBeLessThanOrEqual(1);
-        expect(typeof a.slide).toBe("boolean");
+        const lvl = reeseLevel(b, z);
+        if (lvl === null) continue;
+        expect(entryVoice(b, z)).toBe("reese");
+        expect(lvl).toBeGreaterThanOrEqual(0);
+        expect(lvl).toBeLessThanOrEqual(1);
         heard++;
       }
     }
