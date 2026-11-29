@@ -715,8 +715,9 @@ export class TechnoEngine {
     filters[0].connect(filters[1]);
     filters[1].connect(level);
     level.connect(pan);
-    // Dry: the servos are right here in the chamber, never in the room or the echo
-    if (this.space) pan.connect(this.space.mixIn);
+    // No FX: the servos are outside the space (no air band, wobble, quench filter, drive, room or
+    // echo), straight to the master gain so mute and pause still apply
+    if (this.masterGain) pan.connect(this.masterGain);
     return { oscs, flutter, level, filters };
   }
 
