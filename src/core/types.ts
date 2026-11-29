@@ -31,7 +31,6 @@ export interface TextOp {
   readonly x: number;
   readonly y: number;
   readonly size: number;
-  readonly rgb: RGB;
   readonly alpha: number;
   readonly anchor: TextAnchor;
   readonly halo: boolean;

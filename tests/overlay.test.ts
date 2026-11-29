@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import { overlayCase, renderOverlay } from "../src/overlay/overlayRenderer";
-import { ORANGE_CSS } from "../src/config";
+import { ACCENT } from "../src/config";
 import { segment } from "../src/core/text";
 
 /** A canvas stand-in that records the line width of every orange stroke. */
@@ -12,7 +12,7 @@ function recordingCtx(): { ctx: CanvasRenderingContext2D; widths: number[] } {
     get(target, key) {
       if (key === "stroke" || key === "strokeRect") {
         return () => {
-          if (target.strokeStyle === ORANGE_CSS) widths.push(target.lineWidth as number);
+          if (target.strokeStyle === ACCENT) widths.push(target.lineWidth as number);
         };
       }
       if (key in target) return target[key as string];

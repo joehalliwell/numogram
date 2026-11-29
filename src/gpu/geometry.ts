@@ -176,12 +176,12 @@ export interface StampGeometry {
  * Unit-disc Stamp geometry for GPU-instanced sprouts & buds, split into 3 LOD vertex ranges.
  * Color groups:
  *  0 = lens radial glass fill
- *  1 = lens rim (AMBER * pop)
- *  2 = syzygy ligaments (PALE)
- *  3 = currents (AMBER)
- *  4 = gates (AMBER, detail only)
- *  5 = zone disc fill (AMBER)
- *  6 = zone disc rim (PALE)
+ *  1 = lens rim
+ *  2 = syzygy ligaments
+ *  3 = currents
+ *  4 = gates (detail only)
+ *  5 = zone disc fill
+ *  6 = zone disc rim
  */
 export function buildStampGeometry(stamp: Stamp): StampGeometry {
   const vb = new VertexBuilder();

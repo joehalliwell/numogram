@@ -44,7 +44,7 @@ crisp analysis superimposed.** Two layers, never confused:
 | | The data (the space) | The instrument (the overlay) |
 |---|---|---|
 | Medium | a fixed GPU swarm of particles | Hershey Simplex stroke text (OpenCV's `FONT_HERSHEY_SIMPLEX`) and 1px lines |
-| Colour | monochrome translucent grey → pale | a single orange (`ORANGE_CSS`) |
+| Colour | monochrome translucent grey → pale | a single accent colour (`ACCENT`) |
 | Opacity | optical-depth density capped below white | fully on or off; no semi-transparency, no antialiasing |
 | Resolution | crisp coarse grid of constant viewport cell count, inside an overscanned chamber | pixel-snapped, extremely crisp |
 | Behaviour | flows, whorls, locks tightly on crisis, loses tracking on shock | jitters, drops out, misclassifies |

@@ -21,7 +21,7 @@ import { layoutHershey } from "./hersheyText";
 import type { TrackerGeometry } from "./tracker";
 import {
   DOUBLE_GAP_PX,
-  ORANGE_CSS,
+  ACCENT,
   TEXT_MEDIUM,
   TEXT_STROKE_PX,
   TRACKER_TRAIL_STRIDE,
@@ -85,7 +85,7 @@ function drawText(
     ctx.stroke(path);
   }
   ctx.lineWidth = lw;
-  ctx.strokeStyle = ORANGE_CSS;
+  ctx.strokeStyle = ACCENT;
   ctx.stroke(path);
   ctx.lineCap = "butt";
 }
@@ -103,7 +103,7 @@ function drawBox(
   const sx1 = snap(x1, h);
   const sy1 = snap(y1, h);
   ctx.lineWidth = 1;
-  ctx.strokeStyle = ORANGE_CSS;
+  ctx.strokeStyle = ACCENT;
   ctx.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
 }
 
@@ -121,7 +121,7 @@ function drawTargetBrackets(
   const leg = Math.max(8, Math.min(28, Math.round(half * h * 0.34)));
 
   ctx.lineWidth = 1;
-  ctx.strokeStyle = ORANGE_CSS;
+  ctx.strokeStyle = ACCENT;
   ctx.beginPath();
   // Top-left
   ctx.moveTo(x0, y0 + leg);
@@ -149,7 +149,7 @@ function drawGraphEdge(
 ): void {
   if (edge.alpha < 0.5 || edge.pts.length < 2) return;
   ctx.lineWidth = 1;
-  ctx.strokeStyle = ORANGE_CSS;
+  ctx.strokeStyle = ACCENT;
   ctx.setLineDash(edge.kind === "syzygy" ? [4, 4] : []);
 
   ctx.beginPath();
@@ -198,7 +198,7 @@ function dot(ctx: CanvasRenderingContext2D, h: number, x: number, y: number): vo
 
 /** Kalman internals: 1px trail dots, +-k residual crosshair with end ticks, dotted lead to a small box. */
 function drawTracker(ctx: CanvasRenderingContext2D, h: number, g: TrackerGeometry): void {
-  ctx.fillStyle = ORANGE_CSS;
+  ctx.fillStyle = ACCENT;
   for (let i = 0; i < g.trail.length; i += TRACKER_TRAIL_STRIDE) dot(ctx, h, g.trail[i][0], g.trail[i][1]);
 
   const cx = Math.floor(g.centre[0] * h);

@@ -6,7 +6,7 @@
  * WGSL cannot import this: `CHAMBER_OVERSCAN` is mirrored in `scene.wgsl` (guarded by wgsl.test.ts).
  */
 
-import type { Regime, RGB, TextRole } from "./core/types";
+import type { Regime, TextRole } from "./core/types";
 
 // ── Loop & pacing ────────────────────────────────────────────────────────────────────────────
 export const BPM = 140; // tempo shared by the visual clock and the audio synth
@@ -107,9 +107,7 @@ export const CAPTURE_R = 16; // capture radius (cells) inside which flights curv
 export const BASE_PARTICLES = 150_000; // particle count at the 1280x720 reference grid
 
 // ── Overlay ──────────────────────────────────────────────────────────────────────────────────
-export const ORANGE_CSS = "#ff9424"; // the one overlay colour
-export const AMBER: RGB = [1.0, 0.64, 0.2]; // scene-side text colour
-export const PALE: RGB = [1.0, 0.88, 0.68]; // scene-side lore text colour
+export const ACCENT = "#ff9424"; // the one accent colour: every overlay line and label
 /** Exactly two label sizes (viewport heights): large zone numerals, medium for the rest. */
 export const TEXT_LARGE = 0.04;
 export const TEXT_MEDIUM = 0.017;

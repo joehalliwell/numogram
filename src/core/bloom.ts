@@ -26,7 +26,6 @@ import type {
   AffineOp,
   DustDot,
   GraphEdgeOverlay,
-  RGB,
   RollState,
   Scene,
   SceneFrame,
@@ -50,7 +49,6 @@ import {
   ALIGN_OMEGA,
   ALIGN_STRENGTH,
   ALIGN_ZETA,
-  AMBER,
   BOOT_SECONDS,
   BUD_CYCLES,
   CAMERA_Q_ACC,
@@ -73,7 +71,6 @@ import {
   LANDING_KICK,
   LOOP_BEATS,
   LOOP_SECONDS,
-  PALE,
   PHASES,
   PHASE_SPLIT,
   PHRASE_BEATS,
@@ -1642,7 +1639,6 @@ export class BloomScene implements Scene {
       x: number,
       y: number,
       size: number,
-      rgb: RGB,
       alpha: number,
       anchor: TextAnchor = "left",
       halo = false,
@@ -1661,7 +1657,6 @@ export class BloomScene implements Scene {
         x,
         y,
         size: finalSize,
-        rgb,
         alpha: finalAlpha,
         anchor,
         halo,
@@ -1671,11 +1666,11 @@ export class BloomScene implements Scene {
     };
     // Instrument HUD (beat counter, zone path): every frame, full strength, never gated with the analysis
     const pushHud = (text: string, x: number, y: number, anchor: TextAnchor, role: TextRole) => {
-      texts.push({ text, x, y, size: ROLE_SIZE[role as Exclude<TextRole, "tiny">], rgb: AMBER, alpha: 1, anchor, halo: true, role });
+      texts.push({ text, x, y, size: ROLE_SIZE[role as Exclude<TextRole, "tiny">], alpha: 1, anchor, halo: true, role });
     };
     // A demon's epithet, one line under its label (labels keep a fixed screen size)
     const pushEpithet = (epithet: string, x: number, y: number, alpha: number, anchor: TextAnchor) => {
-      pushText(segment(epithet), x, y + ROLE_SIZE.epithet * 1.5, ROLE_SIZE.epithet, PALE, alpha, anchor, true, "epithet");
+      pushText(segment(epithet), x, y + ROLE_SIZE.epithet * 1.5, ROLE_SIZE.epithet, alpha, anchor, true, "epithet");
     };
 
     // Crisis weights: the exit zone hosts the crisis until the handover crossfade, then the new target
@@ -1775,7 +1770,6 @@ export class BloomScene implements Scene {
             bx,
             by,
             br * 0.95,
-            AMBER,
             alpha * detail,
             "centre",
             false,
@@ -1799,7 +1793,7 @@ export class BloomScene implements Scene {
             ry += (dy / dn) * this.lay.r * 1.6;
           }
           const [sx, sy] = TScreen.pt([rx, ry]);
-          pushText(rg, sx, sy, 0.03 * sigma, PALE, alpha * detail, "centre", true, "region");
+          pushText(rg, sx, sy, 0.03 * sigma, alpha * detail, "centre", true, "region");
         }
       }
 
@@ -1825,14 +1819,14 @@ export class BloomScene implements Scene {
             2.2;
           const dA = alpha * crossingEnv * detail;
           if (
-            pushText(crossing.name.toLowerCase(), mx + px * off, my + py * off, 0.034 * sigma, PALE, dA, "centre", true, "demon")
+            pushText(crossing.name.toLowerCase(), mx + px * off, my + py * off, 0.034 * sigma, dA, "centre", true, "demon")
           ) {
             pushEpithet(crossing.epithet, mx + px * off, my + py * off, dA, "centre");
           }
         } else {
           const lab = `MESH-${String(crossing.mesh).padStart(2, "0")}  ${crossing.pair[0]}::${crossing.pair[1]} ${crossing.name.toLowerCase()}`;
           const mA = alpha * crossingEnv * detail;
-          if (pushText(lab, mx, my - 0.012 * sigma, 0.015 * sigma, PALE, mA, "middle", true, "mesh")) {
+          if (pushText(lab, mx, my - 0.012 * sigma, 0.015 * sigma, mA, "middle", true, "mesh")) {
             pushEpithet(crossing.epithet, mx, my - 0.012 * sigma, mA, "middle");
           }
         }
