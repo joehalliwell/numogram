@@ -204,7 +204,7 @@ export const CAMERA_WANDER = 0.025; // idle drift amplitude layered on the track
 export const CAMERA_FOCUS_BEATS = 2.5; // how long the focus-pull zoom takes to engage after emergence
 
 // ── Camera roll ──────────────────────────────────────────────────────────────────────────────
-export const ROLL_SERVO_FRAC = 0.05; // fraction of a segment after which the servo engages (until the dive)
+export const ROLL_SERVO_FRAC = 0.01; // fraction of a segment after which the servo engages (until the dive)
 export const ROLL_SERVO_OMEGA = 0.9; // servo spring (rad/beat)...
 export const ROLL_SERVO_ZETA = 0.5; // ...and its damping ratio while engaged
 export const ROLL_FRICTION = 0.001; // free-coast friction (1/beat): lower = dive spin carries further
@@ -416,10 +416,10 @@ export const WOBBLE_DEPTH = 0.004; // pitch-wobble delay swing at full wobble (s
 export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
 
 // ── Audio servo whine (the roll stabilization servo working) ──────────────────────────────────
-export const WHINE_HZ = [160, 260] as const; // every servo motor's pitch at no effort and at full effort (swept exponentially)
+export const WHINE_HZ = [160, 440] as const; // every servo motor's pitch at no effort and at full effort (swept exponentially)
 export const WHINE_EFFORT_FULL = 0.25; // servo effort (engagement x error, rad) at which the whine is loudest and highest
-export const WHINE_LEVEL = 0.11; // whine peak gain
-export const PAN_EFFORT_FULL = 0.04; // pan tracking error (viewport heights) at which a pan servo is loudest and highest
+export const WHINE_LEVEL = 0.2; // whine peak gain
+export const PAN_EFFORT_FULL = 0.1; // pan tracking error (viewport heights) at which a pan servo is loudest and highest
 export const PAN_WHINE_LEVEL = 0.077; // pan servo whine peak gain
 export const MOTOR_STEREO = { roll: 0, panX: -0.45, panY: 0.45 } as const; // where each servo motor sits in the stereo field
 export const MOTOR_FILTER_HZ = [380, 650] as const; // heavy low-pass on every servo motor: at no effort and full effort
