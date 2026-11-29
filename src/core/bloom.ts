@@ -23,6 +23,7 @@ import { regimeAt } from "./regime";
 import { segment } from "./text";
 import { type Region, SYZYGIES, ZONES, current, region, syzygy, syzygyKey } from "./model";
 import { tx } from "./tx";
+import type { Itinerary } from "./itinerary";
 import type {
   AffineOp,
   DustDot,
@@ -717,6 +718,10 @@ export class BloomScene implements Scene {
   private demonPaths: Path[] = [];
   private dustSpecs: DustSpec[] = [];
   private kalmanTrack: Vec2[] = [];
+  /** Live steering (null offline: tables, export and tests follow the lore's ROUTE). */
+  private itinerary: Itinerary | null = null;
+  /** This frame's steered worlds by segment (current and previous), set only inside a live buildFrame. */
+  private live = new Map<number, { from: number; to: number }>();
   private kalmanResets = new Set<number>(); // track samples where the tracker re-seeds (landings)
   private alignTrack: number[] = []; // per-frame camera roll from the inertial square-up spring
   private servoTrack: number[] = []; // per-frame servo engagement (0..1) of that spring
@@ -780,7 +785,19 @@ export class BloomScene implements Scene {
   }
 
   /** The zone each segment remerges on: the one the previous dive passed through. */
+  /** Steer live frames by `it` (null: follow the lore's ROUTE). */
+  setItinerary(it: Itinerary | null): void {
+    this.itinerary = it;
+  }
+
+  /** Dive target of absolute world `w` (loopCount * segments + seg). */
+  private destOf(w: number): number {
+    return this.itinerary ? this.itinerary.to(w) : ROUTE[((w % ROUTE.length) + ROUTE.length) % ROUTE.length];
+  }
+
   private remergeZone(seg: number): number {
+    const steered = this.live.get(seg);
+    if (steered) return steered.from;
     const n = STAGE_ANGLES.length;
     return ROUTE[((seg + n - 1) % n) % ROUTE.length];
   }
@@ -1004,7 +1021,7 @@ export class BloomScene implements Scene {
     const g = diveCurve(u, SEG_HOLDS[seg]);
     const pre = precursorEnv(u, SEG_HOLDS[seg], g, segBeats);
     const lock = lockEnv(u, SEG_HOLDS[seg], g, segBeats);
-    return { seg, target: ROUTE[seg % ROUTE.length], u, g, pre, lock };
+    return { seg, target: this.live.get(seg)?.to ?? ROUTE[seg % ROUTE.length], u, g, pre, lock };
   }
 
   private stageFitScale(theta: number): number {
@@ -1210,7 +1227,7 @@ export class BloomScene implements Scene {
       allowBounce && g <= 0.0 ? landingBounce(beatsSinceLand) : 0.0;
     const nStage = STAGE_ANGLES.length;
     const prevSeg = (seg + nStage - 1) % nStage;
-    const prevTarget = ROUTE[prevSeg % ROUTE.length];
+    const prevTarget = this.remergeZone(seg); // the zone the previous dive passed through
     const prevTwist =
       STAGE_ANGLES[seg % nStage] -
       STAGE_ANGLES[prevSeg] -
@@ -1424,8 +1441,17 @@ export class BloomScene implements Scene {
     relockNonce = 0,
     trackedCentroid?: Vec2,
   ): SceneFrame {
+    this.live.clear(); // table rebuilds (ensureAspect) always follow the lore
     this.ensureAspect(aspect);
     const t = frac(tInput);
+    if (this.itinerary && loopCount >= 0) {
+      const nSeg = SEG_HOLDS.length;
+      const seg0 = this.descent(t).seg;
+      const w = loopCount * nSeg + seg0;
+      const it = this.itinerary;
+      this.live.set(seg0, { from: it.from(w), to: it.to(w) });
+      this.live.set((seg0 + nSeg - 1) % nSeg, { from: it.from(w - 1), to: it.to(w - 1) });
+    }
     const regime = regimeAt(t);
     const elapsedSec = t * LOOP_SECONDS;
     const inColdBoot = coldBoot && loopCount === 0 && elapsedSec < BOOT_SECONDS;
@@ -2170,7 +2196,7 @@ export class BloomScene implements Scene {
     const shownStep = g < 0.45 ? prevDive : diveIdx;
     let currentGlyph: string | null = null;
     if (shownStep >= 0) {
-      const zCur = ROUTE[shownStep % ROUTE.length];
+      const zCur = this.destOf(shownStep);
       if (g < 0.45 || g >= 0.85) {
         currentGlyph = String(zCur);
       } else {
@@ -2196,7 +2222,7 @@ export class BloomScene implements Scene {
         if (sIdx === shownStep) {
           routeParts.push(`[${currentGlyph}]`);
         } else {
-          routeParts.push(String(ROUTE[sIdx % ROUTE.length]));
+          routeParts.push(String(this.destOf(sIdx)));
         }
       }
       rawTimeloop = routeParts.join(" > ");
