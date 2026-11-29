@@ -24,14 +24,14 @@ export type XfOp =
     };
 
 export type TextAnchor = "left" | "middle" | "centre" | "right";
-export type TextRole = "zone" | "gate" | "demon" | "mesh" | "epithet" | "region" | "counter" | "timeloop" | "tiny";
+export const TEXT_ROLES = ["zone", "gate", "demon", "mesh", "epithet", "region", "counter", "timeloop"] as const;
+export type TextRole = (typeof TEXT_ROLES)[number];
 
 export interface TextOp {
   readonly text: string;
   readonly x: number;
   readonly y: number;
   readonly size: number;
-  readonly rgb: RGB;
   readonly alpha: number;
   readonly anchor: TextAnchor;
   readonly halo: boolean;
@@ -157,6 +157,18 @@ export interface RollState {
   readonly servo: number;
 }
 
+/** One world of the loop: a dive of the Time-Circuit route (see SEGMENTS in config.ts). */
+export interface Segment {
+  /** Length in beats, ending in its dive. */
+  readonly beats: number;
+  /** Resting orientation of the world's stage (radians). */
+  readonly stageAngle: number;
+  /** The material the world is made of. */
+  readonly regime: Regime;
+  /** What the analysis has worked out: 0 detect, 1 + topology, 2 + lore. */
+  readonly insight: 0 | 1 | 2;
+}
+
 export interface SceneFrame {
   readonly t: number;
   readonly frameIdx: number;
@@ -182,7 +194,7 @@ export interface SceneFrame {
     readonly soft: number;
     /** Tracking strength inside the front (0 -> 1 over the emergence ramp). */
     readonly gain: number;
-    /** `gain` lagged by FORM_LAG: zone reticles follow it. */
+    /** `gain` lagged by ACQUIRE_FORM_LAG_BEATS: zone reticles follow it. */
     readonly formedGain: number;
   } | null;
   /** While tracking is acquired after landing: idle particles wait here (chamber space) to fountain out. */

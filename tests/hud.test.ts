@@ -4,7 +4,7 @@ import type { SceneFrame } from "../src/core/types";
 import { overlayLocked } from "../src/overlay/glitch";
 import { isHud, renderOverlay } from "../src/overlay/overlayRenderer";
 import { trackerGeometry } from "../src/overlay/tracker";
-import { DEFAULTS, ORANGE_CSS } from "../src/config";
+import { DEFAULTS, ACCENT } from "../src/config";
 
 const FRAMES = 1440;
 const scene = new BloomScene(0);
@@ -53,7 +53,7 @@ describe("HUD: beat counter, zone path and kf crosshair never drop out", () => {
       const st: Record<string, unknown> = { strokeStyle: "#000000" };
       const ctx = new Proxy(st, {
         get(t, k) {
-          if (k === "stroke") return () => void (t.strokeStyle === ORANGE_CSS && n++);
+          if (k === "stroke") return () => void (t.strokeStyle === ACCENT && n++);
           if (k in t) return t[k as string];
           return () => undefined;
         },

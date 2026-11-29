@@ -19,7 +19,12 @@ import {
   POST_COMBINE_WGSL,
   POST_DOWNSAMPLE_WGSL,
 } from "./shaders/postShaders";
-import { AMBER, PALE } from "../config";
+
+/**
+ * The scene is drawn in one ink: priority is max(r, g, b) of the composited scene (postShaders), so only
+ * alpha shapes where particles go. (The former amber/pale pair had r = 1 >= g, b, so it was identical.)
+ */
+const INK = [1, 1, 1] as const;
 
 const MAX_WHOLES = 128;
 const MAX_SPROUTS = 4096;
@@ -632,7 +637,7 @@ export class WebGpuSceneRenderer {
       dyn.addDisc(d.x, d.y, 0.0014, 6, 0, d.alpha);
     }
     const dustCount = dyn.vertexCount - dustStart;
-    const dustStyle = pushStyle(AMBER[0], AMBER[1], AMBER[2], 0.14, 0, 4);
+    const dustStyle = pushStyle(INK[0], INK[1], INK[2], 0.14, 0, 4);
 
     // Pre-build calls for each WholeDraw
     const wholeCount = Math.min(frame.wholes.length, MAX_WHOLES);
@@ -659,7 +664,7 @@ export class WebGpuSceneRenderer {
           ((s[0] === w.crossingPair[0] && s[1] === w.crossingPair[1]) ||
             (s[0] === w.crossingPair[1] && s[1] === w.crossingPair[0]));
         const surge = isCrossingPair ? 0.35 * w.crossingEnv : 0.0;
-        const col = isDom || isCrossingPair ? PALE : AMBER;
+        const col = INK;
         const breathe = wave(frame.t, 9, s[1] / 5);
         // Keep syzygy capsule interiors black at rest (only faint surge during active syzygetic crossings)
         // so the moat between capsule rim, zone rims, and traveling ripples stays razor-sharp.
@@ -715,7 +720,7 @@ export class WebGpuSceneRenderer {
             isDyn: true,
             offset: rStart,
             count: dyn.vertexCount - rStart,
-            styleIdx: pushStyle(PALE[0], PALE[1], PALE[2], calmAlpha * ripple * 0.44, wi, 0),
+            styleIdx: pushStyle(INK[0], INK[1], INK[2], calmAlpha * ripple * 0.44, wi, 0),
           });
         }
       }
@@ -725,7 +730,7 @@ export class WebGpuSceneRenderer {
         for (let gIdx = 0; gIdx < 9; gIdx++) {
           const n = gIdx + 1;
           const flare = Math.pow(wave(frame.t, 1, n / 10 + 0.5), 24);
-          const col = flare > 0.3 ? PALE : AMBER;
+          const col = INK;
           const ga = calmAlpha * Math.min(1, 0.64 + 0.36 * flare + 0.22 * hatPulse);
           drawStatic(
             wi,
@@ -757,7 +762,7 @@ export class WebGpuSceneRenderer {
         const s = SYZYGIES[si];
         const isDom = si === w.dominantIdx;
         const flare = w.flareEnv * (w.currentFlare[si] ?? 0.0);
-        const col = isDom || flare > 0.25 ? PALE : AMBER;
+        const col = INK;
         const c = current(s);
         const curBaseAlpha = flare > 0.01 ? alpha : calmAlpha;
         const ca =
@@ -799,9 +804,9 @@ export class WebGpuSceneRenderer {
             offset: fStart,
             count: dyn.vertexCount - fStart,
             styleIdx: pushStyle(
-              PALE[0],
-              PALE[1],
-              PALE[2],
+              INK[0],
+              INK[1],
+              INK[2],
               alpha * w.detail * w.currentFade * Math.min(1.0, 0.88 + 0.2 * flare),
               wi,
               0,
@@ -820,7 +825,7 @@ export class WebGpuSceneRenderer {
           isDyn: true,
           offset: dStart,
           count: dyn.vertexCount - dStart,
-          styleIdx: pushStyle(PALE[0], PALE[1], PALE[2], alpha * w.crossingEnv * 0.9, wi, 0),
+          styleIdx: pushStyle(INK[0], INK[1], INK[2], alpha * w.crossingEnv * 0.9, wi, 0),
         });
       }
 
@@ -829,10 +834,8 @@ export class WebGpuSceneRenderer {
         const rs = w.zoneScreenR[z];
         if (rs < 0.0015) continue;
         const lum = w.zoneLums[z];
-        const domPair = SYZYGIES[w.dominantIdx];
-        const inDom = domPair && (z === domPair[0] || z === domPair[1]);
         const hotBoost = Math.max(0, Math.min(1, lum - 1.0));
-        const rimCol = inDom || hotBoost > 0.15 ? PALE : AMBER;
+        const rimCol = INK;
         const zoneAlpha = hotBoost > 0.05 ? alpha : calmAlpha;
 
         // Keep lens glass strictly darker than prio floorVal (0.06) so zone interiors stay crisp & hollow
@@ -861,7 +864,7 @@ export class WebGpuSceneRenderer {
         drawStatic(
           wi,
           wg.lensPointers[z],
-          pushStyle(PALE[0], PALE[1], PALE[2], zoneAlpha * Math.min(1, lum), wi, 0),
+          pushStyle(INK[0], INK[1], INK[2], zoneAlpha * Math.min(1, lum), wi, 0),
         );
 
         if (rs > 0.012 && dyn.vertexCount < MAX_DYNAMIC_VERTS - 300) {
@@ -888,7 +891,7 @@ export class WebGpuSceneRenderer {
             isDyn: true,
             offset: tStart,
             count: dyn.vertexCount - tStart,
-            styleIdx: pushStyle(AMBER[0], AMBER[1], AMBER[2], tickAlpha * 0.88, wi, 0),
+            styleIdx: pushStyle(INK[0], INK[1], INK[2], tickAlpha * 0.88, wi, 0),
           });
         }
       }

@@ -1,7 +1,7 @@
 /** Loop-safe animation primitives and deterministic hashing/PRNG. */
 
 import { DEMONS, type Demon, SYZYGIES, type Syzygy, current } from "./model";
-import { PHASES } from "../config";
+import { CROSSING_PHASES } from "../config";
 
 function assertCycles(c: number): number {
   if (!Number.isInteger(c)) {
@@ -28,13 +28,13 @@ function smooth(x: number): number {
   return u * u * (3 - 2 * u);
 }
 
-export function window(t: number, k: number, n = PHASES, fade = 0.2): number {
+export function window(t: number, k: number, n = CROSSING_PHASES, fade = 0.2): number {
   const u = (((t * n - k) % n) + n) % n;
   if (u >= 1.0) return 0.0;
   return smooth(u / fade) * smooth((1.0 - u) / fade);
 }
 
-export function local(t: number, k: number, n = PHASES): number {
+export function local(t: number, k: number, n = CROSSING_PHASES): number {
   const u = (((t * n - k) % n) + n) % n;
   return u < 1.0 ? u : 0.0;
 }
@@ -111,12 +111,12 @@ export class Schedule {
     const dominant = rng.choice(SYZYGIES);
     const lesser = rng.sample(
       DEMONS.filter((d) => !d.syzygetic),
-      PHASES - 1,
+      CROSSING_PHASES - 1,
     );
     const domDemon = DEMONS.find(
       (d) => d.pair[0] === dominant[0] && d.pair[1] === dominant[1],
     )!;
-    lesser.splice(rng.int(PHASES), 0, domDemon);
+    lesser.splice(rng.int(CROSSING_PHASES), 0, domDemon);
     return new Schedule(dominant, lesser);
   }
 }

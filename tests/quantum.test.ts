@@ -9,12 +9,12 @@ import displayWgsl from "../src/gpu/shaders/swarm_display.wgsl?raw";
 import engineSrc from "../src/gpu/swarmEngine.ts?raw";
 import {
   DEFAULTS,
-  OBSERVE_SOFT,
+  QUANTUM_OBSERVE_SOFT,
   QUANTUM_BOUND,
   QUANTUM_GROUND,
   QUANTUM_SMEAR_CELLS,
   QUANTUM_STATES,
-  SHOT_PHOTONS,
+  QUANTUM_SHOT_PHOTONS,
 } from "../src/config";
 
 const anchor = (zone: number, diveTarget = false): ZoneAnchor =>
@@ -91,7 +91,7 @@ describe("quantum display (GPU): only where particles are drawn changes, never w
 
   it("mirrors the quantum constants from config, and names the anchor weight field", () => {
     expect(Number(/const QUANTUM_STATES: u32 = (\d+)u/.exec(stepWgsl)![1])).toBe(QUANTUM_STATES);
-    expect(Number(/const OBSERVE_SOFT: f32 = ([0-9.]+)/.exec(stepWgsl)![1])).toBe(OBSERVE_SOFT);
+    expect(Number(/const QUANTUM_OBSERVE_SOFT: f32 = ([0-9.]+)/.exec(stepWgsl)![1])).toBe(QUANTUM_OBSERVE_SOFT);
     expect(stepWgsl).toMatch(/struct ZoneAnchorGpu \{[^}]*\bw: f32/);
   });
 
@@ -111,6 +111,6 @@ describe("quantum display (GPU): only where particles are drawn changes, never w
   it("is on by default, with a real smear and photon budget", () => {
     expect(DEFAULTS.quantum).toBe(true);
     expect(QUANTUM_SMEAR_CELLS).toBeGreaterThan(0);
-    expect(SHOT_PHOTONS).toBeGreaterThan(0);
+    expect(QUANTUM_SHOT_PHOTONS).toBeGreaterThan(0);
   });
 });

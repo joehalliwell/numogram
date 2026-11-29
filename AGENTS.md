@@ -8,6 +8,10 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Where things stand
 - **Every tuning knob lives in `src/config.ts`** (grouped by subsystem). Add new knobs there, not
   in the module that uses them. WGSL cannot import it: mirror and test (see `CHAMBER_OVERSCAN`).
+- **Per-segment settings live in `SEGMENTS`** (beats, stage angle, regime, insight): never add a
+  parallel per-segment array. Loop timing (`LOOP_BEATS`, `LOOP_SECONDS`, `SEG_BOUNDS`, `SEG_HOLDS`) is
+  derived from it; don't hand-edit derived values. Names: subsystem prefix + unit suffix
+  (`_BEATS`, `_SECONDS`, `_FRAC`, `_PX`, `_CELLS`).
 - **Never restate values in docs or comments** (this file, `.plex/notes.md`, config comments): name
   the constant and say what it does, its units and direction ("higher = heavier"). Restated values
   go stale.
@@ -15,7 +19,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
 - Live dev server: `just dev`; tests: `just test` (Vitest unit + WGSL static hygiene tests);
   production check: `just build` (`tsc --noEmit && vite build`).
-- Loop & pacing: `LOOP_SECONDS` = `LOOP_BEATS` at `BPM`, an exact number of frames at `TARGET_FPS`;
+- Loop & pacing: `LOOP_SECONDS` = `LOOP_BEATS` at `BPM`, an exact number of frames at `FPS`;
   one dive per Time-Circuit zone, closing `[7, 5, 1]` over `SEG_BEATS`. Inside each 8-bar cycle:
   Bar 1 stiff spring settle + gain ramp to full + whole-system sprouting → Bars 2–7 atrophy elsewhere
   + open multi-generation crisis recursion on the active node + early peripheral tracking
@@ -69,7 +73,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Fold each note cleanly (Test First), verify `just test && just build`, and report concisely so he
   can refresh and check.
 - Overlay taste, in brief: allusive rather than explanatory, plain rather than Hollywood, one
-  orange (`ORANGE_CSS`), opaque and aliased, hairline, lower case with space-separated fields, each one
+  accent colour (`ACCENT`), opaque and aliased, hairline, lower case with space-separated fields, each one
   underscore-joined segment (`segment` when building a multi-word field, `overlayCase` at draw time), labels in the screen plane, larger rather than smaller.
   The full rules are in `.plex/notes.md` §1.
 

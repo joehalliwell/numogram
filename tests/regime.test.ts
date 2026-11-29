@@ -10,7 +10,7 @@ import {
   REGIMES,
   SEG_BEATS,
   SEG_BOUNDS,
-  SWOOP_BEATS,
+  DIVE_BEATS,
 } from "../src/config";
 
 const KEYS: (keyof Regime)[] = ["whorl", "speed", "pull", "spread"];
@@ -21,7 +21,7 @@ describe("per-segment regimes: each world is made of a different material", () =
   it("is held exactly through the body of each segment (Bars 2-7)", () => {
     SEG_BEATS.forEach((len, s) => {
       const start = SEG_BOUNDS[s] * LOOP_BEATS;
-      for (const b of [REGIME_SETTLE_BEATS + 0.01, len / 2, len - SWOOP_BEATS - 0.01]) {
+      for (const b of [REGIME_SETTLE_BEATS + 0.01, len / 2, len - DIVE_BEATS - 0.01]) {
         expect(regimeAt(beatT(start + b))).toEqual(REGIMES[s]);
       }
     });
@@ -42,7 +42,7 @@ describe("per-segment regimes: each world is made of a different material", () =
       const span = Math.max(...REGIMES.map((r) => r[k])) - Math.min(...REGIMES.map((r) => r[k]));
       // a smoothstep over SWOOP+SETTLE beats: peak slope 1.5 / window
       const frameBeats = LOOP_BEATS / FRAMES;
-      const maxStep = (1.5 * span * frameBeats) / (SWOOP_BEATS + REGIME_SETTLE_BEATS) + 1e-9;
+      const maxStep = (1.5 * span * frameBeats) / (DIVE_BEATS + REGIME_SETTLE_BEATS) + 1e-9;
       for (let f = 0; f < FRAMES; f++) {
         const a = regimeAt(f / FRAMES)[k];
         const b = regimeAt(((f + 1) % FRAMES) / FRAMES)[k];
@@ -65,7 +65,7 @@ describe("per-segment regimes: each world is made of a different material", () =
       expect(frame.regime).toEqual(regimeAt(t));
       // Bars 2-7 only: the Bar 8 coil (last 3.5 beats + the dive) always restores full suction
       const toEnd = Math.min(...ends.map((e) => e - t * LOOP_BEATS).filter((d) => d >= 0));
-      if (frame.targetPull && frame.wormhole === null && toEnd > SWOOP_BEATS + 3.5) {
+      if (frame.targetPull && frame.wormhole === null && toEnd > DIVE_BEATS + 3.5) {
         expect(frame.targetPull.strength).toBeLessThanOrEqual(frame.regime.pull + 1e-9);
       }
     }

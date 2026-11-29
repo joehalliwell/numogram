@@ -12,14 +12,14 @@ import {
   PHRASE_BEATS,
   SEG_BOUNDS,
   SEG_HOLDS,
-  SWOOP_BEATS,
+  DIVE_BEATS,
 } from "../src/config";
 
 describe("140 BPM 32-beat macro cycle engine & visual beat lock", () => {
   it("runs at 140 BPM over 112 beats (48s = 1440 exact frames) with 32-beat macro cycles and 1-beat dives", () => {
     expect(BPM).toBe(140);
     expect(PHRASE_BEATS).toBe(32);
-    expect(SWOOP_BEATS).toBe(1);
+    expect(DIVE_BEATS).toBe(1);
     expect(LOOP_BEATS).toBe(112);
     expect(BEAT_SECONDS).toBeCloseTo(60 / 140, 8);
     expect(EIGHTH_SECONDS).toBeCloseTo(30 / 140, 8);
@@ -40,12 +40,12 @@ describe("140 BPM 32-beat macro cycle engine & visual beat lock", () => {
       const segBeats = (SEG_BOUNDS[i + 1] - SEG_BOUNDS[i]) * LOOP_BEATS;
       if (i > 0) expect(segBeats).toBeCloseTo(PHRASE_BEATS, 6);
       const swoopBeats = (1 - SEG_HOLDS[i]) * segBeats;
-      expect(swoopBeats).toBeCloseTo(SWOOP_BEATS, 6);
+      expect(swoopBeats).toBeCloseTo(DIVE_BEATS, 6);
       const launchBeat =
         (SEG_BOUNDS[i] + SEG_HOLDS[i] * (SEG_BOUNDS[i + 1] - SEG_BOUNDS[i])) * LOOP_BEATS;
       expect(launchBeat).toBeCloseTo(Math.round(launchBeat), 6);
       // Every dive launches exactly 1 beat before segment end (Bar 8 Beat 4 -> Bar 1 Beat 1)
-      expect(Math.round(SEG_BOUNDS[i + 1] * LOOP_BEATS - launchBeat)).toBe(SWOOP_BEATS);
+      expect(Math.round(SEG_BOUNDS[i + 1] * LOOP_BEATS - launchBeat)).toBe(DIVE_BEATS);
     }
   });
 

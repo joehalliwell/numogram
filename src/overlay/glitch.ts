@@ -3,7 +3,7 @@
 import { hnoise } from "../core/anim";
 import { ramp } from "../core/droste";
 import type { SceneFrame, ZoneAnchor, ZoneMeasurement } from "../core/types";
-import { ACTIVE_MIN_R, MIN_OVERLAY_GAIN, ROLE_MIN, ROLE_SIZE } from "../config";
+import { ACTIVE_MIN_R, OVERLAY_MIN_GAIN, TEXT_MIN, TEXT_SIZE } from "../config";
 
 export interface GlitchState {
   readonly conf: number;
@@ -91,7 +91,7 @@ export function computeReticle(
   const numeralA = isActive
     ? a.alpha * ramp(r, 0.004, 0.012)
     : a.alpha * (1 - ramp(r, 0.14, 0.34)) * ramp(r, 0.004, 0.012);
-  const showZone = rawSize >= ROLE_MIN.zone && numeralA >= 0.35;
+  const showZone = rawSize >= (TEXT_MIN.zone ?? 0) && numeralA >= 0.35;
   const lockLevel = Math.max(0, Math.min(1, a.lockLevel ?? 0));
   // Snappy targeting bracket: snaps in wide (3.2x) and slams shut onto the rim (*bam*)
   const hunt = 0.14 * Math.sin(Math.PI * 2.0 * lockLevel) * (1 - lockLevel);
@@ -105,7 +105,7 @@ export function computeReticle(
     cy,
     halfBox,
     zoneLabel: showZone ? String(g.label) : null,
-    zoneLabelSize: ROLE_SIZE.zone,
+    zoneLabelSize: TEXT_SIZE.zone,
     zoneLabelAlpha: showZone ? 1.0 : 0.0,
     lockLevel,
     targetBracketHalf,
@@ -114,19 +114,19 @@ export function computeReticle(
 }
 
 /**
- * Whether the analysis overlay holds lock this frame. Lost below MIN_OVERLAY_GAIN, at preamp
+ * Whether the analysis overlay holds lock this frame. Lost below OVERLAY_MIN_GAIN, at preamp
  * saturation (>= 2.0), and while the camera punches through the singularity (Phase B,
  * wormhole zoomRatio > 1): the detector cannot hold a target it is passing through.
  */
 export function overlayLocked(frame: Pick<SceneFrame, "signalGain" | "wormhole">): boolean {
-  if (frame.signalGain < MIN_OVERLAY_GAIN || frame.signalGain >= 2.0) return false;
+  if (frame.signalGain < OVERLAY_MIN_GAIN || frame.signalGain >= 2.0) return false;
   return !(frame.wormhole && frame.wormhole.kind === "dive" && frame.wormhole.zoomRatio > 1.0);
 }
 
 /**
  * Resolves all active reticles for a frame, keeping any active dive-target reticle
  * visible until the inset matching zone locks its own reticle and numeral.
- * Hides all reticles & zone numerals when signalGain is below MIN_OVERLAY_GAIN or saturated (>= 2.0).
+ * Hides all reticles & zone numerals when signalGain is below OVERLAY_MIN_GAIN or saturated (>= 2.0).
  */
 export function resolveReticles(
   zones: readonly ZoneMeasurement[],
@@ -137,7 +137,7 @@ export function resolveReticles(
   locked = true,
 ): ResolvedReticle[] {
   // With the overlay unlocked (low/saturated gain, punch-through) only the active zone stays on screen
-  const overlayOn = locked && signalGain >= MIN_OVERLAY_GAIN && signalGain < 2.0;
+  const overlayOn = locked && signalGain >= OVERLAY_MIN_GAIN && signalGain < 2.0;
   const candidates: ResolvedReticle[] = [];
   const takenOver = new Set<number>();
 
