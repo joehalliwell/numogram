@@ -154,6 +154,8 @@ export interface Regime {
   readonly shot: number;
   /** Background non-crisis sprout abundance multiplier (0 = barren, higher = denser). */
   readonly sprouts: number;
+  /** Kick-pump visual gain and swarm perturbation intensity multiplier (0 = calm, higher = harder thump). */
+  readonly pump: number;
 }
 
 /** Camera roll servo state (radians): physical roll, the servo's square-up goal, engagement 0..1. */

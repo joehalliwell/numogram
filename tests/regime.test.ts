@@ -15,7 +15,7 @@ import {
   DIVE_BEATS,
 } from "../src/config";
 
-const KEYS: (keyof Regime)[] = ["whorl", "speed", "pull", "spread", "smear", "shot", "sprouts"];
+const KEYS: (keyof Regime)[] = ["whorl", "speed", "pull", "spread", "smear", "shot", "sprouts", "pump"];
 const beatT = (b: number) => b / LOOP_BEATS;
 const FRAMES = LOOP_FRAMES;
 // The lore's worlds: segment s lands in the zone the previous dive passed through

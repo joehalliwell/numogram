@@ -22,6 +22,7 @@ function mix(a: Regime, b: Regime, w: number): Regime {
     smear: a.smear + (b.smear - a.smear) * w,
     shot: a.shot + (b.shot - a.shot) * w,
     sprouts: a.sprouts + (b.sprouts - a.sprouts) * w,
+    pump: a.pump + (b.pump - a.pump) * w,
   };
 }
 

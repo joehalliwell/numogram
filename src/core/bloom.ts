@@ -446,27 +446,38 @@ function kickPumpLfo(globalBeats: number): number {
 
 /**
  * Non-random visual gain pump locked to the zone's kick pattern, modulated by a slow cosine LFO
- * of KICK_PUMP_BARS bars starting at exact zero on Beat 1 (globalBeats = 0).
+ * of KICK_PUMP_BARS bars starting at exact zero on Beat 1 (globalBeats = 0), scaled by the scene's
+ * pump intensity (`regime.pump`).
  */
-export function kickPump(globalBeats: number, loopBeat: number, zone: number): number {
-  const lfo = kickPumpLfo(globalBeats);
-  if (lfo <= 1e-9) return 1.0;
+export function kickPump(
+  globalBeats: number,
+  loopBeat: number,
+  zone: number,
+  intensity = 1.0,
+): number {
+  const depth = kickPumpLfo(globalBeats) * Math.max(0, intensity);
+  if (depth <= 1e-9) return 1.0;
   const hit = recentKick(loopBeat, zone);
   const env = hit ? Math.exp((-hit.dtBeats * (60 / BPM)) / KICK_PUMP_DECAY) * hit.vel : 0;
-  return 1 + lfo * (KICK_PUMP_BOOST * env - KICK_PUMP_DIP * (1 - env));
+  return 1 + depth * (KICK_PUMP_BOOST * env - KICK_PUMP_DIP * (1 - env));
 }
 
 /**
- * Kick onset impulse in [0, 1] for perturbing the particle swarm on the exact frame a kick hits,
- * scaled by the same KICK_PUMP_BARS LFO (0 at globalBeats = 0 and between kicks).
+ * Kick onset impulse for perturbing the particle swarm on the exact frame a kick hits, scaled by
+ * the KICK_PUMP_BARS LFO and the scene's pump intensity (`regime.pump`).
  */
-export function kickImpulse(globalBeats: number, loopBeat: number, zone: number): number {
-  const lfo = kickPumpLfo(globalBeats);
-  if (lfo <= 1e-9) return 0;
+export function kickImpulse(
+  globalBeats: number,
+  loopBeat: number,
+  zone: number,
+  intensity = 1.0,
+): number {
+  const depth = kickPumpLfo(globalBeats) * Math.max(0, intensity);
+  if (depth <= 1e-9) return 0;
   const hit = recentKick(loopBeat, zone);
   if (!hit) return 0;
   const frameBeats = (BPM / 60) / FPS;
-  return hit.dtBeats < frameBeats ? lfo * hit.vel : 0;
+  return hit.dtBeats < frameBeats ? depth * hit.vel : 0;
 }
 
 export interface Sprout {
@@ -2334,11 +2345,11 @@ export class BloomScene implements Scene {
     const globalBeats = Math.max(0, loopCount) * LOOP_BEATS + t * LOOP_BEATS;
     const worldZ = this.worldZoneOfSeg(seg);
     const pump = this.gainFlicker
-      ? kickPump(globalBeats, t * LOOP_BEATS, worldZ)
+      ? kickPump(globalBeats, t * LOOP_BEATS, worldZ, regime.pump)
       : 1.0;
     const kickImp =
       this.gainFlicker && !inBoot && g <= 0.0
-        ? kickImpulse(globalBeats, t * LOOP_BEATS, worldZ)
+        ? kickImpulse(globalBeats, t * LOOP_BEATS, worldZ, regime.pump)
         : 0.0;
     const climaxG = climaxGain(
       beatsToLaunch,

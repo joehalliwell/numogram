@@ -627,6 +627,12 @@ describe("bloom garden and scene", () => {
     const fFlk = flk.buildFrame(tKick, Math.round(tKick * LOOP_FRAMES), 16 / 9, 0, false);
     expect(fCalm.kickImpulse).toBe(0);
     expect(fFlk.kickImpulse).toBeGreaterThan(0.5);
+
+    // Scene intensity multiplier scales both visual gain pump and swarm kick impulse
+    expect(kickPump(half, 8, 1, 0)).toBe(1.0);
+    expect(kickImpulse(half, 8, 1, 0)).toBe(0);
+    expect(kickPump(half, 8, 1, 0.3) - 1).toBeLessThan(kickPump(half, 8, 1, 1.0) - 1);
+    expect(kickImpulse(half, 8, 1, 0.3)).toBeCloseTo(kickImpulse(half, 8, 1, 1.0) * 0.3, 9);
   });
 
   it("keeps whole and sprout counts within GPU staging caps across all dive phases", () => {

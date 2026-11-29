@@ -30,6 +30,7 @@ describe("zone environments: keyed by the zone a world lands in", () => {
       expect(ZONES[z].regime.smear).toBeGreaterThan(0);
       expect(ZONES[z].regime.shot).toBeGreaterThan(0);
       expect(ZONES[z].regime.sprouts).toBeGreaterThanOrEqual(0);
+      expect(ZONES[z].regime.pump).toBeGreaterThanOrEqual(0);
     }
   });
 
