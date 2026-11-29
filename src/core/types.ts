@@ -175,6 +175,8 @@ export interface Segment {
 
 /** Per-zone rhythmic subtraction profile (see ZONES in config.ts). */
 export interface GrooveProfile {
+  /** Whether the continuous building sawtooth drone sounds in this zone. */
+  readonly drone: boolean;
   /** Kick presence: straight 4-on-the-floor, dropped out mid-world (none), or 4/4 signal dropouts. */
   readonly kick: "four" | "none" | "dropout";
   /** Bass treatment of the main pattern: full, dark (extra low-passed), muted, or signal dropouts. */

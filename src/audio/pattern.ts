@@ -542,6 +542,11 @@ export function impulseResponse(
   return out;
 }
 
+/** Whether the continuous sawtooth drone is active in the world playing at `beat`. */
+export function droneActive(beat: number, zone = worldZone(beat)): boolean {
+  return envOf(zone).groove.drone;
+}
+
 /**
  * Drone drive in [0, 1]: rests through the intro, builds through the 8-bar phrase to a peak at
  * the dive, then cuts to rest on the landing: a new universe. Continuous everywhere else.

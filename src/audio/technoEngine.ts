@@ -144,6 +144,7 @@ import type { Itinerary } from "../core/itinerary";
 import type { Acoustic } from "../core/types";
 import {
   DRONE_HZ,
+  droneActive,
   droneDrive,
   droneHz,
   impulseResponse,
@@ -265,6 +266,7 @@ export class TechnoEngine {
   private droneLevel: GainNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
   private droneOscs: OscillatorNode[] = [];
+  private droneOn = true;
   private space: Space | null = null;
   private bass: {
     saw: OscillatorNode;
@@ -610,12 +612,15 @@ export class TechnoEngine {
   private resetDrone(loopSec: number): void {
     if (!this.ctx || !this.droneLevel || !this.droneFilter) return;
     const now = this.ctx.currentTime;
-    const v = droneVoicing(droneDrive(loopSec / BEAT_SECONDS));
+    const beat = loopSec / BEAT_SECONDS;
+    const z = this.zoneAt(Math.floor(loopSec / EIGHTH_SECONDS));
+    const v = droneVoicing(droneDrive(beat));
+    this.droneOn = droneActive(beat, z);
     this.droneLevel.gain.cancelScheduledValues(now);
-    this.droneLevel.gain.setValueAtTime(v.level, now);
+    this.droneLevel.gain.setValueAtTime(this.droneOn ? v.level : 0, now);
     this.droneFilter.frequency.cancelScheduledValues(now);
     this.droneFilter.frequency.setValueAtTime(v.cutoff, now);
-    const hz = droneHz(loopSec / BEAT_SECONDS, this.zoneAt(Math.floor(loopSec / EIGHTH_SECONDS)));
+    const hz = droneHz(beat, z);
     for (const o of this.droneOscs) {
       o.frequency.cancelScheduledValues(now);
       o.frequency.setValueAtTime(hz, now);
@@ -1724,16 +1729,20 @@ export class TechnoEngine {
   private driveDrone(time: number, beat: number, land: boolean): void {
     if (!this.droneLevel || !this.droneFilter) return;
     const v = droneVoicing(droneDrive(beat));
+    const on = droneActive(beat, this.stepZone);
     if (land) {
       const peak = droneVoicing(1);
-      this.droneLevel.gain.linearRampToValueAtTime(peak.level, time);
+      // Only ramp to the dive peak if the world we are leaving actually had the drone sounding
+      this.droneLevel.gain.linearRampToValueAtTime(this.droneOn ? peak.level : 0, time);
       this.droneFilter.frequency.exponentialRampToValueAtTime(peak.cutoff, time);
-      this.droneLevel.gain.setValueAtTime(v.level, time);
+      this.droneLevel.gain.setValueAtTime(on ? v.level : 0, time);
       this.droneFilter.frequency.setValueAtTime(v.cutoff, time);
       for (const o of this.droneOscs) o.frequency.setValueAtTime(droneHz(beat, this.stepZone), time); // new world, new key
+      this.droneOn = on;
       return;
     }
-    this.droneLevel.gain.linearRampToValueAtTime(v.level, time);
+    this.droneOn = on;
+    this.droneLevel.gain.linearRampToValueAtTime(on ? v.level : 0, time);
     this.droneFilter.frequency.exponentialRampToValueAtTime(v.cutoff, time);
   }
 
