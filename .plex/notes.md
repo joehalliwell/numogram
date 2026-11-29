@@ -80,8 +80,9 @@ crisp analysis superimposed.** Two layers, never confused:
   The roll rides that dive's calm variant (no `ROLL_DIVE_TORQUE`), rejoining the
   normal roll at the next launch.
 - **Darkness.** In a snow world the ground darkens into the crisis (`SNOW_CRISIS_DARK`; the overdrive
-  never brightens it, blackout still does). The landing out of it smashes (`SMASH_*`: a boom, a blast and a white-noise splash thrown
-  into the score's dub echo, weighted by that world's snow). A visual big bang (radial burst, tiny unfurl) was tried and
+  never brightens it, blackout still does). The landing out of it smashes (`SMASH_*`: a plosive pressure swell from
+  `SMASH_SWELL_EIGHTHS` early, released on Beat 1 into a boom, a blast and a white-noise splash, on the
+  world bus so the new world's room and echo carry it; weighted by that world's snow). A visual big bang (radial burst, tiny unfurl) was tried and
   looked worse than the ordinary landing.
 - Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the
   true positions. `Tab` → `QUANTUM` (or `?quantum=0`) draws the swarm classically.

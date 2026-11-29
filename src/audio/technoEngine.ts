@@ -135,6 +135,7 @@ import {
   SMASH_BOOM_SECONDS,
   SMASH_LEVEL,
   SMASH_SECONDS,
+  SMASH_SWELL_EIGHTHS,
   KERCHUNK_RATTLE,
   KERCHUNK_SCREECH_HZ,
   KERCHUNK_SCREECH_Q,
@@ -797,10 +798,11 @@ export class TechnoEngine {
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
-      // The bang: a landing out of a snow world smashes, as hard as that world was snowed in
-      if (ev.land) {
-        const leftSnow = envOf(this.leavingZone()).regime.snow;
-        if (leftSnow > 0) this.triggerSmash(this.nextStepTime, leftSnow);
+      // A landing out of a snow world smashes, as hard as that world was snowed in: its swell starts
+      // SMASH_SWELL_EIGHTHS early (still in the dying world) and it releases on the landing
+      if (stepEvent(this.stepIdx + SMASH_SWELL_EIGHTHS).land) {
+        const snow = envOf(this.stepZone ?? worldZone(this.stepIdx / 2)).regime.snow;
+        if (snow > 0) this.triggerSmash(this.nextStepTime, this.nextStepTime + SMASH_SWELL_EIGHTHS * EIGHTH_SECONDS, snow);
       }
       // The ker-chunk starts dragging KERCHUNK_DRAG_EIGHTHS before a landing and seats on it; a straight
       // exit (a cut out of a dying world) has no machinery: it dies in silence
@@ -864,15 +866,6 @@ export class TechnoEngine {
   private zoneAt(e: number): number | undefined {
     if (!this.itinerary) return undefined;
     return this.itinerary.from(this.loop * SEGMENTS.length + segmentOf(e / 2));
-  }
-
-  /** Zone of the world the current eighth's landing leaves (the previous world). */
-  private leavingZone(): number {
-    const total = LOOP_BEATS * 2;
-    const prev = (this.stepIdx - 1 + total) % total;
-    if (!this.itinerary) return worldZone(prev / 2);
-    const w = this.loop * SEGMENTS.length + segmentOf(this.stepIdx / 2);
-    return this.itinerary.from(w - 1);
   }
 
   /** Play `zone`'s motif on the next unscheduled eighth, unless it was the last one announced. */
@@ -2196,17 +2189,46 @@ export class TechnoEngine {
   }
 
   /**
-   * Smash: an explosion bringing a new universe into being. A driven sub boom dropping in pitch
+   * Smash: an explosion bringing a new universe into being, plosive: a pressure swell (sub rising, air
+   * opening) from `start` that peaks and cuts on `time` (the landing), where it releases a driven sub boom dropping in pitch
    * (SMASH_BOOM_HZ), a short noise blast whose low-pass slams open and rolls away (SMASH_BLAST_HZ),
    * and a big splash of white noise tailing down over SMASH_SECONDS. All scaled by SMASH_LEVEL and
    * the left world's snow (`weight`).
    */
-  private triggerSmash(time: number, weight: number): void {
+  private triggerSmash(start: number, time: number, weight: number): void {
     if (!this.ctx || !this.noiseBuf) return;
     const ctx = this.ctx;
     const out = ctx.createGain();
     out.gain.value = SMASH_LEVEL * weight;
     this.route(out, "smash");
+
+    // Swell: the pressure building, a sub rising into the boom and air opening up, cut dead on the hit
+    const swellSub = ctx.createOscillator();
+    swellSub.type = "sine";
+    swellSub.frequency.setValueAtTime(SMASH_BOOM_HZ[1], start);
+    swellSub.frequency.exponentialRampToValueAtTime(SMASH_BOOM_HZ[0], time);
+    const swellAir = ctx.createBufferSource();
+    swellAir.buffer = this.noiseBuf;
+    swellAir.loop = true;
+    const swellLp = ctx.createBiquadFilter();
+    swellLp.type = "lowpass";
+    swellLp.frequency.setValueAtTime(200, start);
+    swellLp.frequency.exponentialRampToValueAtTime(7000, time);
+    const swellAirGain = ctx.createGain();
+    swellAirGain.gain.value = 0.5;
+    const swellEnv = ctx.createGain();
+    swellEnv.gain.setValueAtTime(0.0001, start);
+    swellEnv.gain.exponentialRampToValueAtTime(1.0, time);
+    swellEnv.gain.linearRampToValueAtTime(0.0001, time + 0.012);
+    swellSub.connect(swellEnv);
+    swellAir.connect(swellLp);
+    swellLp.connect(swellAirGain);
+    swellAirGain.connect(swellEnv);
+    swellEnv.connect(out);
+    swellSub.start(start);
+    swellSub.stop(time + 0.03);
+    swellAir.start(start);
+    swellAir.stop(time + 0.03);
 
     // Boom: a sine dropping through the sub, driven for grit
     const boomT = SMASH_BOOM_SECONDS;

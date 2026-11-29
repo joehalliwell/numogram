@@ -5,7 +5,9 @@ import { zoneWhere } from "./zoneFlags";
 
 const STRAIGHT = zoneWhere((e) => e.straight === true);
 const SNOW = zoneWhere((e) => e.regime.snow > 0);
-import { KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS } from "../src/config";
+import { BPM, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_SWELL_EIGHTHS } from "../src/config";
+
+const EIGHTH = 30 / BPM;
 
 /**
  * A strict stand-in for Web Audio: every call the engine makes is checked the way a browser checks it
@@ -265,7 +267,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     expect(landings).not.toContain(landingBeat(2)); // the cut out of the straight world does not
   });
 
-  it.skipIf(SNOW === undefined)("smashes on a landing out of a snow world, and on no other", async () => {
+  it.skipIf(SNOW === undefined)("smashes on a landing out of a snow world (its swell SMASH_SWELL_EIGHTHS early), and on no other", async () => {
     const fake = new FakeContext();
     g.window = {
       AudioContext: function () {
@@ -287,11 +289,12 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     engine.setItinerary(itin);
     engine.setMuted(false);
     const smashes: number[] = [];
-    const eng = engine as unknown as { triggerSmash: (t: number, w: number) => void; stepIdx: number };
+    const eng = engine as unknown as { triggerSmash: (t: number, land: number, w: number) => void; stepIdx: number };
     const orig = eng.triggerSmash.bind(engine);
-    eng.triggerSmash = (t: number, w: number) => {
-      smashes.push(eng.stepIdx / 2);
-      orig(t, w);
+    eng.triggerSmash = (t: number, land: number, w: number) => {
+      expect(land - t).toBeCloseTo(SMASH_SWELL_EIGHTHS * EIGHTH, 9); // swells for SMASH_SWELL_EIGHTHS, hits on the landing
+      smashes.push((eng.stepIdx + SMASH_SWELL_EIGHTHS) / 2); // the beat it hits on
+      orig(t, land, w);
     };
     expect(await engine.start(0)).toBe(true);
     for (let t = 0; t < LOOP_SECONDS; t += 0.02) {

@@ -373,7 +373,9 @@ export const BIG_VERB_LOW_CUT_HZ = 110; // ...and the high-pass on its return (k
 export const KERCHUNK_LEVEL = 0.6; // overall peak gain
 // ── Smash: an explosion bringing a new universe into being, on a landing out of a snow world ──
 // (scaled by its snow): a sub boom, a short blast of noise rolling away, and a big white-noise splash tailing down;
-// short, and thrown into the score's dub echo (SCORE_ECHO_SENDS) so it repeats away
+// on the world bus (the new world's own birth: its room and dub echo, ungated by the swarm), plosive:
+// a pressure swell from SMASH_SWELL_EIGHTHS before the landing, released on Beat 1
+export const SMASH_SWELL_EIGHTHS = 2; // how far ahead of the landing the swell starts (eighths)
 export const SMASH_LEVEL = 0.45; // overall peak gain
 export const SMASH_SECONDS = 2.5; // the splash's tail to silence (s): longer = a bigger splash
 export const SMASH_BOOM_HZ = [85, 22] as const; // the boom's pitch drop, start and end (Hz); it punches in from above the start
@@ -470,14 +472,14 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
  */
 export const VOICE_BUS = {
   stab: "lab", servo: "lab", metronome: "lab",
-  drone: "score", kick: "score", hat: "score", smash: "score", snare: "score", bass: "score", reese: "score", micro: "score", chord: "score",
-  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone",
+  drone: "score", kick: "score", hat: "score", snare: "score", bass: "score", reese: "score", micro: "score", chord: "score",
+  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone", smash: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05 } as const; // zone voices' room sends, scaled by the world's roomMix
-export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3 } as const; // zone voices' sends into the world's dub echo
-export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, smash: 0.8, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
-export const SCORE_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND, smash: 0.6 } as const; // rhythm track's sends into its own dub echo
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05, smash: 0.8 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3, smash: 0.6 } as const; // zone voices' sends into the world's dub echo
+export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
+export const SCORE_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND } as const; // rhythm track's sends into its own dub echo
 export const SCORE_SWARM_CUTOFF_HZ = [180, 18500] as const; // music (score) bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)
 export const SCORE_SWARM_GAIN_CURVE = 1.0; // exponent shaping the music bus gain ramp with swarm gain (higher = stays quiet longer)
 export const SCORE_SWARM_TAU = 0.035; // smoothing time constant for the music bus swarm-gain gate (s)
