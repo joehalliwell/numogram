@@ -281,9 +281,9 @@ export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
 // ── Audio servo whine (the roll stabilization servo working) ──────────────────────────────────
 export const WHINE_HZ = [160, 260] as const; // every servo motor's pitch at no effort and at full effort (swept exponentially)
 export const WHINE_EFFORT_FULL = 0.25; // servo effort (engagement x error, rad) at which the whine is loudest and highest
-export const WHINE_LEVEL = 0.065; // whine peak gain
+export const WHINE_LEVEL = 0.0845; // whine peak gain
 export const PAN_EFFORT_FULL = 0.04; // pan tracking error (viewport heights) at which a pan servo is loudest and highest
-export const PAN_WHINE_LEVEL = 0.0455; // pan servo whine peak gain
+export const PAN_WHINE_LEVEL = 0.0592; // pan servo whine peak gain
 export const MOTOR_STEREO = { roll: 0, panX: -0.45, panY: 0.45 } as const; // where each servo motor sits in the stereo field
 export const MOTOR_FILTER_HZ = [380, 650] as const; // heavy low-pass on every servo motor: at no effort and full effort
 export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 dB/octave)
