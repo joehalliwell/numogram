@@ -3,7 +3,7 @@ import { ZONES, ZONE_DEFAULT, envOf, scoreAcousticOf } from "../src/config";
 import { regimeAt } from "../src/core/regime";
 import { ROUTE } from "../src/core/droste";
 import { SEG_BEATS, LOOP_BEATS, DIVE_BEATS, REGIME_SETTLE_BEATS } from "../src/config";
-import { breathLine, breathSwell, bubbleAt, buzzGate, eyeFall, tchAt, entryVoice, scoreAcoustic, worldAcoustic, worldZone } from "../src/audio/pattern";
+import { breathLine, breathSwell, bubbleAt, buzzGate, eyeFall, hooverAt, tchAt, entryVoice, scoreAcoustic, worldAcoustic, worldZone } from "../src/audio/pattern";
 
 const starts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
 const loreZone = (seg: number) => ROUTE[(seg + SEG_BEATS.length - 1) % SEG_BEATS.length];
@@ -110,6 +110,25 @@ describe("zone environments: keyed by the zone a world lands in", () => {
     expect(heard.buzz).toBeGreaterThan(0);
     expect(heard.eye).toBeGreaterThan(0);
     expect(heard.tch).toBeGreaterThan(0);
+  });
+
+  it("stabs the hoover only in a hoover world, on the eighth grid, never through the dive", () => {
+    let heard = 0;
+    for (let e = 0; e < LOOP_BEATS * 2; e++) {
+      const b = e / 2;
+      const seg = starts.findIndex((s0, i) => b >= s0 && b < starts[i + 1]);
+      for (let z = 0; z < 10; z++) {
+        const h = hooverAt(e, z);
+        if (!h) continue;
+        expect(entryVoice(b, z)).toBe("hoover");
+        expect(b).toBeLessThan(starts[seg + 1] - DIVE_BEATS);
+        expect(Number.isFinite(h.semis)).toBe(true);
+        expect(h.vel).toBeGreaterThan(0);
+        expect(h.vel).toBeLessThanOrEqual(1);
+        heard++;
+      }
+    }
+    expect(heard).toBeGreaterThan(0);
   });
 
   it("breathes only in a breath world: one held note per bar, finite, repeating every 4 bars", () => {

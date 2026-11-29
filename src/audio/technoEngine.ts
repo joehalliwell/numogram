@@ -39,6 +39,15 @@ import {
   DEEP_HUM_FORMANTS_HZ,
   DEEP_HUM_LEVEL,
   BUZZ_FLOOR,
+  HOOVER_CUTOFF_HZ,
+  HOOVER_DECAY,
+  HOOVER_DETUNE,
+  HOOVER_DRIVE,
+  HOOVER_LEVEL,
+  HOOVER_OCTAVES,
+  HOOVER_SAG,
+  HOOVER_WHOOP,
+  HOOVER_WHOOP_TIME,
   BUZZ_LEVEL,
   BUZZ_OCTAVES,
   BUZZ_Q,
@@ -128,6 +137,7 @@ import {
   phraseProgress,
   bubbleAt,
   buzzGate,
+  hooverAt,
   eyeFall,
   tchAt,
   breathLine,
@@ -228,6 +238,7 @@ export class TechnoEngine {
   private bassLastHz = 0;
   private kerchunks = 0; // seeds each landing's drag (deterministic, never the same twice running)
   private groanCurve: Float32Array<ArrayBuffer> | null = null;
+  private hooverCurve: Float32Array<ArrayBuffer> | null = null;
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
@@ -684,6 +695,8 @@ export class TechnoEngine {
       this.driveHum(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveEye(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveBreath(this.nextStepTime, this.stepIdx / 2, ev.land);
+      const hoover = hooverAt(this.stepIdx, this.stepZone);
+      if (hoover) this.triggerHoover(this.nextStepTime, this.stepIdx / 2, hoover.semis, hoover.vel);
       if (klaxonAt(this.stepIdx, this.stepZone)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
@@ -903,6 +916,49 @@ export class TechnoEngine {
     }
     if (jump) this.breath.breathBp.frequency.setValueAtTime(hz * 2, time);
     else this.breath.breathBp.frequency.setTargetAtTime(hz * 2, time, BREATH_GLIDE);
+  }
+
+  /**
+   * A dark hoover stab: a wide detuned saw stack plus a sub-octave saw, whooping up into the note and
+   * sagging as it releases, through drive and a closing low-pass.
+   */
+  private triggerHoover(time: number, beat: number, semis: number, vel: number): void {
+    if (!this.ctx || !this.space) return;
+    const ctx = this.ctx;
+    const hz = droneHz(beat, this.stepZone) * 2 ** (HOOVER_OCTAVES + semis / 12);
+    const end = time + HOOVER_DECAY;
+    const bus = ctx.createGain();
+    bus.gain.value = 0.22;
+    const d = HOOVER_DETUNE;
+    for (const [mult, cents] of [[1, -d], [1, -d / 2], [1, 0], [1, d / 2], [1, d], [0.5, 0]] as const) {
+      const o = ctx.createOscillator();
+      o.type = "sawtooth";
+      o.detune.value = cents;
+      const f = hz * mult;
+      o.frequency.setValueAtTime(f * 2 ** (-HOOVER_WHOOP / 12), time);
+      o.frequency.exponentialRampToValueAtTime(f, time + HOOVER_WHOOP_TIME);
+      o.frequency.setValueAtTime(f, time + HOOVER_DECAY * 0.45);
+      o.frequency.exponentialRampToValueAtTime(f * 2 ** (-HOOVER_SAG / 12), end);
+      o.connect(bus);
+      o.start(time);
+      o.stop(end + 0.02);
+    }
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = (this.hooverCurve ??= makeDriveCurve(HOOVER_DRIVE));
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.Q.value = 3;
+    lp.frequency.setValueAtTime(HOOVER_CUTOFF_HZ[0], time);
+    lp.frequency.exponentialRampToValueAtTime(HOOVER_CUTOFF_HZ[1], end);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(HOOVER_LEVEL * vel, time + 0.006);
+    env.gain.setValueAtTime(HOOVER_LEVEL * vel, time + HOOVER_DECAY * 0.45);
+    env.gain.exponentialRampToValueAtTime(0.0001, end);
+    bus.connect(shaper);
+    shaper.connect(lp);
+    lp.connect(env);
+    this.route(env, "hoover");
   }
 
   /**

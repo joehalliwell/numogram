@@ -138,6 +138,24 @@ export function breathSwell(beat: number): number {
   return Math.sin((Math.PI * segAt(beat).x) / 16) ** 2;
 }
 
+/**
+ * Hoover stabs on the eighth grid: Beat 1 and the and-of-3 every bar (rigidly metric, syncopated),
+ * plus a pickup on 4.5 every fourth bar that drops to the flat seven below. Semitones above the
+ * world's root.
+ */
+const HOOVER_BAR: readonly ([number, number] | null)[] = [[0, 1], null, null, null, null, [0, 0.85], null, null];
+const HOOVER_PICKUP: [number, number] = [-2, 0.75];
+
+export function hooverAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): { semis: number; vel: number } | null {
+  const beat = wrap(e, LOOP_BEATS * 2) / 2;
+  const { x, live } = inWorld(beat);
+  if (entryVoice(beat, zone) !== "hoover" || !live) return null;
+  const i = Math.round(x * 2) % 8;
+  const bar = Math.floor(x / 4);
+  const hit = i === 7 && bar % 4 === 3 ? HOOVER_PICKUP : HOOVER_BAR[i];
+  return hit ? { semis: hit[0], vel: hit[1] } : null;
+}
+
 /** The buzz's electro bursts: 5 hits spread over a bar of 16ths, off the downbeat. */
 const BUZZ_HITS = 5;
 

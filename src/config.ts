@@ -90,6 +90,16 @@ export const ZONES: Readonly<Partial<Record<number, ZoneEnv>>> = {
     score: { roomSeconds: 4.5, roomDamp: 0.8, roomMix: 0.45, echoBeats: 1.5, echoFeedback: 0.35, echoToneHz: 700, lowCutHz: 110, highCutHz: 900, wobble: 0.1 },
     voice: "eye",
   },
+  // 4: Mars and the volcanic jungles of the Tak Nma; riverine flow, delta-phase terminal deliria,
+  // malarial nightmares, red-out, rabid predators; "the 'four-four beats' of rigidly metric
+  // dance-music". A frantic, counter-handed, predatory swarm; a hot humid room with heat-haze
+  // wobble; the beat hard, tight and dry (its own score acoustic); dark hoover stabs
+  4: {
+    regime: { whorl: -1.2, speed: 1.7, pull: 1.0, spread: 1.1 },
+    acoustic: { roomSeconds: 2.5, roomDamp: 0.7, roomMix: 0.25, echoBeats: 0.75, echoFeedback: 0.5, echoToneHz: 1500, lowCutHz: 30, highCutHz: 8000, wobble: 0.25 },
+    score: { roomSeconds: 0.6, roomDamp: 0.5, roomMix: 0.08, echoBeats: 0.5, echoFeedback: 0.2, echoToneHz: 3000, lowCutHz: 25, highCutHz: 16000, wobble: 0 },
+    voice: "hoover",
+  },
   8: {
     regime: { whorl: 0.35, speed: 0.3, pull: 0.5, spread: 1.15 },
     acoustic: { roomSeconds: 6.0, roomDamp: 0.88, roomMix: 0.38, echoBeats: 1.0, echoFeedback: 0.5, echoToneHz: 600, lowCutHz: 20, highCutHz: 1300, wobble: 0.7 },
@@ -299,6 +309,15 @@ export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 
 export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
 export const ARP_RESONANCE = 10; // arp filter Q
 
+export const HOOVER_OCTAVES = 2; // the hoover's root above the drone's world root (octaves)
+export const HOOVER_LEVEL = 0.13; // hoover stab peak gain
+export const HOOVER_DETUNE = 24; // spread of its saw stack (cents either side)
+export const HOOVER_WHOOP = 12; // how far below the note each stab whoops up from (semitones)...
+export const HOOVER_WHOOP_TIME = 0.06; // ...and how fast (s)
+export const HOOVER_SAG = 5; // how far it sags as it releases (semitones)
+export const HOOVER_DECAY = 0.34; // stab length (s)
+export const HOOVER_DRIVE = 10; // hardness of its distortion
+export const HOOVER_CUTOFF_HZ = [5200, 700] as const; // its low-pass at the hit and as it closes
 export const BUZZ_OCTAVES = 2; // the buzz cluster above the drone's world root (octaves)
 export const BUZZ_LEVEL = 0.06; // buzz burst peak gain
 export const BUZZ_FLOOR = 0.15; // the swarm's level between bursts, relative to a burst
@@ -345,11 +364,11 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
 export const VOICE_BUS = {
   stab: "lab", servo: "lab",
   drone: "score", kick: "score", hat: "score", snare: "score", bass: "score",
-  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone",
+  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", hoover: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1 } as const; // zone voices' room sends, scaled by the world's roomMix
-export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35 } as const; // zone voices' sends into the world's dub echo
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, hoover: 0.35 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, hoover: 0.2 } as const; // zone voices' sends into the world's dub echo
 export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo
 
