@@ -449,17 +449,16 @@ describe("steering: zone-dependent score functions honour an explicit zone", () 
   });
 });
 
-describe("metronome: the instrument's clock", () => {
-  it("clicks once on every beat across the whole loop, never between beats", () => {
-    let clicks = 0;
-    for (let e = 0; e < LOOP_BEATS * 2; e++) {
-      const m = metronomeAt(e);
-      if (e % 2 === 0) {
-        expect(m).not.toBeNull();
-        clicks++;
-      } else expect(m).toBeNull();
-    }
-    expect(clicks).toBe(LOOP_BEATS);
-    expect(metronomeAt(LOOP_BEATS * 2)).toEqual(metronomeAt(0)); // periodic across the seam
-  });
+describe("metronome: the instrument's clock, in worlds whose groove asks for it", () => {
+  for (let zone = 0; zone < 10; zone++) {
+    it(`zone ${zone}: one click on every beat if its groove has the metronome, else none; never between beats`, () => {
+      const on = envOf(zone).groove.metronome === true;
+      for (let e = 0; e < LOOP_BEATS * 2; e++) {
+        const m = metronomeAt(e, zone);
+        if (on && e % 2 === 0) expect(m).not.toBeNull();
+        else expect(m).toBeNull();
+      }
+      expect(metronomeAt(LOOP_BEATS * 2, zone)).toEqual(metronomeAt(0, zone)); // periodic across the seam
+    });
+  }
 });

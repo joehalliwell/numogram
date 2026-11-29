@@ -193,6 +193,8 @@ export interface GrooveProfile {
   readonly micro: null | { readonly cycle: number; readonly kind: "rim" | "clave" | "tom" };
   /** Whether the sparse dark dub stab plays in this zone. */
   readonly chord: boolean;
+  /** Whether the instrument's metronome (tick on each bar's downbeat, tock on the rest) keeps the beat here. */
+  readonly metronome?: boolean;
 }
 
 /** A zone's environment: what the world entered through it is made of and sounds like. */

@@ -791,7 +791,7 @@ export class TechnoEngine {
         this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
       if (snareAt(played, this.stepIdx, this.stepZone)) this.triggerSnare(this.nextStepTime);
-      const click = metronomeAt(this.stepIdx);
+      const click = metronomeAt(this.stepIdx, this.stepZone);
       if (click) this.triggerMetronome(this.nextStepTime, click === "tick");
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);

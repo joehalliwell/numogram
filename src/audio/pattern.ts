@@ -309,8 +309,12 @@ export function hatAt(played: number, e: number): boolean {
  * Whether the snare hits on loop eighth `e`, once `played` eighths of music have gone by since the
  * engine started: gated by the zone's groove profile and sitting on the bar backbeat.
  */
-/** Metronome: the instrument's clock, one click per beat ("tick" on each bar's downbeat, else "tock"). */
-export function metronomeAt(e: number): "tick" | "tock" | null {
+/**
+ * Metronome: the instrument's clock, one click per beat ("tick" on each bar's downbeat, else "tock"),
+ * in worlds whose groove asks for it.
+ */
+export function metronomeAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): "tick" | "tock" | null {
+  if (!envOf(zone).groove.metronome) return null;
   const i = wrap(e, LOOP_BEATS * 2);
   if (i % 2 !== 0) return null;
   return (i / 2) % 4 === 0 ? "tick" : "tock";
