@@ -72,20 +72,23 @@ describe("leaving the snow world is a big bang", () => {
   });
 });
 
-describe("snow holds through the dive and lets go at the landing", () => {
-  // Segment 1 is the snow world, everything else lights up
-  const zoneOf = (s: number) => (s === 1 ? 0 : 9);
+describe("snow and the cut", () => {
   const beatT = (b: number) => b / LOOP_BEATS;
-  const land = SEG_BOUNDS[2] * LOOP_BEATS;
-  it("stays dark right up to the landing: no light before the transition", () => {
+  it("leaving a snow world: dark right up to the cut, gone on the cut itself (the bang lands fully lit)", () => {
+    const zoneOf = (s: number) => (s === 1 ? 0 : 9);
+    const land = SEG_BOUNDS[2] * LOOP_BEATS;
     for (const b of [land - 2, land - 0.5, land - 0.01]) expect(regimeAt(beatT(b), zoneOf).snow).toBe(1);
+    expect(regimeAt(beatT(land), zoneOf).snow).toBe(0);
   });
-  it("is gone within SNOW_RELEASE_BEATS of the landing, continuously", () => {
-    expect(regimeAt(beatT(land + SNOW_RELEASE_BEATS), zoneOf).snow).toBe(0);
-    let prev = 1;
+  it("entering a snow world: the snow comes in within SNOW_RELEASE_BEATS of the landing, continuously", () => {
+    const zoneOf = (s: number) => (s === 2 ? 0 : 9);
+    const land = SEG_BOUNDS[2] * LOOP_BEATS;
+    expect(regimeAt(beatT(land - 0.01), zoneOf).snow).toBe(0);
+    expect(regimeAt(beatT(land + SNOW_RELEASE_BEATS), zoneOf).snow).toBe(1);
+    let prev = 0;
     for (let b = land; b <= land + SNOW_RELEASE_BEATS; b += SNOW_RELEASE_BEATS / 20) {
       const s = regimeAt(beatT(b), zoneOf).snow;
-      expect(s).toBeLessThanOrEqual(prev + 1e-12);
+      expect(s).toBeGreaterThanOrEqual(prev - 1e-12);
       prev = s;
     }
   });

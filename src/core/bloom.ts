@@ -2478,8 +2478,8 @@ export class BloomScene implements Scene {
       turbulence,
       regime,
       defocus: defocusAt(t, this.seed),
-      // Darkens into the crisis, and stays dark through a bang landing as the snow crossfades out
-      snowGround: SNOW_GROUND * (1 - SNOW_CRISIS_DARK * (bang > 0 ? 1 : Math.min(1, crisis))),
+      // Darkens into the crisis
+      snowGround: SNOW_GROUND * (1 - SNOW_CRISIS_DARK * Math.min(1, crisis)),
       roll: this.rollState(t),
       insight,
       inBoot,
