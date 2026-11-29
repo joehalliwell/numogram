@@ -26,6 +26,7 @@ import {
   BASS_SUB,
   STAB_DECAY,
   HAT_ECHO_SEND,
+  WHINE_LEVEL,
   DEEP_BUBBLE_LEVEL,
   DEEP_HUM_FORMANTS_HZ,
   DEEP_HUM_LEVEL,
@@ -101,6 +102,7 @@ import {
   segmentOf,
   arpNote,
   bubbleAt,
+  servoWhine,
   entryVoice,
   snareAt,
   klaxonAt,
@@ -180,6 +182,7 @@ export class TechnoEngine {
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
+  private whine: { oscs: [OscillatorNode, number][]; flutter: OscillatorNode; level: GainNode } | null = null;
   private lastActiveZone: number | null = null;
   /** The last zone whose motif played (a pick or the handover): never announce the same one twice running. */
   private announced: number | null = null;
@@ -248,6 +251,7 @@ export class TechnoEngine {
     this.buildBass(ctx);
     this.buildSweep(ctx);
     this.buildHum(ctx);
+    this.buildWhine(ctx);
     this.applyAcoustic(ctx.currentTime, 0);
     return ctx;
   }
@@ -657,6 +661,49 @@ export class TechnoEngine {
       g.gain.linearRampToValueAtTime(level, time);
       filter.frequency.exponentialRampToValueAtTime(hz, time);
     }
+  }
+
+  /** Servo motor whine: square + detuned 2nd + faint 3rd harmonic, a gear-tooth flutter, silent until driven. */
+  private buildWhine(ctx: AudioContext): void {
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    const tone = ctx.createGain();
+    const flutter = ctx.createOscillator();
+    const flutterDepth = ctx.createGain();
+    flutterDepth.gain.value = 0.25;
+    flutter.connect(flutterDepth);
+    flutterDepth.connect(tone.gain);
+    tone.gain.value = 0.75;
+    flutter.start();
+    const oscs: [OscillatorNode, number][] = [];
+    for (const [type, mult, amp] of [["square", 1, 0.5], ["sawtooth", 2.013, 0.3], ["sine", 3, 0.15]] as const) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      const g = ctx.createGain();
+      g.gain.value = amp;
+      o.connect(g);
+      g.connect(tone);
+      o.start();
+      oscs.push([o, mult]);
+    }
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1800;
+    bp.Q.value = 0.8;
+    tone.connect(bp);
+    bp.connect(level);
+    this.route(level, "whine");
+    this.whine = { oscs, flutter, level };
+  }
+
+  /** Drive the servo whine from the live roll servo (called every frame; silent while paused). */
+  updateServo(roll: { angle: number; target: number; servo: number }, rateRadPerSec: number): void {
+    if (!this.ctx || !this.whine) return;
+    const now = this.ctx.currentTime;
+    const { level, hz } = servoWhine(roll, rateRadPerSec);
+    this.whine.level.gain.setTargetAtTime(this.paused ? 0 : level * WHINE_LEVEL, now, 0.04);
+    for (const [o, mult] of this.whine.oscs) o.frequency.setTargetAtTime(hz * mult, now, 0.05);
+    this.whine.flutter.frequency.setTargetAtTime(hz / 12, now, 0.05); // gear teeth
   }
 
   /** The 'mnm' hum: saw + triangle on the world's root through nasal formants (0 outside deep worlds). */
