@@ -1,3 +1,4 @@
+import { LOOP_FRAMES } from "../src/config";
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import type { SceneFrame, ZoneAnchor } from "../src/core/types";
@@ -40,7 +41,7 @@ describe("observation: the detector's attention collapses the swarm", () => {
   };
   const scene = new BloomScene(0);
   const frames: SceneFrame[] = [];
-  for (let k = 0; k < 1440; k += 4) frames.push(scene.buildFrame(k / 1440, k, 16 / 9, 2, false));
+  for (let k = 0; k < LOOP_FRAMES; k += 4) frames.push(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 2, false));
   const telem = (f: SceneFrame) =>
     ({
       total: 0,

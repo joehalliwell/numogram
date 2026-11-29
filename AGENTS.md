@@ -34,8 +34,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Swarm transport: 100% GPU-resident `tracked-curved` default (defaults in `DEFAULTS`; `density`
   shading is optical depth capped below white; `densityScale` sets particle count while the viewport
   cell count stays constant).
-- Toggles live in the `Tab` debug pane; app defaults are in `DEFAULTS`. Audio and mid-loop gain
-  flicker (`FLICKER`) default **OFF**; full insight and white flashes (`FLASH`, `?flash=0` to disable)
+- Toggles live in the `Tab` debug pane; app defaults are in `DEFAULTS`. Mid-loop gain flicker
+  (`FLICKER`) defaults **OFF**; audio (`M` toggles, `?audio=0`), full insight and white flashes (`FLASH`, `?flash=0` to disable)
   default **ON**. `BloomScene` itself defaults `whiteFlash` off (tests rely on it).
 - **HUD is constant:** the beat counter, zone-path log and `kf` crosshair (`isHud`, tracker) never
   drop out with the analysis (no lock gate, no text gate); a test sweeps the loop for it. The beat
@@ -59,8 +59,22 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   syzygy, current or gate (`hopKind`); `rites.test.ts` enforces both, so a mistyped rite fails.
 - **Pandemonium:** `mesh = a(a−1)/2 + b` and all 45 names/pairs in `model.ts` are verified against
   *Ccru: Writings 1997–2003*. Never add lore from memory: check the primary text and cite it.
+- **Zone lore:** `.plex/lore/` holds verbatim CCRU zone texts (sources in its README) for designing
+  each zone's environment; still a secondary copy, so cite the primary text for anything on screen.
 
 ## Causality (design rule)
+- **Steering:** a pick (`Itinerary`, keys/clicks) only sets the next dive target; the crisis then
+  grows there and the swarm, camera and reticle follow as usual. Offline tables, export and tests
+  follow the lore's `ROUTE`; only live frames read the itinerary.
+- **Zone environments:** what a world is made of (`regime`), sounds like (`acoustic`) and its entry
+  voice come from `ZONES` (`config.ts`) by the zone it lands in (all ten have one), and its
+  stage cant from `ZONE_STAGE_ANGLES`; the roll servo treats that cant as the world's horizontal
+  (`alignTarget` is 0). The segment slot keeps only `beats` and `insight`.
+- **Audio buses (`VOICE_BUS`):** the zone's own (diegetic) voices go through the world's FX chain;
+  the non-diegetic score (drone, kick, hat, snare, bass) goes through its own chain, coloured per
+  zone by `ZoneEnv.score` (the world's acoustic by default), never the world's chain itself;
+  machinery is dry plus the low-passed machinery reverb. The lab (the zone motif and
+  the servo motors) is outside the worlds: straight to the master gain, no FX at all.
 - **The one deliberate exception — observation:** the overlay's drawn reticles (`renderOverlay`'s
   return, one frame late, `observationWeights` → anchor `.w`) collapse the swarm's superposition. It
   touches only where particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or

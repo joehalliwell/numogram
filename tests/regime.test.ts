@@ -3,19 +3,23 @@ import { BloomScene } from "../src/core/bloom";
 import step from "../src/gpu/shaders/swarm_step.wgsl?raw";
 import engine from "../src/gpu/swarmEngine.ts?raw";
 import { regimeAt } from "../src/core/regime";
+import { ROUTE } from "../src/core/droste";
 import type { Regime } from "../src/core/types";
 import {
   LOOP_BEATS,
   REGIME_SETTLE_BEATS,
-  REGIMES,
   SEG_BEATS,
+  envOf,
+  LOOP_FRAMES,
   SEG_BOUNDS,
   DIVE_BEATS,
 } from "../src/config";
 
 const KEYS: (keyof Regime)[] = ["whorl", "speed", "pull", "spread"];
 const beatT = (b: number) => b / LOOP_BEATS;
-const FRAMES = 1440;
+const FRAMES = LOOP_FRAMES;
+// The lore's worlds: segment s lands in the zone the previous dive passed through
+const REGIMES = SEG_BEATS.map((_, s) => envOf(ROUTE[(s + SEG_BEATS.length - 1) % SEG_BEATS.length]).regime);
 
 describe("per-segment regimes: each world is made of a different material", () => {
   it("is held exactly through the body of each segment (Bars 2-7)", () => {

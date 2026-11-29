@@ -138,7 +138,7 @@ export interface WormholeFlow {
   readonly rotDelta: number;
 }
 
-/** The material a world is made of: one per segment, crossfaded across each dive (see regime.ts). */
+/** The material a world is made of: one per zone environment, crossfaded across each dive (see regime.ts). */
 export interface Regime {
   /** Swarm whorl multiplier; the sign is the handedness of the flight curl. */
   readonly whorl: number;
@@ -161,12 +161,44 @@ export interface RollState {
 export interface Segment {
   /** Length in beats, ending in its dive. */
   readonly beats: number;
-  /** Resting orientation of the world's stage (radians). */
-  readonly stageAngle: number;
-  /** The material the world is made of. */
-  readonly regime: Regime;
   /** What the analysis has worked out: 0 detect, 1 + topology, 2 + lore. */
   readonly insight: 0 | 1 | 2;
+}
+
+/** A zone's environment: what the world entered through it is made of and sounds like. */
+export interface ZoneEnv {
+  /** The swarm's material (crossfaded across each dive, see regime.ts). */
+  readonly regime: Regime;
+  /** The world's acoustic space (switched on the landing cut). */
+  readonly acoustic: Acoustic;
+  /** The sound that announces and inhabits the world, if any. */
+  readonly voice?: EntryVoice;
+  /** How the zone colours the non-diegetic rhythm track (its own FX chain); the world's acoustic if absent. */
+  readonly score?: Acoustic;
+}
+
+/** A sound that announces and inhabits the world entered through a given zone. */
+export type EntryVoice = "sweep" | "klaxon" | "arp" | "deep" | "breath" | "buzz" | "eye" | "hoover" | "core" | "void";
+
+/** A world's acoustic space. */
+export interface Acoustic {
+  /** Reverb decay to -60 dB (s). */
+  readonly roomSeconds: number;
+  /** Reverb tail damping in [0, 1): higher = darker. */
+  readonly roomDamp: number;
+  /** Reverb send level. */
+  readonly roomMix: number;
+  /** Dub echo time (beats; whole sixteenths). */
+  readonly echoBeats: number;
+  /** Echo regeneration in [0, 1): higher = longer tail. */
+  readonly echoFeedback: number;
+  /** Lowpass inside the echo loop: each repeat darker. */
+  readonly echoToneHz: number;
+  /** The world's air band: highpass floor and lowpass ceiling on the whole mix. */
+  readonly lowCutHz: number;
+  readonly highCutHz: number;
+  /** Slow pitch-wobble (modulated delay) on the whole mix in [0, 1]: 0 = none, 1 = seasick. */
+  readonly wobble: number;
 }
 
 export interface SceneFrame {

@@ -20,15 +20,19 @@ just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
 Zero UI frameworks: strict TypeScript, WebGPU (WGSL compute + render shaders), Canvas 2D aliased
-overlay, Web Audio synth locked to the loop's tempo (off by default, toggle in `Tab` debug pane), and
+overlay, Web Audio synth locked to the loop's tempo (on by default from the first gesture; `M` toggles), and
 deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
 
 ### Controls
 - `Tab` — toggle the diagnostic & export drawer (transport, particle density, shade mode, `FLICKER`,
   `INSIGHT`, `LOG`, `FLASH`, `AUDIO`, scrubber, PNG still / short clip / seamless loop MP4 export)
 - `Space` — pause / resume
-- Click / device shake — mechanical isolation-chamber shock & re-lock
-- URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`, `log`,
+- `M` — audio on / off
+- `0`–`9` / click a zone — steer the next dive into that zone (once the landing has unfurled,
+  right up to the dive; a pick after the crisis handover hands the crisis over again; blocked otherwise). Unsteered, each world dives along its syzygy's
+  current (`src/core/itinerary.ts`): the Time-Circuit loops, Warp and Plex loop on themselves.
+- Click elsewhere / device shake — mechanical isolation-chamber shock & re-lock
+- URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`, `audio`, `log`,
   `insight=full|staged` (defaults in `DEFAULTS`)
 
 ---
@@ -118,8 +122,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Flow advection**: screen-fixed line rasterisation caused ±1-cell churn and grey haze.
 - **Superimposed coronal rays / synthetic vortex pull** on activating zones: looked superimposed
   and shredded particles off the recursive branches.
-- **Labels scaled with the zoom**, **two-tone overlays**, **explanatory copy**, **auto-starting
-  audio or mid-loop gain flicker by default** (both live behind toggles in the `Tab` pane).
+- **Labels scaled with the zoom**, **two-tone overlays**, **explanatory copy**, **mid-loop gain
+  flicker by default** (it lives behind a toggle in the `Tab` pane).
 
 ---
 
@@ -165,8 +169,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   depth, so the end of one descent matches the start of the next.
 
 ### Bloom, crisis recursion, Kalman tracking & physical detent (`src/core/bloom.ts`)
-- **Macro cycle**: one dive per Time-Circuit zone, closing `[7, 5, 1]` over `SEG_BEATS` (the first
-  segment also carries the cold-boot / recognition intro; the others are pure 8-bar cycles).
+- **Macro cycle**: one dive per Time-Circuit zone, closing `[7, 5, 1]` over `SEG_BEATS`: one 8-bar
+  phrase per world, so each world is the same length (`LOOP_FRAMES` must stay a whole number).
 - **Crisis recursion**: Bar 1 settles with balanced whole-system sprouting. Across Bars 2–7
   non-active zones atrophy while the active node grows coherent, per-frond-salted multi-generation
   trees branching from peripheral stamp vertices. Across Bar 8 the whole crown smoothly coils inward

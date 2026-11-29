@@ -1,4 +1,5 @@
 /** Offline deterministic PNG still and WebCodecs MP4 (clip / seamless loop) exporter. */
+import { frac } from "../core/anim";
 
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 import { BloomScene } from "../core/bloom";
@@ -131,7 +132,7 @@ export async function exportStillPng(
   const fps = opts.fps ?? 30;
   const nLoop = fps * LOOP_SECONDS;
   const warmFrames = Math.max(1, Math.round((opts.warmSeconds ?? 3) * fps));
-  const targetK = Math.round((((opts.t % 1) + 1) % 1) * nLoop) % nLoop;
+  const targetK = Math.round(frac(opts.t) * nLoop) % nLoop;
   const aspect = opts.width / opts.height;
 
   const pipe = createExportPipeline(

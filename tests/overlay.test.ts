@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import { overlayCase, renderOverlay } from "../src/overlay/overlayRenderer";
-import { ACCENT } from "../src/config";
+import { ACCENT, LOOP_FRAMES } from "../src/config";
 import { segment } from "../src/core/text";
 
 /** A canvas stand-in that records the line width of every orange stroke. */
@@ -59,7 +59,7 @@ describe("overlay line weight", () => {
     scene.insightStages = [2, 2, 2]; // lore text on screen too
     const { ctx, widths } = recordingCtx();
     for (const k of [300, 900, 1300]) {
-      const frame = scene.buildFrame(k / 1440, k, 16 / 9, 2, false);
+      const frame = scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 2, false);
       const telemetry = {
         total: 0,
         zones: frame.zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 })),

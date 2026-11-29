@@ -6,6 +6,25 @@ import {
   stepKind,
 } from "../src/audio/technoEngine";
 import {
+  droneDrive,
+  droneHz,
+  bassHz,
+  bassNote,
+  stabMotif,
+  zoneSemitones,
+  entryVoice,
+  arpNote,
+  klaxonAt,
+  sweepPos,
+  snareAt,
+  duckGain,
+  impulseResponse,
+  stepEvent,
+  worldAcoustic,
+  worldZone,
+} from "../src/audio/pattern";
+import { ROUTE } from "../src/core/droste";
+import {
   BPM,
   LOOP_BEATS,
   LOOP_SECONDS,
@@ -13,23 +32,28 @@ import {
   SEG_BOUNDS,
   SEG_HOLDS,
   DIVE_BEATS,
+  SEG_BEATS,
+  envOf,
+  SNARE_ENTRY_BARS,
 } from "../src/config";
 
-describe("140 BPM 32-beat macro cycle engine & visual beat lock", () => {
-  it("runs at 140 BPM over 112 beats (48s = 1440 exact frames) with 32-beat macro cycles and 1-beat dives", () => {
-    expect(BPM).toBe(140);
+const segStarts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
+
+describe("144 BPM 32-beat macro cycle engine & visual beat lock", () => {
+  it("runs at 144 BPM over 96 beats (40s = 1200 exact frames): three 8-bar worlds with 1-beat dives", () => {
+    expect(BPM).toBe(144);
     expect(PHRASE_BEATS).toBe(32);
     expect(DIVE_BEATS).toBe(1);
-    expect(LOOP_BEATS).toBe(112);
-    expect(BEAT_SECONDS).toBeCloseTo(60 / 140, 8);
-    expect(EIGHTH_SECONDS).toBeCloseTo(30 / 140, 8);
+    expect(LOOP_BEATS).toBe(96);
+    expect(BEAT_SECONDS).toBeCloseTo(60 / 144, 8);
+    expect(EIGHTH_SECONDS).toBeCloseTo(30 / 144, 8);
     expect(LOOP_SECONDS / BEAT_SECONDS).toBeCloseTo(LOOP_BEATS, 8);
     // Exact integer frame count at 30 fps
     expect(Number.isInteger(LOOP_SECONDS * 30)).toBe(true);
   });
 
   it("aligns post-intro segments to 32-beat macro cycles and launches 1-beat dives on Bar 8 Beat 4", () => {
-    // 3 dives closing the full [7, 5, 1] Time-Circuit: 48 (16-beat boot intro + 32-beat cycle), 32, 32
+    // 3 dives closing the full [7, 5, 1] Time-Circuit: one 32-beat (8-bar) phrase each
     expect(SEG_HOLDS).toHaveLength(3);
     for (const b of SEG_BOUNDS) {
       const beat = b * LOOP_BEATS;
@@ -62,5 +86,198 @@ describe("140 BPM 32-beat macro cycle engine & visual beat lock", () => {
     const engine = new TechnoEngine();
     expect(engine.isMuted).toBe(true);
     expect(engine.isActive).toBe(false);
+  });
+
+  it("stays silent until a user gesture starts it, even when unmuted", () => {
+    const engine = new TechnoEngine();
+    engine.setMuted(false);
+    expect(engine.isMuted).toBe(false);
+    expect(engine.isActive).toBe(false); // no AudioContext until start() on a gesture
+  });
+});
+
+const LOOP_EIGHTHS = LOOP_BEATS * 2;
+const LOOP_SIXTEENTHS = LOOP_BEATS * 4;
+
+describe("score: derived from the segment table, wrapped onto the loop", () => {
+  it("finds landings and dive launches from SEGMENTS", () => {
+    const at = (pred: (s: number) => boolean) =>
+      Array.from({ length: LOOP_EIGHTHS }, (_, s) => s).filter(pred).map((s) => s / 2);
+    const launches = SEG_BEATS.map((b, i) => segStarts[i] + b - DIVE_BEATS);
+    expect(at((s) => stepEvent(s).land)).toEqual(segStarts.slice(0, -1));
+    expect(at((s) => stepEvent(s).accent)).toEqual([...segStarts.slice(0, -1), ...launches].sort((a, b) => a - b));
+    expect(at((s) => stepEvent(s).lift)).toEqual(launches.flatMap((l) => [l - 0.5, l + 0.5]));
+  });
+
+  it("wraps every score function onto the loop", () => {
+    for (const k of [0, 5, 37]) {
+      expect(stepEvent(LOOP_EIGHTHS + k)).toEqual(stepEvent(k));
+      expect(bassNote(LOOP_SIXTEENTHS + k)).toEqual(bassNote(k));
+      expect(droneDrive(LOOP_BEATS + k + 0.3)).toBeCloseTo(droneDrive(k + 0.3), 12);
+      expect(droneHz(LOOP_BEATS + k)).toBe(droneHz(k));
+      expect(worldAcoustic(LOOP_BEATS + k)).toBe(worldAcoustic(k));
+    }
+    expect(stepEvent(-1)).toEqual(stepEvent(LOOP_EIGHTHS - 1));
+    expect(bassNote(-1)).toEqual(bassNote(LOOP_SIXTEENTHS - 1));
+  });
+
+  it("gives each world the zone the scene remerges on (the previous dive's target)", () => {
+    for (let i = 0; i < SEG_BEATS.length; i++) {
+      const want = ROUTE[(i + SEG_BEATS.length - 1) % SEG_BEATS.length];
+      expect(worldZone(segStarts[i])).toBe(want);
+      expect(worldZone(segStarts[i + 1] - 1e-6)).toBe(want);
+    }
+  });
+
+  it("changes per-world state (key, acoustic) only on landings", () => {
+    for (let i = 0; i < SEG_BEATS.length; i++) {
+      for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.25) {
+        expect(droneHz(b)).toBe(droneHz(segStarts[i]));
+        expect(worldAcoustic(b)).toBe(worldAcoustic(segStarts[i]));
+      }
+    }
+  });
+});
+
+describe("drone automation", () => {
+  it("keeps drive in [0, 1] and continuous except on landings (where the engine jumps, not ramps)", () => {
+    const step = 1 / 64;
+    for (let b = 0; b < LOOP_BEATS; b += step) {
+      const d = droneDrive(b);
+      expect(d).toBeGreaterThanOrEqual(0);
+      expect(d).toBeLessThanOrEqual(1);
+      if (segStarts.some((s) => s > b && s <= b + step)) continue;
+      expect(Math.abs(droneDrive(b + step) - d)).toBeLessThan(0.01);
+    }
+  });
+
+  it("recovers the kick duck monotonically before the next kick, so pumping never accumulates", () => {
+    let prev = -Infinity;
+    for (let s = 0; s < BEAT_SECONDS; s += 0.005) {
+      expect(duckGain(s)).toBeGreaterThanOrEqual(prev);
+      prev = duckGain(s);
+    }
+    expect(duckGain(BEAT_SECONDS)).toBeGreaterThan(0.99);
+  });
+});
+
+describe("acoustics: stable and well-formed", () => {
+  it("keeps every zone's echo loop and room damping stable and its air band ordered", () => {
+    for (let z = 0; z < 10; z++) {
+      const a = envOf(z).acoustic;
+      expect(a.echoFeedback).toBeGreaterThanOrEqual(0);
+      expect(a.echoFeedback).toBeLessThan(1);
+      expect(a.roomDamp).toBeGreaterThanOrEqual(0);
+      expect(a.roomDamp).toBeLessThan(1);
+      expect(a.roomSeconds).toBeGreaterThan(0);
+      expect(a.lowCutHz).toBeLessThan(a.highCutHz);
+      expect(a.echoBeats * BEAT_SECONDS).toBeLessThan(4); // engine's delay-line ceiling
+    }
+  });
+
+  it("builds a deterministic, decaying, darker-with-damping stereo impulse response", () => {
+    const sr = 8000;
+    const ir = impulseResponse(1.5, 0.3, sr, 1);
+    expect(ir).toHaveLength(2);
+    expect(ir[0].length).toBe(Math.round(1.5 * sr));
+    expect(impulseResponse(1.5, 0.3, sr, 1)[1]).toEqual(ir[1]);
+    expect(ir[0]).not.toEqual(ir[1]); // decorrelated channels
+    const energy = (x: Float32Array, a: number, b: number) =>
+      x.slice(a, b).reduce((s, v) => s + v * v, 0) / (b - a);
+    const n = ir[0].length;
+    expect(energy(ir[0], n - n / 10, n)).toBeLessThan(energy(ir[0], 0, n / 10) * 1e-4);
+    const hfRatio = (x: Float32Array) =>
+      x.reduce((s, v, i) => (i ? s + (v - x[i - 1]) ** 2 : s), 0) / x.reduce((s, v) => s + v * v, 0);
+    expect(hfRatio(impulseResponse(1.5, 0.8, sr, 1)[0])).toBeLessThan(
+      hfRatio(impulseResponse(1.5, 0.0, sr, 1)[0]),
+    );
+  });
+});
+
+describe("bass voice contract", () => {
+  const notes = Array.from({ length: LOOP_SIXTEENTHS }, (_, s) => bassNote(s));
+  const played = notes.flatMap((n, s) => (n ? [s] : []));
+
+  it("keeps velocities in (0, 1] and pitches finite and positive", () => {
+    for (const s of played) {
+      expect(notes[s]!.vel).toBeGreaterThan(0);
+      expect(notes[s]!.vel).toBeLessThanOrEqual(1);
+      expect(bassHz(s, notes[s]!.semis)).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("stab motif contract", () => {
+  it("plays scale degrees the pitch map covers, at strictly ordered non-negative onsets with sane velocities", () => {
+    for (let z = 0; z < 10; z++) {
+      let prev = -Infinity;
+      for (const { degree, at, vel } of stabMotif(z)) {
+        expect(Number.isInteger(degree) && degree >= 0 && degree <= 14).toBe(true);
+        expect(Number.isFinite(zoneSemitones(degree))).toBe(true);
+        expect(at).toBeGreaterThanOrEqual(0);
+        expect(at).toBeGreaterThan(prev);
+        expect(vel).toBeGreaterThan(0);
+        expect(vel).toBeLessThanOrEqual(1);
+        prev = at;
+      }
+    }
+  });
+});
+
+describe("zone entry voices: dispatch", () => {
+  it("picks each world's entry voice from its zone's environment", () => {
+    for (let i = 0; i < SEG_BEATS.length; i++) {
+      for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.5) {
+        expect(entryVoice(b)).toBe(envOf(worldZone(b)).voice ?? null);
+      }
+    }
+  });
+
+  it("sounds each voice only in its own world and never through the dive", () => {
+    const inDive = (beat: number) =>
+      segStarts.some((s, i) => i > 0 && beat >= s - DIVE_BEATS && beat < s);
+    for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
+      const beat = s / 4;
+      if (arpNote(s)) {
+        expect(entryVoice(beat)).toBe("arp");
+        expect(inDive(beat)).toBe(false);
+      }
+      if (s % 2 === 0 && klaxonAt(s / 2)) expect(entryVoice(beat)).toBe("klaxon");
+      const p = sweepPos(beat);
+      if (p !== null) {
+        expect(entryVoice(beat)).toBe("sweep");
+        expect(p).toBeGreaterThanOrEqual(0);
+        expect(p).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});
+
+describe("snare: gated by the engine's running bar count, not the scene", () => {
+  it("never plays before the entry bar count, then depends only on the position in the bar", () => {
+    const entry = SNARE_ENTRY_BARS * 8; // eighths of music played since the engine started
+    for (let played = 0; played < entry; played += 3) {
+      for (let e = 0; e < LOOP_EIGHTHS; e += 5) expect(snareAt(played, e)).toBe(false);
+    }
+    // Once in, it sits on the loop's bar grid wherever playback started
+    const bar = Array.from({ length: 8 }, (_, i) => snareAt(entry, i));
+    expect(bar.some(Boolean)).toBe(true);
+    for (const played of [entry, entry + 3, entry + 1001]) {
+      for (let e = 0; e < LOOP_EIGHTHS; e++) expect(snareAt(played, e)).toBe(bar[e % 8]);
+    }
+  });
+});
+
+describe("steering: zone-dependent score functions honour an explicit zone", () => {
+  it("plays the given zone's world instead of the lore's, wherever in the loop", () => {
+    for (let z = 0; z < 10; z++) {
+      for (const beat of [1, 40, 70]) {
+        expect(entryVoice(beat, z)).toBe(envOf(z).voice ?? null);
+        // Same zone, same key, wherever it is played
+        expect(droneHz(beat, z)).toBe(droneHz(beat + 32, z));
+        expect(bassHz(beat * 4, 0, z)).toBeCloseTo(droneHz(beat, z) * 2, 9);
+        expect(sweepPos(beat, z) !== null).toBe(entryVoice(beat, z) === "sweep");
+      }
+    }
   });
 });

@@ -3,16 +3,13 @@ import {
   BPM,
   DEFAULTS,
   INSIGHT_STAGES,
-  INTRO_BEATS,
   LOOP_BEATS,
   LOOP_SECONDS,
   PHRASE_BEATS,
-  REGIMES,
   SEGMENTS,
   SEG_BEATS,
   SEG_BOUNDS,
   SEG_HOLDS,
-  STAGE_ANGLES,
   DIVE_BEATS,
   FPS,
 } from "../src/config";
@@ -25,13 +22,11 @@ describe("config: app defaults", () => {
 });
 
 describe("config: one SEGMENTS table drives everything per segment", () => {
-  it("derives beats, bounds, holds, stage angles, regimes and insight from SEGMENTS", () => {
+  it("derives beats, bounds, holds and insight from SEGMENTS", () => {
     expect(SEG_BEATS).toEqual(SEGMENTS.map((s) => s.beats));
-    expect(STAGE_ANGLES).toEqual(SEGMENTS.map((s) => s.stageAngle));
-    expect(REGIMES).toEqual(SEGMENTS.map((s) => s.regime));
     expect(INSIGHT_STAGES).toEqual(SEGMENTS.map((s) => s.insight));
     SEGMENTS.forEach((s, i) => {
-      expect(s.beats).toBe(PHRASE_BEATS + (i === 0 ? INTRO_BEATS : 0)); // the first carries the intro
+      expect(s.beats).toBe(PHRASE_BEATS); // one 8-bar phrase per world
       expect(SEG_HOLDS[i]).toBeCloseTo((s.beats - DIVE_BEATS) / s.beats, 12);
     });
     expect(LOOP_BEATS).toBe(SEGMENTS.reduce((a, s) => a + s.beats, 0));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   Schedule,
+  frac,
   hnoise,
   local,
   osc,
@@ -14,6 +15,13 @@ import {
 } from "../src/config";
 
 describe("loop-safe animation primitives", () => {
+  it("wraps phase exactly, so a frame on a segment boundary lands in the new segment", () => {
+    for (const x of [1 / 3, 2 / 3, 0.1, 0.7, 32 / 96, 64 / 96]) expect(frac(x)).toBe(x);
+    expect(frac(1)).toBe(0);
+    expect(frac(-0.25)).toBe(0.75);
+    expect(frac(2.5)).toBe(0.5);
+  });
+
   it("rejects non-integer cycle counts", () => {
     expect(() => wave(0.2, 1.5)).toThrow();
     expect(() => osc(0.2, 0.5)).toThrow();
@@ -26,7 +34,7 @@ describe("loop-safe animation primitives", () => {
       expect(osc(0, c, 0.37)).toBeCloseTo(osc(1, c, 0.37), 10);
       expect(travel(0, c, 0.25)).toBeCloseTo(travel(1, c, 0.25), 10);
     }
-    expect(LOOP_SECONDS).toBe(48);
+    expect(LOOP_SECONDS).toBe(40);
     expect(CROSSING_PHASES).toBe(9);
   });
 

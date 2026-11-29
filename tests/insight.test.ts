@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import type { SceneFrame } from "../src/core/types";
-import { INSIGHT_STAGES, LOOP_BEATS, SEG_BEATS, SEG_BOUNDS } from "../src/config";
+import { INSIGHT_STAGES, LOOP_BEATS, SEG_BEATS, SEG_BOUNDS, LOOP_FRAMES } from "../src/config";
 
-const FRAMES = 1440;
+const FRAMES = LOOP_FRAMES;
 const LORE = new Set(["gate", "demon", "mesh"]);
 
 /** Frames across the settled body of segment s (Bar 1 emergence done, before the Bar 8 coil). */

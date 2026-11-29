@@ -18,9 +18,13 @@ export function osc(t: number, cycles = 1, offset = 0.0): number {
   return Math.sin(2 * Math.PI * (assertCycles(cycles) * t + offset));
 }
 
+/** Fractional part on [0, 1), exact for x in [0, 1) (unlike ((x % 1) + 1) % 1, which rounds). */
+export function frac(x: number): number {
+  return x - Math.floor(x);
+}
+
 export function travel(t: number, cycles = 1, offset = 0.0): number {
-  const raw = assertCycles(cycles) * t + offset;
-  return ((raw % 1) + 1) % 1;
+  return frac(assertCycles(cycles) * t + offset);
 }
 
 function smooth(x: number): number {

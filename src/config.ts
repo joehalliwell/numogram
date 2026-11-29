@@ -6,35 +6,132 @@
  * WGSL cannot import this: `CHAMBER_OVERSCAN` is mirrored in `scene.wgsl` (guarded by wgsl.test.ts).
  */
 
-import { TEXT_ROLES, type Regime, type Segment, type TextRole } from "./core/types";
+import { TEXT_ROLES, type Segment, type TextRole, type ZoneEnv } from "./core/types";
 
 // ── Loop & pacing ────────────────────────────────────────────────────────────────────────────
-export const BPM = 140; // tempo shared by the visual clock and the audio synth
+export const BPM = 144; // tempo shared by the visual clock and the audio synth
 export const FPS = 30; // simulation and export frame rate
 export const CROSSING_PHASES = 9; // number of demon/mesh crossing windows per loop
 export const PHRASE_BEATS = 32; // length of the 8-bar macro cycle each dive closes
-export const INTRO_BEATS = 16; // cold-boot / recognition intro carried by the first segment
 export const DIVE_BEATS = 1; // length of the wormhole dive that ends each segment
 export const BOOT_SECONDS = 4.5; // length of the cold-boot / shock re-lock envelope
 
-// ── Segments: one world per dive of the Time-Circuit route ───────────────────────────────────
-// beats: the first segment also carries the intro; stageAngle: the world's resting orientation
-// (radians); regime: its material (whorl: flight curl multiplier, sign = handedness; speed: flight
-// stride multiplier; pull: Bars 2-7 crisis suction multiplier, <= 1 as TRACK_R is the ceiling;
-// spread: crisis branch length); insight: what the analysis has worked out (0 = detect, 1 = + topology
-// with one wrong chord, 2 = + lore; used when insight is staged, see DEFAULTS.insightFull).
+// ── Segments: the loop's slots, one 8-bar world each ─────────────────────────────────────────
+// beats: one 8-bar phrase each; insight: what the analysis has worked out (0 = detect, 1 = +
+// topology with one wrong chord, 2 = + lore; used when insight is staged, see DEFAULTS.insightFull).
+// What a world is made of, sounds like and how it is canted comes from the zone it lands in, not
+// from its slot.
 export const SEGMENTS: readonly Segment[] = [
-  // -> 7: viscous, heavy curl
-  { beats: PHRASE_BEATS + INTRO_BEATS, stageAngle: 0.0, insight: 0, regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 } },
-  // -> 5: counter-handed, frantic, tight crown
-  { beats: PHRASE_BEATS, stageAngle: 2.72, insight: 1, regime: { whorl: -1.7, speed: 1.9, pull: 0.6, spread: 0.75 } },
-  // -> 1: near-ballistic, slow, sprawling crown
-  { beats: PHRASE_BEATS, stageAngle: -0.4, insight: 2, regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.3 } },
+  { beats: PHRASE_BEATS, insight: 0 },
+  { beats: PHRASE_BEATS, insight: 1 },
+  { beats: PHRASE_BEATS, insight: 2 },
 ];
+
+/**
+ * Each zone's stage cant (radians): the world entered through it rests at this orientation, and
+ * the roll servo treats it as that world's horizontal (it squares the camera to the stage, not to
+ * the screen). One per zone, all different.
+ */
+export const ZONE_STAGE_ANGLES: readonly number[] = [1.15, 0.0, -1.05, 0.6, -1.7, -0.4, 1.85, 2.72, -2.3, 2.95];
+
+// ── Zone environments: the world entered through each zone (lore in .plex/lore/) ─────────────
+// regime: the swarm's material (whorl: flight curl multiplier, sign = handedness; speed: flight
+// stride multiplier; pull: Bars 2-7 crisis suction multiplier, <= 1 as TRACK_R is the ceiling;
+// spread: crisis branch length); acoustic: how it sounds (see `Acoustic`); voice: its entry voice.
+// Every zone 0-9 has one.
+export const ZONES: Readonly<Record<number, ZoneEnv>> = {
+  // 1: viscous, heavy curl; a damp, dark, low-ceilinged chamber with a thick dub tail; noise sweep
+  1: {
+    regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 },
+    acoustic: { roomSeconds: 2.2, roomDamp: 0.75, roomMix: 0.22, echoBeats: 0.75, echoFeedback: 0.55, echoToneHz: 1100, lowCutHz: 25, highCutHz: 6500, wobble: 0 },
+    voice: "sweep",
+  },
+  // 7: counter-handed, frantic, tight crown; a small bright box, thin floor, quick slapback; klaxon
+  7: {
+    regime: { whorl: -1.7, speed: 1.9, pull: 0.6, spread: 0.75 },
+    acoustic: { roomSeconds: 0.6, roomDamp: 0.15, roomMix: 0.14, echoBeats: 0.25, echoFeedback: 0.35, echoToneHz: 3600, lowCutHz: 70, highCutHz: 17000, wobble: 0 },
+    voice: "klaxon",
+  },
+  // 5: near-ballistic, slow, sprawling crown; a vast open hall, long wide echo; crystalline arp
+  5: {
+    regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.3 },
+    acoustic: { roomSeconds: 5.0, roomDamp: 0.45, roomMix: 0.3, echoBeats: 1.5, echoFeedback: 0.62, echoToneHz: 1800, lowCutHz: 20, highCutHz: 11000, wobble: 0 },
+    voice: "arp",
+  },
+  // 8: underwater, the drowned cities of the Mu Nma and the deep sea; 'mnm', the subvocal hum.
+  // Heavy, slow, barely curling mass; everything muffled under a low ceiling in a long dark room,
+  // the whole mix wobbling; the hum and bubbles as its voice
+  // 2: air: mist, vaporization and hazing (the hydrocycle's cloud-building), winged totems, Venus's
+  // atmosphere. A light drifting swarm; thin bright air, high ceiling, no floor weight, faint
+  // drift; a breathy string top: one held note, breathing in and out over every 4 bars
+  2: {
+    regime: { whorl: 0.6, speed: 1.15, pull: 0.55, spread: 1.25 },
+    acoustic: { roomSeconds: 3.5, roomDamp: 0.2, roomMix: 0.3, echoBeats: 0.75, echoFeedback: 0.45, echoToneHz: 4500, lowCutHz: 120, highCutHz: 18000, wobble: 0.15 },
+    voice: "breath",
+  },
+  // 3: the Warp, first zone: swirling nebulae, alien pattern, xenosignal; 'zx', the "buzz-cutter",
+  // a "swarming insectoid reversion within mammalian vocality". A fast, tight-curling swarm; a dark
+  // swirling room with a feeding-back dub echo; a buzzing insect cluster with electro bursts
+  3: {
+    regime: { whorl: 2.1, speed: 1.6, pull: 0.8, spread: 0.9 },
+    acoustic: { roomSeconds: 2.8, roomDamp: 0.6, roomMix: 0.25, echoBeats: 0.5, echoFeedback: 0.6, echoToneHz: 1400, lowCutHz: 40, highCutHz: 7000, wobble: 0.35 },
+    voice: "buzz",
+  },
+  // 6: the Warp's other zone: "the dead eye of the cyclone", turbular erosion, "gnostic death",
+  // event horizon, shocking disappearances; 'tch'. A near-still swarm; hushed, bone-dry air; the
+  // beat pulled far away behind the horizon (its own score acoustic); a sinking sub and 'tch' ticks
+  6: {
+    regime: { whorl: 0.1, speed: 0.2, pull: 0.3, spread: 0.8 },
+    acoustic: { roomSeconds: 0.4, roomDamp: 0.9, roomMix: 0.05, echoBeats: 2.0, echoFeedback: 0.3, echoToneHz: 800, lowCutHz: 30, highCutHz: 3000, wobble: 0 },
+    score: { roomSeconds: 4.5, roomDamp: 0.8, roomMix: 0.45, echoBeats: 1.5, echoFeedback: 0.35, echoToneHz: 700, lowCutHz: 110, highCutHz: 900, wobble: 0.1 },
+    voice: "eye",
+  },
+  // 4: Mars and the volcanic jungles of the Tak Nma; riverine flow, delta-phase terminal deliria,
+  // malarial nightmares, red-out, rabid predators; "the 'four-four beats' of rigidly metric
+  // dance-music". A frantic, counter-handed, predatory swarm; a hot humid room with heat-haze
+  // wobble; the beat hard, tight and dry (its own score acoustic); dark, near-dry hoover stabs in the music
+  4: {
+    regime: { whorl: -1.2, speed: 1.7, pull: 1.0, spread: 1.1 },
+    acoustic: { roomSeconds: 2.5, roomDamp: 0.7, roomMix: 0.25, echoBeats: 0.75, echoFeedback: 0.5, echoToneHz: 1500, lowCutHz: 30, highCutHz: 8000, wobble: 0.25 },
+    score: { roomSeconds: 0.6, roomDamp: 0.5, roomMix: 0.08, echoBeats: 0.5, echoFeedback: 0.2, echoToneHz: 3000, lowCutHz: 25, highCutHz: 16000, wobble: 0 },
+    voice: "hoover",
+  },
+  // 9: the Plex, the bottom of everything: the "Cthellloid metallic ocean of the earth's iron core",
+  // the City of the Worms, the Old Ones, the deep past; 'tn', vocal nullity. Loops on itself. A heavy,
+  // slow swarm pulled in to the core; a metallic ringing room, dark dub echo; an inharmonic metal tone
+  9: {
+    regime: { whorl: -0.5, speed: 0.5, pull: 1.0, spread: 0.7 },
+    acoustic: { roomSeconds: 4.0, roomDamp: 0.35, roomMix: 0.35, echoBeats: 1.0, echoFeedback: 0.55, echoToneHz: 900, lowCutHz: 25, highCutHz: 5000, wobble: 0.2 },
+    voice: "core",
+  },
+  // 0: the Plex's void: "flatline and loss of signal", "black snow", 'eiaoung', "the silent whisper
+  // of the ulterior depths"; no populations. A near-still, dispersed swarm; dead dry air; the beat
+  // band-limited and far away, as if the signal were being lost; a faint black-snow hiss
+  0: {
+    regime: { whorl: 0.0, speed: 0.1, pull: 0.1, spread: 1.4 },
+    acoustic: { roomSeconds: 0.3, roomDamp: 0.95, roomMix: 0.02, echoBeats: 2.0, echoFeedback: 0.2, echoToneHz: 600, lowCutHz: 60, highCutHz: 9000, wobble: 0 },
+    score: { roomSeconds: 5.5, roomDamp: 0.85, roomMix: 0.5, echoBeats: 2.0, echoFeedback: 0.4, echoToneHz: 500, lowCutHz: 380, highCutHz: 1400, wobble: 0.3 },
+    voice: "void",
+  },
+  8: {
+    regime: { whorl: 0.35, speed: 0.3, pull: 0.5, spread: 1.15 },
+    acoustic: { roomSeconds: 6.0, roomDamp: 0.88, roomMix: 0.38, echoBeats: 1.0, echoFeedback: 0.5, echoToneHz: 600, lowCutHz: 20, highCutHz: 1300, wobble: 0.7 },
+    voice: "deep",
+  },
+};
+/** The environment of the world entered through `zone`. */
+export const envOf = (zone: number): ZoneEnv => {
+  const env = ZONES[zone];
+  if (!env) throw new Error(`no environment for zone ${zone}`);
+  return env;
+};
+/** How `zone` colours the non-diegetic rhythm track: its own score acoustic, or its world's. */
+export const scoreAcousticOf = (zone: number) => envOf(zone).score ?? envOf(zone).acoustic;
 // Derived from SEGMENTS (never edit these directly)
 export const SEG_BEATS: readonly number[] = SEGMENTS.map((s) => s.beats);
 export const LOOP_BEATS = SEG_BEATS.reduce((a, b) => a + b, 0);
 export const LOOP_SECONDS = (LOOP_BEATS * 60) / BPM;
+export const LOOP_FRAMES = LOOP_SECONDS * FPS; // must be a whole number for a seamless loop (audio.test.ts)
 /** Segment starts as loop phase, plus a closing 1. */
 export const SEG_BOUNDS: readonly number[] = SEG_BEATS.reduce<number[]>(
   (acc, b) => [...acc, acc[acc.length - 1] + b],
@@ -42,8 +139,6 @@ export const SEG_BOUNDS: readonly number[] = SEG_BEATS.reduce<number[]>(
 ).map((beats) => beats / LOOP_BEATS); // integer beats / LOOP_BEATS: exact, and the last is exactly 1
 /** Fraction of each segment spent resting before its dive launches. */
 export const SEG_HOLDS: readonly number[] = SEG_BEATS.map((b) => (b - DIVE_BEATS) / b);
-export const STAGE_ANGLES: readonly number[] = SEGMENTS.map((s) => s.stageAngle);
-export const REGIMES: readonly Regime[] = SEGMENTS.map((s) => s.regime);
 export const INSIGHT_STAGES: readonly (0 | 1 | 2)[] = SEGMENTS.map((s) => s.insight);
 export const REGIME_SETTLE_BEATS = 2.0; // how long after landing the crossfade to the new regime ends
 // Confident wrong chords the topology insight stage may draw: pairs summing to ten, not nine.
@@ -95,7 +190,6 @@ export const CAMERA_WANDER = 0.025; // idle drift amplitude layered on the track
 export const CAMERA_FOCUS_BEATS = 2.5; // how long the focus-pull zoom takes to engage after emergence
 
 // ── Camera roll ──────────────────────────────────────────────────────────────────────────────
-export const ROLL_SERVO_STRENGTH = 0.6; // fraction of each world's cant the servo squares away
 export const ROLL_SERVO_FRAC = 0.05; // fraction of a segment after which the servo engages (until the dive)
 export const ROLL_SERVO_OMEGA = 0.9; // servo spring (rad/beat)...
 export const ROLL_SERVO_ZETA = 0.5; // ...and its damping ratio while engaged
@@ -150,6 +244,161 @@ export const QUANTUM_BOUND = 0.35; // spread of settled (bound) particles relati
 export const QUANTUM_OBSERVE_SOFT = 0.4; // collapse falloff beyond a reticle's radius (fraction of that radius)
 export const QUANTUM_SHOT_PHOTONS = 24; // photons per unit density: lower = grainier shot noise in dim regions
 
+// ── Audio drone (sawtooth stack under the kick, building through each phrase, cut on landing) ─
+export const DRONE_SEMITONES = -38; // drone pitch, semitones from A4
+export const DRONE_DETUNE_CENTS = 9; // spread of the outer saws either side of the centre one
+export const DRONE_CHORUS_CYCLES = [13, 19] as const; // chorus LFO rates (whole cycles per loop), one per side
+export const DRONE_CHORUS_DELAY = 0.014; // chorus delay-line centre (s)...
+export const DRONE_CHORUS_DEPTH = 0.004; // ...and how far its LFO sweeps it (s)
+export const DRONE_BUILD_CURVE = 2.0; // exponent of the phrase build: higher = holds back longer, surges late
+export const DRONE_LEVEL = [0.07, 0.3] as const; // drone gain at rest and at the dive peak
+export const DRONE_CUTOFF_HZ = [140, 2400] as const; // drone lowpass at rest and at the dive peak (swept exponentially)
+export const DRONE_RESONANCE = 3.0; // drone lowpass Q: higher = more vocal sweep
+export const DUCK_DEPTH = 0.8; // fraction of the drone the kick sidechain removes at the hit
+export const DUCK_RELEASE = 0.07; // sidechain recovery time constant (s); must recover well inside a beat
+
+// ── Audio snare (enters after a run of bars of music, whatever the scene) ─────────────────────
+export const SNARE_ENTRY_BARS = 16; // bars of music played (since audio started) before the snare comes in
+export const SNARE_LEVEL = 0.42; // snare peak gain (crack + body)
+export const SNARE_DECAY = 0.11; // crack decay (s): shorter = snappier
+export const SNARE_CRACK_HZ = 1800; // high-pass on the noise crack
+export const SNARE_BODY_HZ = [330, 180] as const; // body tone at the hit and after its drop
+export const SNARE_BODY = 0.55; // body level relative to the crack
+
+// ── Audio stab (the active zone's note: zone z is degree z of two octaves of minor pentatonic) ─
+export const STAB_SEMITONES = 10; // Zone 0's motif pitch, semitones from A4 (same pitch class as the drone, high up)
+export const STAB_LEVEL = 0.05; // motif chime peak gain (a piezo square: loud for its level)
+export const STAB_DECAY = 0.08; // each chime note's length (s): a flat gate, like a piezo beeper
+export const STAB_MOTIF_STEP = 0.25; // spacing of the chime's notes (beats)
+// ── Audio bass (mono saw + square sub, resonant lowpass; the score lives in audio/pattern.ts) ─
+export const BASS_LEVEL = 0.34; // bass peak gain (accented note)
+export const BASS_SUB = 0.45; // level of the square an octave below, relative to the saw
+export const BASS_GATE = 0.5; // note length as a fraction of a sixteenth (ties hold to the next)
+export const BASS_CUTOFF_HZ = [200, 700] as const; // filter floor at rest and at the phrase peak (follows the drone build)
+export const BASS_ENV_OCTAVES = 1.6; // filter envelope sweep above the floor on an accent (octaves)
+export const BASS_ENV_DECAY = 0.07; // filter envelope time constant (s): lower = snappier pluck
+export const BASS_RESONANCE = 5; // filter Q: higher = more squelch
+
+// ── Audio entry voices (what entering a zone's world sounds like; the score is in audio/pattern.ts) ─
+export const SWEEP_HZ = [180, 7000] as const; // noise band-pass centre at landing and at the dive (swept exponentially)
+export const SWEEP_Q = 4; // noise band-pass resonance: higher = more whistling
+export const SWEEP_LEVEL = 0.22; // noise level at full fade-in
+export const SWEEP_FADE_BEATS = 4; // fade-in after landing
+export const KLAXON_SECONDS = 0.55; // length of one klaxon blast
+export const KLAXON_BEND = 4; // upward bend at the start of each blast (semitones)
+export const KLAXON_OCTAVES = 1; // klaxon pitch above the drone's world root (octaves)
+export const KLAXON_LEVEL = 0.16; // klaxon peak gain
+export const KLAXON_SUB = 0.32; // clean sine an octave under the blast, past the drive and low cut (peak gain)
+export const BIG_VERB_SECONDS = 7; // the big machine reverb (klaxon, landing ker-chunk; whatever the world's room): decay to -60 dB (s)...
+export const BIG_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
+export const BIG_VERB_MIX = 0.9; // ...send level...
+export const BIG_VERB_HIGH_CUT_HZ = 2600; // low-pass on the machinery reverb's return: dark, heavy
+export const BIG_VERB_LOW_CUT_HZ = 110; // ...and the high-pass on its return (keeps it a wash, not mud)
+
+// ── Audio landing ker-chunk (giant machinery dragging the new world into place) ──────────────
+export const KERCHUNK_LEVEL = 0.6; // overall peak gain
+export const KERCHUNK_DRAG_EIGHTHS = 2; // the strain starts this many eighths before landing (through the dive)
+export const KERCHUNK_KER_EIGHTHS = 1; // the 'ker' (the mechanism catching) this many eighths before landing (<= KERCHUNK_DRAG_EIGHTHS)
+export const KERCHUNK_CLICK = 0.7; // the latch-and-bolt click on the seat (things locking in), relative level
+export const KERCHUNK_GROAN_HZ = [52, 27] as const; // the groan's pitch as the drag starts and as it seats
+export const KERCHUNK_GROAN_DRIVE = 60; // hardness of the groan's distortion
+export const KERCHUNK_SCREECH_HZ = [1130, 1710, 2870] as const; // metal-on-metal resonances (sag as it drags)
+export const KERCHUNK_SCREECH_Q = 28; // their narrowness: higher = purer squeal
+export const KERCHUNK_JUDDER = 14; // stick-slip jerks across the drag
+export const KERCHUNK_CRACKS = 5; // cracks and snaps across the drag (the machine almost breaking)
+export const KERCHUNK_THUD_HZ = [58, 24] as const; // the seat's sub thud: at the hit and after its fall
+export const KERCHUNK_CLANG_HZ = [58, 91, 134, 208, 305, 440] as const; // inharmonic metal partials of the seat
+export const KERCHUNK_CLANG_DECAY = 1.1; // clang decay (s)
+export const KERCHUNK_RATTLE = 0.45; // debris settling after the seat (s)
+export const KLAXON_ATTACK = 0.002; // blast attack (s): shorter = more bite
+export const KLAXON_LOW_CUT_HZ = 150; // high-pass under the blast (clears mud below the stack)
+export const KLAXON_RASP_HZ = [11000, 3200] as const; // resonant low-pass at the hit and at the end of the blast
+export const KLAXON_RASP_Q = 6; // that low-pass's resonance: higher = more rasp
+export const KLAXON_PRESENCE_HZ = 3800; // presence peak that carries the drive's harmonics...
+export const KLAXON_PRESENCE_DB = 8; // ...and its boost
+export const KLAXON_DETUNE_CENTS = 28; // spread of the oscillator stack either side of pitch
+export const KLAXON_DRIVE = 6; // gain into the blast's own waveshaper: higher = more saturated
+export const KLAXON_DRIVE_CURVE = 40; // hardness of that waveshaper's knee
+export const ARP_OCTAVES = 2; // arp root above the drone's world root (octaves)
+export const ARP_LEVEL = 0.09; // arp pluck peak gain (accented)
+export const ARP_DECAY = 0.12; // arp pluck decay (s): short = staccato
+export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 and at the dive (swept exponentially)
+export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
+export const ARP_RESONANCE = 10; // arp filter Q
+
+export const HOOVER_OCTAVES = 1; // the hoover's note above the drone's world root (octaves)
+export const HOOVER_LEVEL = 0.14; // hoover stab peak gain
+export const HOOVER_OSC_GAINS = [0.7, 1.0, 0.45] as const; // its three oscillators, an octave apart (below, on, above the note)
+export const HOOVER_PWM_HZ = 6.2; // the fast LFO sweeping every oscillator's pulse width (the swirl)
+export const HOOVER_PWM_DEPTH = 0.35; // how far it sweeps the width either side of a square (fraction of a cycle)
+export const HOOVER_FROM = 12; // the 'neeee': how far above the note each stab starts and holds (semitones)
+export const HOOVER_TO = -24; // the 'yoooowww': where it sweeps down to, relative to the note (semitones)
+export const HOOVER_HOLD = 0.18; // fraction of the stab held high before the sweep down
+export const HOOVER_SUSTAIN = 0.75; // fraction of the stab kept at full level (through the dive) before it releases
+export const HOOVER_DECAY = 0.7; // stab length (s)
+export const HOOVER_DRIVE = 6; // hardness of its distortion
+export const HOOVER_CUTOFF_HZ = [3200, 450] as const; // its low-pass at the hit and as it closes
+export const HOOVER_CHORUS = { delay: 0.011, depth: 0.0045, rates: [3.1, 4.3, 5.2], pans: [-0.85, 0, 0.85], wet: 0.85 } as const; // its own thick, fast chorus (s, s, Hz per voice, stereo per voice, gain)
+export const CORE_OCTAVES = 1; // the metal tone's root above the drone's world root (octaves)
+export const CORE_PARTIALS = [1, 2.76, 5.4, 8.93] as const; // its inharmonic (plate / bell) partials
+export const CORE_LEVEL = 0.07; // metal tone at full fade-in
+export const CORE_SWELL_CYCLES = 9; // its slow swell (whole cycles per loop)
+export const VOID_LEVEL = 0.035; // black-snow hiss at full fade-in
+export const VOID_HZ = 3200; // centre of the hiss's band
+export const BUZZ_OCTAVES = 2; // the buzz cluster above the drone's world root (octaves)
+export const BUZZ_LEVEL = 0.06; // buzz burst peak gain
+export const BUZZ_FLOOR = 0.15; // the swarm's level between bursts, relative to a burst
+export const BUZZ_WING_HZ = 27; // wingbeat tremolo rate
+export const BUZZ_SWIRL_HZ = [450, 1900] as const; // the swirling band-pass's range
+export const BUZZ_SWIRL_CYCLES = 11; // swirl rate (whole cycles per loop)
+export const BUZZ_Q = 7; // swirl band-pass resonance
+export const EYE_SUB_LEVEL = 0.22; // the eye's sub pressure at full fade-in
+export const EYE_FALL_SEMIS = 3; // how far the sub sinks over the world (semitones)
+export const EYE_TCH_RATE = 0.06; // chance of a 'tch' on each sixteenth
+export const EYE_TCH_LEVEL = 0.07; // 'tch' tick peak gain
+export const BREATH_OCTAVES = 4; // the breath line's root above the drone's world root (octaves)
+export const BREATH_LEVEL = 0.06; // breath line at full fade-in
+export const BREATH_GLIDE = 0.25; // glide time constant between its notes (s)
+export const BREATH_CUTOFF_HZ = 2600; // soft low-pass on its strings
+export const BREATH_NOISE = 0.6; // breath noise (band-passed around the note) relative to the strings
+export const DEEP_HUM_LEVEL = 0.12; // the 'mnm' hum at full fade-in
+export const DEEP_HUM_FORMANTS_HZ = [260, 2500] as const; // nasal 'm' formants: the murmur and its ring
+export const DEEP_HUM_Q = 5; // formant resonance: higher = more vocal
+export const DEEP_BUBBLE_RATE = 0.07; // chance of a bubble on each sixteenth
+export const DEEP_BUBBLE_LEVEL = 0.05; // bubble blip peak gain
+export const WOBBLE_DEPTH = 0.004; // pitch-wobble delay swing at full wobble (s)
+export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
+
+// ── Audio servo whine (the roll stabilization servo working) ──────────────────────────────────
+export const WHINE_HZ = [160, 260] as const; // every servo motor's pitch at no effort and at full effort (swept exponentially)
+export const WHINE_EFFORT_FULL = 0.25; // servo effort (engagement x error, rad) at which the whine is loudest and highest
+export const WHINE_LEVEL = 0.11; // whine peak gain
+export const PAN_EFFORT_FULL = 0.04; // pan tracking error (viewport heights) at which a pan servo is loudest and highest
+export const PAN_WHINE_LEVEL = 0.077; // pan servo whine peak gain
+export const MOTOR_STEREO = { roll: 0, panX: -0.45, panY: 0.45 } as const; // where each servo motor sits in the stereo field
+export const MOTOR_FILTER_HZ = [380, 650] as const; // heavy low-pass on every servo motor: at no effort and full effort
+export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 dB/octave)
+
+/**
+ * Which bus each voice plays on:
+ * - lab: the lab the worlds are watched from (zone motif, servo motors); outside everything,
+ *   straight to the master gain, past the master filter and drive.
+ * - score: the non-diegetic score (drone, kick, hat, snare, bass, hoover); its own FX chain, coloured per
+ *   zone by the zone's score acoustic (by default the same settings as the world's, never its chain).
+ * - zone: diegetic, the world's own sounds; through the world's air band, room, dub echo and wobble.
+ * - machine: diegetic machinery; dry plus the heavy machinery reverb (low-passed return).
+ */
+export const VOICE_BUS = {
+  stab: "lab", servo: "lab",
+  drone: "score", kick: "score", hat: "score", snare: "score", bass: "score", hoover: "score",
+  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone",
+  klaxon: "machine", kerchunk: "machine",
+} as const;
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3 } as const; // zone voices' sends into the world's dub echo
+export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, hoover: 0.05 } as const; // the score's room sends (its own chain)
+export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo
+
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
   seed: 0,
@@ -161,4 +410,5 @@ export const DEFAULTS = {
   log: false, // ?log=1 shows the TX beat count and the zone-path log
   insightFull: true, // ?insight=staged stages the analysis across the loop
   flash: true, // ?flash=0 disables every 1-frame white flash (photosensitivity)
+  audio: true, // ?audio=0 starts silent; either way M toggles it (browsers need a gesture to start)
 } as const;

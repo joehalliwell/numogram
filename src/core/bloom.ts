@@ -3,6 +3,7 @@
 import {
   Schedule,
   SeededRng,
+  frac,
   hnoise,
   local as phaseLocal,
   osc,
@@ -23,6 +24,7 @@ import { ritePolyline } from "./rites";
 import { segment } from "./text";
 import { DEMONS, type Region, SYZYGIES, ZONES, current, region, syzygy, syzygyKey } from "./model";
 import { tx } from "./tx";
+import type { Itinerary } from "./itinerary";
 import type {
   AffineOp,
   DustDot,
@@ -48,9 +50,9 @@ import {
   CRISIS_HANDOVER_FRAC,
   ACTIVE_FOLLOW_LEVEL,
   ROLL_SERVO_OMEGA,
-  ROLL_SERVO_STRENGTH,
   ROLL_SERVO_ZETA,
   BOOT_SECONDS,
+  BPM,
   SPROUT_BUD_CYCLES,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
@@ -86,7 +88,7 @@ import {
   SPROUT_SLOT_CYCLES,
   LANDING_SPRING_OMEGA,
   LANDING_SPRING_ZETA,
-  STAGE_ANGLES,
+  ZONE_STAGE_ANGLES,
   DIVE_BEATS,
   TEXT_MEDIUM,
   ACQUIRE_FLOOR,
@@ -368,8 +370,8 @@ function stutterRamp(sec: number, seed: number, stutter = true): number {
   const u = (sec - 0.65) / (BOOT_SECONDS - 0.65);
   const base = Math.pow(u, 0.55);
   if (!stutter) return base;
-  // 140 BPM sixteenth-note quantized AGC hunting: dips + bright overshoots locked to the groove
-  const bucket = Math.floor((sec * 140 * 4) / 60);
+  // Sixteenth-note quantized AGC hunting: dips + bright overshoots locked to the groove
+  const bucket = Math.floor((sec * BPM * 4) / 60);
   const roll = hnoise(seed, 977, bucket);
   const dropStrength = (1 - u) * (1 - u);
   let mult = 1.0;
@@ -427,7 +429,7 @@ function agcGain(
   if (stress <= 0.2) {
     return 1.0;
   }
-  // Quantized to 140 BPM 16th-note grid (448 steps per 48 s loop) so fever-pitch AGC spikes crackle on the groove
+  // Quantized to the 16th-note grid so fever-pitch AGC spikes crackle on the groove
   const buckets = LOOP_BEATS * 4;
   const bucket = Math.floor(t * buckets) % buckets;
   const r = hnoise(seed, 983, bucket);
@@ -716,6 +718,10 @@ export class BloomScene implements Scene {
   private demonPaths: Path[] = [];
   private dustSpecs: DustSpec[] = [];
   private kalmanTrack: Vec2[] = [];
+  /** Live steering (null offline: tables, export and tests follow the lore's ROUTE). */
+  private itinerary: Itinerary | null = null;
+  /** This frame's steered worlds by segment (current and previous), set only inside a live buildFrame. */
+  private live = new Map<number, { from: number; to: number; hand?: { from: number; at: number } }>();
   private kalmanResets = new Set<number>(); // track samples where the tracker re-seeds (landings)
   private alignTrack: number[] = []; // per-frame camera roll from the inertial square-up spring
   private servoTrack: number[] = []; // per-frame servo engagement (0..1) of that spring
@@ -774,13 +780,54 @@ export class BloomScene implements Scene {
    */
   private crisisX(seg: number, u: number, landed: boolean): number {
     if (!landed) return 1.0;
+    const b = u * SEG_BEATS[seg];
+    const late = this.lateHandover(seg);
+    if (late) return ramp(b, late.at, late.at + late.len);
     const h0 = CRISIS_HANDOVER_FRAC * SEG_BEATS[seg];
-    return ramp(u * SEG_BEATS[seg], h0, h0 + CRISIS_HANDOVER_BEATS);
+    return ramp(b, h0, h0 + CRISIS_HANDOVER_BEATS);
+  }
+
+  /**
+   * A live pick made after the regular handover: the crisis hands over again, from the target it
+   * replaced, starting at the pick (compressed to fit before the dive launch).
+   */
+  private lateHandover(seg: number): { from: number; at: number; len: number } | null {
+    const hand = this.live.get(seg)?.hand;
+    if (!hand || hand.at < CRISIS_HANDOVER_FRAC * SEG_BEATS[seg]) return null;
+    const launch = SEG_BEATS[seg] - DIVE_BEATS;
+    return { ...hand, len: Math.max(0.25, Math.min(CRISIS_HANDOVER_BEATS, launch - hand.at)) };
+  }
+
+  /** The zone the crisis hands over from: the exit zone, or the replaced target after a late pick. */
+  private crisisFrom(seg: number): number {
+    return this.lateHandover(seg)?.from ?? this.remergeZone(seg);
   }
 
   /** The zone each segment remerges on: the one the previous dive passed through. */
+  /** Steer live frames by `it` (null: follow the lore's ROUTE). */
+  setItinerary(it: Itinerary | null): void {
+    this.itinerary = it;
+  }
+
+  /** Dive target of absolute world `w` (loopCount * segments + seg). */
+  /** Zone segment `seg` lands in this frame: steered (current world, or the next one it dives to) or the lore's. */
+  private worldZoneOfSeg(seg: number): number {
+    const n = SEG_BEATS.length;
+    const here = this.live.get(seg);
+    if (here) return here.from;
+    const prev = this.live.get((seg + n - 1) % n);
+    if (prev) return prev.to;
+    return this.remergeZone(seg);
+  }
+
+  private destOf(w: number): number {
+    return this.itinerary ? this.itinerary.to(w) : ROUTE[((w % ROUTE.length) + ROUTE.length) % ROUTE.length];
+  }
+
   private remergeZone(seg: number): number {
-    const n = STAGE_ANGLES.length;
+    const steered = this.live.get(seg);
+    if (steered) return steered.from;
+    const n = SEG_BEATS.length;
     return ROUTE[((seg + n - 1) % n) % ROUTE.length];
   }
 
@@ -831,7 +878,7 @@ export class BloomScene implements Scene {
       return stage.xf.pt(this.zoom.params(g, target).q);
     }
     // Crisis zones (exit zone, then the new target after the handover) carry the swarm's mass
-    const exitZ = this.remergeZone(seg);
+    const exitZ = this.crisisFrom(seg);
     const x = this.crisisX(seg, u, true);
     const cw = (z: number) =>
       (z === exitZ ? 1.0 - x : 0.0) + (z === target ? x : 0.0);
@@ -957,7 +1004,7 @@ export class BloomScene implements Scene {
   private sampleKalmanTrack(t: number): Vec2 {
     const N = this.kalmanTrack.length;
     if (N === 0) return [this.lay.centre[0], this.lay.centre[1]];
-    const u = (((t % 1) + 1) % 1) * N;
+    const u = frac(t) * N;
     const i0 = Math.floor(u) % N;
     const i1 = (i0 + 1) % N;
     const f = u - Math.floor(u);
@@ -988,7 +1035,7 @@ export class BloomScene implements Scene {
     pre: number;
     lock: number;
   } {
-    const wrapped = ((t % 1) + 1) % 1;
+    const wrapped = frac(t);
     let seg = SEG_HOLDS.length - 1;
     for (let i = 0; i < SEG_HOLDS.length; i++) {
       if (wrapped < SEG_BOUNDS[i + 1]) {
@@ -1003,7 +1050,7 @@ export class BloomScene implements Scene {
     const g = diveCurve(u, SEG_HOLDS[seg]);
     const pre = precursorEnv(u, SEG_HOLDS[seg], g, segBeats);
     const lock = lockEnv(u, SEG_HOLDS[seg], g, segBeats);
-    return { seg, target: ROUTE[seg % ROUTE.length], u, g, pre, lock };
+    return { seg, target: this.live.get(seg)?.to ?? ROUTE[seg % ROUTE.length], u, g, pre, lock };
   }
 
   private stageFitScale(theta: number): number {
@@ -1052,9 +1099,8 @@ export class BloomScene implements Scene {
     seg: number,
     g: number,
   ): { theta: number; scale: number; xf: Xf } {
-    const n = STAGE_ANGLES.length;
-    const theta0 = STAGE_ANGLES[seg % n];
-    const theta1 = STAGE_ANGLES[(seg + 1) % n];
+    const theta0 = this.stageOf(seg);
+    const theta1 = this.stageOf(seg + 1);
     const s0 = this.stageFitScale(theta0);
     if (g <= 0.0) {
       return { theta: theta0, scale: s0, xf: this.stageTransform(theta0, s0) };
@@ -1069,10 +1115,18 @@ export class BloomScene implements Scene {
     return { theta, scale, xf: this.stageTransform(theta, scale) };
   }
 
-  /** The roll that squares the camera ROLL_SERVO_STRENGTH of the way up to a world (toward a multiple of pi). */
-  alignTarget(seg: number): number {
-    const th = STAGE_ANGLES[seg % STAGE_ANGLES.length];
-    return ROLL_SERVO_STRENGTH * (Math.round(th / Math.PI) * Math.PI - th);
+  /**
+   * The roll the servo squares the camera to: none. Each world's stage cant (its zone's) is its
+   * horizontal, so the servo only takes out the spin the dive put in (mod 2 pi, see servoTarget).
+   */
+  alignTarget(): number {
+    return 0;
+  }
+
+  /** Stage cant of segment `seg`: its world's zone's (steered live, the lore's otherwise). */
+  private stageOf(seg: number): number {
+    const n = SEG_BEATS.length;
+    return ZONE_STAGE_ANGLES[this.worldZoneOfSeg(((seg % n) + n) % n)];
   }
 
   /**
@@ -1084,16 +1138,15 @@ export class BloomScene implements Scene {
   private buildAlignTrack(): void {
     const N = Math.round(LOOP_SECONDS * 30);
     const dtB = LOOP_BEATS / N;
-    const n = STAGE_ANGLES.length;
     const twistSign = (seg: number) => {
       const tw =
-        STAGE_ANGLES[(seg + 1) % n] -
-        STAGE_ANGLES[seg % n] -
+        this.stageOf(seg + 1) -
+        this.stageOf(seg) -
         this.zoom.zoneAngle(ROUTE[seg % ROUTE.length]);
       return tw >= 0 ? 1 : -1;
     };
     const cServo = 2 * ROLL_SERVO_ZETA * ROLL_SERVO_OMEGA;
-    let a = this.alignTarget(0);
+    let a = this.alignTarget();
     let v = 0;
     const out: number[] = new Array(N);
     const servoOut: number[] = new Array(N);
@@ -1120,7 +1173,7 @@ export class BloomScene implements Scene {
               Math.sin(Math.PI * Math.min(1.0, (b - launchB) / DIVE_BEATS))
             : 0.0;
         const acc =
-          k * (servoTarget(a, this.alignTarget(d.seg)) - a) - c * v + tau;
+          k * (servoTarget(a, this.alignTarget()) - a) - c * v + tau;
         v += acc * dtB;
         a += v * dtB;
         if (lap === 3) {
@@ -1137,7 +1190,7 @@ export class BloomScene implements Scene {
   cameraAlign(t: number): number {
     const N = this.alignTrack.length;
     if (N === 0) return 0;
-    const u = (((t % 1) + 1) % 1) * N;
+    const u = frac(t) * N;
     const i0 = Math.floor(u) % N;
     const f = u - Math.floor(u);
     // The roll may wind whole turns over the loop: unwrap across the seam so it never jumps by 2 pi
@@ -1147,17 +1200,17 @@ export class BloomScene implements Scene {
   }
 
   /** Roll servo state at t: the physical roll, its square-up goal, and how engaged the servo is. */
-  rollState(t: number, seg: number): RollState {
+  rollState(t: number): RollState {
     const angle = this.cameraAlign(t);
     const N = this.servoTrack.length;
     let servo = 0;
     if (N > 0) {
-      const u = (((t % 1) + 1) % 1) * N;
+      const u = frac(t) * N;
       const i0 = Math.floor(u) % N;
       const f = u - Math.floor(u);
       servo = this.servoTrack[i0] + (this.servoTrack[(i0 + 1) % N] - this.servoTrack[i0]) * f;
     }
-    return { angle, target: servoTarget(angle, this.alignTarget(seg)), servo };
+    return { angle, target: servoTarget(angle, this.alignTarget()), servo };
   }
 
   cameraAngle(t: number): number {
@@ -1207,17 +1260,17 @@ export class BloomScene implements Scene {
     const beatsSinceLand = u * SEG_BEATS[seg];
     const bounce =
       allowBounce && g <= 0.0 ? landingBounce(beatsSinceLand) : 0.0;
-    const nStage = STAGE_ANGLES.length;
+    const nStage = SEG_BEATS.length;
     const prevSeg = (seg + nStage - 1) % nStage;
-    const prevTarget = ROUTE[prevSeg % ROUTE.length];
+    const prevTarget = this.remergeZone(seg); // the zone the previous dive passed through
     const prevTwist =
-      STAGE_ANGLES[seg % nStage] -
-      STAGE_ANGLES[prevSeg] -
+      this.stageOf(seg) -
+      this.stageOf(prevSeg) -
       this.zoom.zoneAngle(prevTarget);
     const prevSign = prevTwist >= 0 ? 1 : -1;
     const nextTwist =
-      STAGE_ANGLES[(seg + 1) % nStage] -
-      STAGE_ANGLES[seg % nStage] -
+      this.stageOf(seg + 1) -
+      this.stageOf(seg) -
       this.zoom.zoneAngle(target);
     const nextSign = nextTwist >= 0 ? 1 : -1;
 
@@ -1423,9 +1476,18 @@ export class BloomScene implements Scene {
     relockNonce = 0,
     trackedCentroid?: Vec2,
   ): SceneFrame {
+    this.live.clear(); // table rebuilds (ensureAspect) always follow the lore
     this.ensureAspect(aspect);
-    const t = ((tInput % 1) + 1) % 1;
-    const regime = regimeAt(t);
+    const t = frac(tInput);
+    if (this.itinerary && loopCount >= 0) {
+      const nSeg = SEG_HOLDS.length;
+      const seg0 = this.descent(t).seg;
+      const w = loopCount * nSeg + seg0;
+      const it = this.itinerary;
+      this.live.set(seg0, { from: it.from(w), to: it.to(w), hand: it.handover(w) });
+      this.live.set((seg0 + nSeg - 1) % nSeg, { from: it.from(w - 1), to: it.to(w - 1) });
+    }
+    const regime = regimeAt(t, (s) => this.worldZoneOfSeg(s)); // the steered zones live
     const elapsedSec = t * LOOP_SECONDS;
     const inColdBoot = coldBoot && loopCount === 0 && elapsedSec < BOOT_SECONDS;
     const inRelock = relockSec !== undefined && relockSec < BOOT_SECONDS;
@@ -1508,7 +1570,7 @@ export class BloomScene implements Scene {
     const remergeChamber = zoomStageXf.pt(this.lay.pos[this.remergeZone(seg)]);
     if (allowBounce && g <= 0.0 && u * SEG_BEATS[seg] < oneFrameBeats) {
       // Landing frame: carry the particle mass from the singularity onto the remerged zone
-      const tPrevL = (((t - 1 / (LOOP_SECONDS * 30)) % 1) + 1) % 1;
+      const tPrevL = frac(t - 1 / (LOOP_SECONDS * 30));
       const [px0, py0] = this.diveCentre(tPrevL, frameIdx - 1, trackedCentroid);
       wormhole = {
         kind: "carry",
@@ -1523,7 +1585,7 @@ export class BloomScene implements Scene {
     } else if (allowBounce && g <= 0.0 && u * SEG_BEATS[seg] <= EXPAND_BEATS) {
       // Unfurl: carry the swarm rigidly with the opening diagram (exact frame-to-frame map, uniform
       // scale about the remerged zone), so the mass unfurls with it instead of flying out to find it.
-      const tPrevU = (((t - 1 / (LOOP_SECONDS * 30)) % 1) + 1) % 1;
+      const tPrevU = frac(t - 1 / (LOOP_SECONDS * 30));
       const prevZ = this.zoomStageAt(tPrevU, frameIdx - 1, trackedCentroid);
       const [wx0, wy0] = prevZ.xf.pt(this.lay.pos[this.remergeZone(seg)]);
       wormhole = {
@@ -1552,7 +1614,7 @@ export class BloomScene implements Scene {
       : null;
     if (g > 0.0 && g < 1.0) {
       const dtStep = 1 / (LOOP_SECONDS * 30);
-      const tPrev = (((t - dtStep) % 1) + 1) % 1;
+      const tPrev = frac(t - dtStep);
       const dPrev = this.descent(tPrev);
       if (dPrev.seg === seg) {
         const prevStage = this.stagePose(seg, dPrev.g);
@@ -1622,7 +1684,7 @@ export class BloomScene implements Scene {
     if (g <= 0.0 && peelStrength > 0.02) {
       // Suction centres on the crisis zone, gliding from the exit zone to the new target at the handover
       const xh = this.crisisX(seg, u, allowBounce);
-      const [ax, ay] = zoomStageXf.pt(this.lay.pos[this.remergeZone(seg)]);
+      const [ax, ay] = zoomStageXf.pt(this.lay.pos[this.crisisFrom(seg)]);
       const [bx, by] = zoomStageXf.pt(this.lay.pos[target]);
       targetPull = {
         x: ax + (bx - ax) * xh,
@@ -1674,8 +1736,9 @@ export class BloomScene implements Scene {
       pushText(segment(epithet), x, y + TEXT_SIZE.epithet * 1.5, TEXT_SIZE.epithet, alpha, anchor, true, "epithet");
     };
 
-    // Crisis weights: the exit zone hosts the crisis until the handover crossfade, then the new target
-    const exitZone = this.remergeZone(seg);
+    // Crisis weights: the exit zone (or, after a late pick, the replaced target) hosts the crisis
+    // until the handover crossfade, then the new target
+    const exitZone = this.crisisFrom(seg);
     const crisisXh = g > 0.0 ? 1.0 : this.crisisX(seg, u, allowBounce);
     const crisisW = (z: number) =>
       (z === exitZone ? 1.0 - crisisXh : 0.0) + (z === target ? crisisXh : 0.0);
@@ -2179,7 +2242,7 @@ export class BloomScene implements Scene {
     const shownStep = g < 0.45 ? prevDive : diveIdx;
     let currentGlyph: string | null = null;
     if (shownStep >= 0) {
-      const zCur = ROUTE[shownStep % ROUTE.length];
+      const zCur = this.destOf(shownStep);
       if (g < 0.45 || g >= 0.85) {
         currentGlyph = String(zCur);
       } else {
@@ -2205,7 +2268,7 @@ export class BloomScene implements Scene {
         if (sIdx === shownStep) {
           routeParts.push(`[${currentGlyph}]`);
         } else {
-          routeParts.push(String(ROUTE[sIdx % ROUTE.length]));
+          routeParts.push(String(this.destOf(sIdx)));
         }
       }
       rawTimeloop = routeParts.join(" > ");
@@ -2265,7 +2328,7 @@ export class BloomScene implements Scene {
       bootReveal,
       turbulence,
       regime,
-      roll: this.rollState(t, seg),
+      roll: this.rollState(t),
       insight,
       inBoot,
       targetPull,

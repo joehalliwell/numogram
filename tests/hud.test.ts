@@ -4,9 +4,9 @@ import type { SceneFrame } from "../src/core/types";
 import { overlayLocked } from "../src/overlay/glitch";
 import { isHud, renderOverlay } from "../src/overlay/overlayRenderer";
 import { trackerGeometry } from "../src/overlay/tracker";
-import { DEFAULTS, ACCENT } from "../src/config";
+import { DEFAULTS, ACCENT, LOOP_FRAMES } from "../src/config";
 
-const FRAMES = 1440;
+const FRAMES = LOOP_FRAMES;
 const scene = new BloomScene(0);
 const frames: SceneFrame[] = [];
 for (let k = 0; k < FRAMES; k += 2) frames.push(scene.buildFrame(k / FRAMES, k, 16 / 9, 2, false));
