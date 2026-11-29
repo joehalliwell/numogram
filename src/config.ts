@@ -372,11 +372,10 @@ export const BIG_VERB_LOW_CUT_HZ = 110; // ...and the high-pass on its return (k
 // ── Audio landing ker-chunk (giant machinery dragging the new world into place) ──────────────
 export const KERCHUNK_LEVEL = 0.6; // overall peak gain
 // ── Smash: an explosion bringing a new universe into being, on a landing out of a snow world ──
-// (scaled by its snow): a sub boom, a blast of noise rolling away, and a cymbal shimmer swelling out of it;
+// (scaled by its snow): a sub boom, a short blast of noise rolling away, and a big white-noise splash tailing down;
 // short, and thrown into the score's dub echo (SCORE_ECHO_SENDS) so it repeats away
 export const SMASH_LEVEL = 0.45; // overall peak gain
-export const SMASH_SECONDS = 1.1; // shimmer ring-out to silence (s): longer = a slower-forming universe
-export const SMASH_PITCH = 0.85; // shimmer metal pitch as a multiple of the hi-hat's: lower = bigger
+export const SMASH_SECONDS = 2.5; // the splash's tail to silence (s): longer = a bigger splash
 export const SMASH_BOOM_HZ = [85, 22] as const; // the boom's pitch drop, start and end (Hz); it punches in from above the start
 export const SMASH_BOOM_SECONDS = 1.0; // the boom's decay (s)
 export const SMASH_BOOM_LEVEL = 2.2; // the boom against the blast and shimmer: higher = bassier
