@@ -998,19 +998,19 @@ export class TechnoEngine {
 
   /** The active zone's note: a plucked saw pair with a sub, into the dub echo. */
   private triggerStab(time: number, zone: number): void {
-    for (const n of stabMotif(zone)) this.triggerSquare(time + n.at * BEAT_SECONDS, n.zone, n.vel);
+    for (const n of stabMotif(zone)) this.triggerBeep(time + n.at * BEAT_SECONDS, n.zone, n.vel);
   }
 
-  /** One motif note: a pure square on the zone's pitch, amplitude envelope only, into the world's space. */
-  private triggerSquare(time: number, zone: number, vel = 1): void {
+  /** One motif beep: a high pure sine on the zone's pitch, amplitude envelope only, in the lab. */
+  private triggerBeep(time: number, zone: number, vel = 1): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
     const o = ctx.createOscillator();
-    o.type = "square";
+    o.type = "sine";
     o.frequency.value = 440 * 2 ** ((STAB_SEMITONES + zoneSemitones(zone)) / 12);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(STAB_LEVEL * vel, time + 0.003);
+    env.gain.linearRampToValueAtTime(STAB_LEVEL * vel, time + 0.002);
     env.gain.exponentialRampToValueAtTime(0.0001, time + STAB_DECAY);
     o.connect(env);
     o.start(time);

@@ -212,9 +212,9 @@ export const SNARE_BODY_HZ = [330, 180] as const; // body tone at the hit and af
 export const SNARE_BODY = 0.55; // body level relative to the crack
 
 // ── Audio stab (the active zone's note: zone z is degree z of two octaves of minor pentatonic) ─
-export const STAB_SEMITONES = -14; // Zone 0's stab pitch, semitones from A4 (same pitch class as the drone)
-export const STAB_LEVEL = 0.1; // stab peak gain (a raw square is loud for its peak)
-export const STAB_DECAY = 0.12; // each motif note's decay (s)
+export const STAB_SEMITONES = 10; // Zone 0's motif pitch, semitones from A4 (same pitch class as the drone, high up)
+export const STAB_LEVEL = 0.08; // motif beep peak gain
+export const STAB_DECAY = 0.07; // each motif beep's decay (s): short = more electronic
 export const STAB_MOTIF_STEP = 0.25; // the motif's grid step (beats); it spans one bar of them
 // ── Audio bass (mono saw + square sub, resonant lowpass; the score lives in audio/pattern.ts) ─
 export const BASS_LEVEL = 0.34; // bass peak gain (accented note)
