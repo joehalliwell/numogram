@@ -108,6 +108,7 @@ import {
   KICK_PUMP_DIP,
   envOf,
   SNOW_CRISIS_DARK,
+  HUD_BASELINE_Y,
   SNOW_GROUND,
 } from "../config";
 
@@ -2391,8 +2392,8 @@ export class BloomScene implements Scene {
 
     const timeloopText = rawTimeloop && textGate >= 0.5 ? rawTimeloop : null;
     // The instrument's beat counter, in Tic Xenotation (beat 1 is the empty product)
-    pushHud(tx(Math.floor(t * LOOP_BEATS) + 1), 0.04, 0.945, "left", "counter");
-    if (rawTimeloop) pushHud(rawTimeloop, aspect - 0.04, 0.945, "right", "timeloop");
+    pushHud(tx(Math.floor(t * LOOP_BEATS) + 1), 0.04, HUD_BASELINE_Y, "left", "counter");
+    if (rawTimeloop) pushHud(rawTimeloop, aspect - 0.04, HUD_BASELINE_Y, "right", "timeloop");
 
     // Everything crescendos monotonically across the section AND through the 1-beat dive right up to
     // Beat 1 of the next 32-beat segment, when all tension suddenly releases into the stiff spring catch.

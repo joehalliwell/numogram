@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { BloomScene } from "../src/core/bloom";
+import type { SceneFrame, WormholeFlow } from "../src/core/types";
+import { Teletype, frameEvents, teletypeLine } from "../src/overlay/teletype";
+import { telemetryDropouts } from "../src/core/dropout";
+import { OVERLAY_MIN_GAIN, TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_TEXT } from "../src/config";
+
+const scene = new BloomScene(0);
+const k = 900;
+const base: SceneFrame = { ...scene.buildFrame(k / 1440, k, 16 / 9, 2, false), signalGain: 1, wormhole: null, defocus: 0, kalmanReset: null, texts: [] };
+const dive: WormholeFlow = { kind: "dive", x: 0, y: 0, prevX: 0, prevY: 0, zoomRatio: 0.9, rotDelta: 0 };
+const kinds = (a: SceneFrame, b: SceneFrame) => frameEvents(a, b, 0).map((e) => e.kind);
+
+describe("teletype events: what changed between two frames", () => {
+  it("dive, once, as the wormhole starts", () => {
+    expect(kinds(base, { ...base, wormhole: dive })).toContain("dive");
+    expect(kinds({ ...base, wormhole: dive }, { ...base, wormhole: dive })).not.toContain("dive");
+  });
+  it("land, with the zone, on a landing", () => {
+    const landed = { ...base, kalmanReset: [0.5, 0.5] as [number, number] };
+    const ev = frameEvents(base, landed, 0).find((e) => e.kind === "land");
+    expect(ev).toBeDefined();
+    expect(ev!.fields.zone).toBe(String(landed.zoneAnchors.find((a) => a.active)?.zone));
+  });
+  it("tracking lost and back as the overlay loses and regains lock", () => {
+    const lost = { ...base, signalGain: OVERLAY_MIN_GAIN / 2 };
+    expect(kinds(base, lost)).toContain("trackingLost");
+    expect(kinds(lost, base)).toContain("tracking");
+    expect(kinds(base, base)).toEqual([]);
+  });
+  it("refocusing as a focus hunt starts", () => {
+    expect(kinds(base, { ...base, defocus: 0.2 })).toContain("refocus");
+    expect(kinds({ ...base, defocus: 0.1 }, { ...base, defocus: 0.2 })).not.toContain("refocus");
+  });
+  it("rx lost and back across a telemetry dropout", () => {
+    const [d] = telemetryDropouts(0);
+    const at = (t: number) => ({ ...base, t });
+    expect(kinds(at(d.start - 1e-4), at(d.start + 1e-4))).toContain("rxLost");
+    expect(kinds(at(d.end - 1e-4), at(d.end + 1e-4))).toContain("rx");
+  });
+  it("mesh discarded, with its number and pair, as its label goes", () => {
+    const mesh = { text: "MESH-30  8::2 nammamad", x: 0, y: 0, size: 0.01, alpha: 1, anchor: "middle", halo: true, role: "mesh" } as SceneFrame["texts"][number];
+    const ev = frameEvents({ ...base, texts: [mesh] }, base, 0).find((e) => e.kind === "meshDiscarded");
+    expect(ev).toBeDefined();
+    expect(ev!.fields.mesh).toBe("mesh_30 8::2");
+  });
+});
+
+describe("teletype lines and typing", () => {
+  it("fills the event's template from TELETYPE_TEXT", () => {
+    const e = { kind: "land" as const, fields: { zone: "9" } };
+    expect(teletypeLine(e)).toBe(TELETYPE_TEXT.land.replace("{zone}", "9"));
+  });
+  it("types each line out in order, the next waiting for the last, keeping the last TELETYPE_LINES", () => {
+    const tt = new Teletype();
+    tt.print(["abcdefgh", "ijkl"]);
+    const shown = (n: number) => {
+      for (let i = 0; i < n; i++) tt.tick();
+      return tt.lines();
+    };
+    const first = shown(1);
+    expect(first).toEqual(["abcdefgh".slice(0, TELETYPE_CHARS_PER_FRAME)]);
+    const all = shown(100);
+    expect(all).toEqual(["abcdefgh", "ijkl"]);
+    tt.print(Array.from({ length: TELETYPE_LINES + 3 }, (_, i) => `l${i}`));
+    expect(shown(1000)).toHaveLength(TELETYPE_LINES);
+  });
+});

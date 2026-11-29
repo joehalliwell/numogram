@@ -288,6 +288,10 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Instrument HUD** (`isHud`: the TX beat counter, the zone-path log, the `kf` crosshair with its roll
   servo) is constant: drawn every frame at full strength, before and regardless of the lock below.
   The beat count and zone path are behind `LOG` (default off); the crosshair is always on.
+- **Teletype** (`teletype.ts`, behind `LOG`): the instrument's log, read off consecutive frames (dive,
+  landing, tracking lost/back, refocusing, rx lost/back, mesh discarded), worded by `TELETYPE_TEXT`,
+  typed out `TELETYPE_CHARS_PER_FRAME` at a time, the last `TELETYPE_LINES` stacked above the counter.
+  HUD: it never drops out with the analysis. Lore intercepts come later, checked against the book.
 - `overlayLocked(frame)` gates the rest of the layer: lost below `OVERLAY_MIN_GAIN`, at the white rail,
   and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, past `DIVE_PHASE_SPLIT`).
 - **Insight** (`frame.insight`, from `BloomScene.insightStages`): `0` suppresses graph edges and lore

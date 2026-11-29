@@ -258,6 +258,21 @@ export const TEXT_MIN: Partial<Record<TextRole, number>> = {
   mesh: 0.007,
   region: 0.012,
 };
+// ── Teletype: the instrument's log (behind LOG), typed out line by line ──────────────────────
+// What it prints for each event: lower case at draw time; {zone} and {mesh} are filled in.
+export const TELETYPE_TEXT = {
+  dive: "+++dive",
+  land: "land z_{zone}",
+  trackingLost: "+++tracking lost",
+  tracking: "+++tracking",
+  refocus: "+++refocusing",
+  rxLost: "+++rx lost",
+  rx: "+++rx",
+  meshDiscarded: "{mesh} discarded",
+} as const;
+export const HUD_BASELINE_Y = 0.945; // baseline of the bottom HUD row (beat counter, zone path; viewport heights); the teletype stacks above it
+export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)
+export const TELETYPE_CHARS_PER_FRAME = 1; // typing speed: higher = faster
 export const OVERLAY_MIN_GAIN = 0.68; // signal gain below which the overlay loses lock
 export const ACTIVE_FOLLOW_LEVEL = 0.2; // target crisis level at which the active reticle follows it
 export const ACTIVE_MIN_R = 0.035; // minimum radius of the active reticle (viewport heights)

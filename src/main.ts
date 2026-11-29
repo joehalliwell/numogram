@@ -6,12 +6,13 @@ import {
   KalmanTracker2D,
 } from "./core/bloom";
 import { defaultParticles } from "./core/cpuSwarm";
-import type { ShadeMode, SwarmConfig, SwarmTelemetry, TransportKind } from "./core/types";
+import type { SceneFrame, ShadeMode, SwarmConfig, SwarmTelemetry, TransportKind } from "./core/types";
 import { exportStillPng, exportVideoMp4 } from "./export/exporter";
 import { type GpuContext, initWebGpu } from "./gpu/context";
 import { WebGpuSceneRenderer } from "./gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
 import { overlayLocked } from "./overlay/glitch";
+import { Teletype } from "./overlay/teletype";
 import { renderOverlay } from "./overlay/overlayRenderer";
 import { TrackerTrail, trackerGeometry } from "./overlay/tracker";
 import { observationWeights } from "./overlay/observe";
@@ -244,6 +245,10 @@ async function main(): Promise<void> {
   };
   resetItinerary();
 
+  // The teletype: the instrument's log, read off consecutive frames
+  const teletype = new Teletype();
+  let teletypePrev: SceneFrame | null = null;
+
   // The user's next-zone selection always wins: queued until a pick window opens, latest pick kept
   const steering = new Steering();
   const applySteering = (): void => {
@@ -340,6 +345,8 @@ async function main(): Promise<void> {
         },
         onSeek: (t) => {
           frameIdx = Math.floor(frac(t) * TOTAL_LOOP_FRAMES);
+          teletype.clear();
+          teletypePrev = null;
           resetItinerary();
           liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
           liveTrail.clear();
@@ -667,7 +674,12 @@ async function main(): Promise<void> {
       : null;
     // Through a stall the detector reads the last packet that got through
     const shownTelemetry = linkLost && link ? link.packet : telemetry;
-    observed = renderOverlay(overlayCtx, width, height, lastFrame, shownTelemetry, config.seed, true, trackerGeom, log);
+    if (!paused) {
+      teletype.step(teletypePrev, lastFrame, scene.seed);
+      teletype.tick();
+      teletypePrev = lastFrame;
+    }
+    observed = renderOverlay(overlayCtx, width, height, lastFrame, shownTelemetry, config.seed, true, trackerGeom, log, teletype.lines());
     audio.updateSync(
       lastFrame.t * LOOP_SECONDS,
       paused,

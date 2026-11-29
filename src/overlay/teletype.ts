@@ -1,0 +1,96 @@
+/**
+ * Teletype: the instrument's log. Events are read off consecutive scene frames (what changed), filled
+ * into their TELETYPE_TEXT templates, and typed out a character at a time, each line waiting for the
+ * last; the last TELETYPE_LINES stay on screen. Instrument HUD: it never drops out with the analysis.
+ */
+
+import { telemetryLost } from "../core/dropout";
+import type { SceneFrame } from "../core/types";
+import { TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_TEXT } from "../config";
+import { overlayLocked } from "./glitch";
+
+export type TeletypeKind = keyof typeof TELETYPE_TEXT;
+export interface TeletypeEvent {
+  readonly kind: TeletypeKind;
+  readonly fields: Readonly<Record<string, string>>;
+}
+
+/** "MESH-30  8::2 name" -> "mesh_30 8::2" (the crossing's number and pair). */
+function meshKey(text: string): string {
+  const [num, pair] = text.trim().split(/\s+/);
+  return `${num.toLowerCase().replace("-", "_")} ${pair}`;
+}
+
+const meshes = (f: SceneFrame) => new Set(f.texts.filter((op) => op.role === "mesh").map((op) => meshKey(op.text)));
+
+/** The events between `prev` and `f` (none for the first frame). */
+export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number): TeletypeEvent[] {
+  if (!prev) return [];
+  const out: TeletypeEvent[] = [];
+  const ev = (kind: TeletypeKind, fields: Record<string, string> = {}) => out.push({ kind, fields });
+  if (f.wormhole?.kind === "dive" && prev.wormhole?.kind !== "dive") ev("dive");
+  if (f.kalmanReset) ev("land", { zone: String(f.zoneAnchors.find((a) => a.active)?.zone ?? "?") });
+  const was = overlayLocked(prev);
+  const is = overlayLocked(f);
+  if (was && !is) ev("trackingLost");
+  if (!was && is) ev("tracking");
+  if (f.defocus > 0 && prev.defocus <= 0) ev("refocus");
+  const lostBefore = telemetryLost(prev.t, seed);
+  const lostNow = telemetryLost(f.t, seed);
+  if (!lostBefore && lostNow) ev("rxLost");
+  if (lostBefore && !lostNow) ev("rx");
+  const now = meshes(f);
+  for (const m of meshes(prev)) if (!now.has(m)) ev("meshDiscarded", { mesh: m });
+  return out;
+}
+
+/** The event's line: its TELETYPE_TEXT template with the fields filled in. */
+export function teletypeLine(e: TeletypeEvent): string {
+  return Object.entries(e.fields).reduce<string>((s, [k, v]) => s.replaceAll(`{${k}}`, v), TELETYPE_TEXT[e.kind]);
+}
+
+/** The typing head: queued lines type out in order, one character step per tick. */
+export class Teletype {
+  private readonly done: string[] = [];
+  private readonly queue: string[] = [];
+  private typed = 0;
+
+  print(lines: readonly string[]): void {
+    this.queue.push(...lines);
+  }
+
+  /** Read the events between two frames and queue their lines. */
+  step(prev: SceneFrame | null, f: SceneFrame, seed: number): void {
+    this.print(frameEvents(prev, f, seed).map(teletypeLine));
+  }
+
+  /** Advance the typing head by one frame. */
+  tick(): void {
+    let budget = TELETYPE_CHARS_PER_FRAME;
+    while (budget > 0 && this.queue.length > 0) {
+      const line = this.queue[0];
+      const take = Math.min(budget, line.length - this.typed);
+      this.typed += take;
+      budget -= take;
+      if (this.typed >= line.length) {
+        this.done.push(line);
+        this.queue.shift();
+        this.typed = 0;
+        if (this.done.length > TELETYPE_LINES) this.done.shift();
+        break; // a new line starts on the next frame
+      }
+    }
+  }
+
+  /** What is on the paper: the finished lines and the one being typed (last TELETYPE_LINES). */
+  lines(): string[] {
+    const all = this.typed > 0 ? [...this.done, this.queue[0].slice(0, this.typed)] : [...this.done];
+    return all.slice(-TELETYPE_LINES);
+  }
+
+  clear(): void {
+    this.done.length = 0;
+    this.queue.length = 0;
+    this.typed = 0;
+  }
+}
