@@ -8,7 +8,7 @@ import { OVERLAY_MIN_GAIN, TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_PR
 
 const scene = new BloomScene(0);
 const k = 900;
-const base: SceneFrame = { ...scene.buildFrame(k / 1440, k, 16 / 9, 2, false), seek: null, signalGain: 1, wormhole: null, defocus: 0, kalmanReset: null, texts: [] };
+const base: SceneFrame = { ...scene.buildFrame(k / 1440, k, 16 / 9, 2, false), seek: null, next: 0, signalGain: 1, wormhole: null, defocus: 0, kalmanReset: null, texts: [] };
 const dive: WormholeFlow = { kind: "dive", x: 0, y: 0, prevX: 0, prevY: 0, zoomRatio: 0.9, rotDelta: 0 };
 const kinds = (a: SceneFrame, b: SceneFrame) => frameEvents(a, b, 0).map((e) => e.kind);
 
@@ -34,6 +34,11 @@ describe("teletype events: what changed between two frames", () => {
     expect(kinds(base, lost)).toContain("trackingLost");
     expect(kinds(lost, base)).toContain("tracking");
     expect(kinds(base, base)).toEqual([]);
+  });
+  it("next, with the zone, when the next hop is selected (a landing or a pick)", () => {
+    const ev = frameEvents({ ...base, next: 5 }, { ...base, next: 1 }, 0).find((e) => e.kind === "next");
+    expect(ev!.fields.name).toBe(activeZoneLore(1));
+    expect(kinds({ ...base, next: 1 }, { ...base, next: 1 })).not.toContain("next");
   });
   it("seek, with the zone, when the planner picks a new destination", () => {
     const ev = frameEvents({ ...base, seek: 2 }, { ...base, seek: 9 }, 0).find((e) => e.kind === "seek");

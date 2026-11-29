@@ -156,14 +156,15 @@ describe("itinerary: which zone each world lands in and dives to", () => {
     }
   });
 
-  it("puts the planner's destination for the current world on the frame", () => {
+  it("puts the planner's destination and the next hop for the current world on the frame", () => {
     const scene = new BloomScene(0);
     const itin = new Itinerary(undefined, journeyNext(3));
     scene.setItinerary(itin);
-    for (const k of [300, 900, 1300]) {
+    for (const k of [0.2, 0.5, 0.85].map((x) => Math.round(x * LOOP_FRAMES))) {
       const f = scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 2, false);
       const seg = SEG_BOUNDS.findIndex((b, i) => k / LOOP_FRAMES >= b && k / LOOP_FRAMES < SEG_BOUNDS[i + 1]);
       expect(f.seek).toBe(itin.destination(2 * SEG_BEATS.length + seg)); // loopCount 2
+      expect(f.next).toBe(itin.to(2 * SEG_BEATS.length + seg));
     }
   });
 });

@@ -296,6 +296,8 @@ export interface SceneFrame {
   readonly texts: readonly TextOp[];
   /** The planner's destination for the current world (live itinerary with a planner; else null). */
   readonly seek: number | null;
+  /** The zone this world dives into next (the steered target live, the lore's otherwise). */
+  readonly next: number;
   /** The only zones whose reticles the analysis may draw, the active one included (null = all). */
   readonly sees: readonly number[] | null;
 }
