@@ -31,7 +31,7 @@ import {
   SEG_BOUNDS,
   FPS,
 } from "./config";
-import { Itinerary, loreNext, pickWindow, randomNext } from "./core/itinerary";
+import { Itinerary, linkedNext, loreNext, pickWindow } from "./core/itinerary";
 
 const STEP_MS = 1000 / FPS;
 const TOTAL_LOOP_FRAMES = FPS * LOOP_SECONDS;
@@ -224,7 +224,7 @@ async function main(): Promise<void> {
 
   const audio = new TechnoEngine();
 
-  // The itinerary: lore paths in lore mode, deterministic random zones otherwise; user picks always override.
+  // The itinerary: lore paths in lore mode, linked numogram edges otherwise; user picks always override.
   // Shared by the scene and the audio so both play the same world. A fresh one on seek / reseed.
   const currentWorldIdx = (): number => {
     const t = (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES;
@@ -233,7 +233,7 @@ async function main(): Promise<void> {
     while (seg > 0 && beat < SEG_BOUNDS[seg] * LOOP_BEATS) seg--;
     return Math.max(0, loopCount) * SEG_BEATS.length + seg;
   };
-  const nextZoneStrategy = () => (loreMode ? loreNext : randomNext(itinerarySeed));
+  const nextZoneStrategy = () => (loreMode ? loreNext : linkedNext(itinerarySeed));
   let itinerary = new Itinerary(undefined, nextZoneStrategy());
   const resetItinerary = () => {
     itinerary = new Itinerary(undefined, nextZoneStrategy());

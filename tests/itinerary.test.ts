@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Itinerary, loreNext, pickWindow, randomNext } from "../src/core/itinerary";
+import { Itinerary, linkedNext, linkedZones, loreNext, pickWindow } from "../src/core/itinerary";
 import { ROUTE } from "../src/core/droste";
 import { SYZYGIES, current } from "../src/core/model";
+import { hopKind } from "../src/core/rites";
 import { DIVE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BEATS } from "../src/config";
 import { BloomScene } from "../src/core/bloom";
 
@@ -104,37 +105,49 @@ describe("itinerary: which zone each world lands in and dives to", () => {
     expect(frameAt(pickAt + 4).zoneAnchors.find((a) => a.active)?.zone).toBe(3);
   });
 
-  it("picks a random (non-repeating, seeded) next zone in non-lore mode while still honouring user picks", () => {
-    const it = new Itinerary(undefined, randomNext(42));
+  it("walks linked numogram nodes (syzygy, current, gate) in non-lore mode while still honouring user picks", () => {
+    // Adjacency: distinct zones connected by a syzygy, current or gate, symmetric and connected
+    for (let x = 0; x < 10; x++) {
+      const nbrs = linkedZones(x);
+      expect(nbrs.length).toBeGreaterThan(0);
+      expect(nbrs).not.toContain(x);
+      for (const y of nbrs) {
+        expect(hopKind(x, y) !== null || hopKind(y, x) !== null).toBe(true);
+        expect(linkedZones(y)).toContain(x);
+      }
+    }
+
+    const it = new Itinerary(undefined, linkedNext(42));
     const visited = new Set<number>();
-    for (let w = 0; w < 80; w++) {
+    for (let w = 0; w < 200; w++) {
+      const from = it.from(w);
       const target = it.to(w);
-      expect(Number.isInteger(target) && target >= 0 && target <= 9).toBe(true);
-      expect(target).not.toBe(it.from(w)); // always activates a different zone
-      if (w > 0) expect(it.from(w)).toBe(it.to(w - 1));
+      expect(linkedZones(from)).toContain(target);
+      expect(target).not.toBe(from);
+      if (w > 0) expect(from).toBe(it.to(w - 1));
       visited.add(target);
     }
-    // Reaches all ten zones across a run (not trapped in the 3-zone Time-Circuit)
+    // Graph walk reaches all ten zones (escapes Torque into Warp & Plex and returns)
     expect(visited.size).toBe(10);
 
     // Deterministic for the same seed, distinct across seeds
-    const same = new Itinerary(undefined, randomNext(42));
-    const other = new Itinerary(undefined, randomNext(99));
+    const same = new Itinerary(undefined, linkedNext(42));
+    const other = new Itinerary(undefined, linkedNext(99));
     const seq = (x: Itinerary) => Array.from({ length: 16 }, (_, w) => x.to(w));
     expect(seq(same)).toEqual(seq(it));
     expect(seq(other)).not.toEqual(seq(it));
 
-    // User pick still overrides the random target and leaves earlier worlds intact
-    const steered = new Itinerary(undefined, randomNext(42));
+    // User pick still overrides (even to a non-linked zone) and leaves earlier worlds intact
+    const steered = new Itinerary(undefined, linkedNext(42));
     const before = [0, 1, 2].map((w) => steered.to(w));
     steered.pick(3, 0);
     expect([0, 1, 2].map((w) => steered.to(w))).toEqual(before);
     expect(steered.to(3)).toBe(0);
     expect(steered.from(4)).toBe(0);
-    expect(steered.to(4)).not.toBe(0);
+    expect(steered.to(4)).toBe(9); // Zone 0 is linked only to Zone 9
 
     // Switching strategy rewrites only future worlds from `fromWorld` onward
-    const switching = new Itinerary(undefined, randomNext(42));
+    const switching = new Itinerary(undefined, linkedNext(42));
     const first4 = [0, 1, 2, 3].map((w) => switching.to(w));
     switching.setStrategy(loreNext, 4);
     expect([0, 1, 2, 3].map((w) => switching.to(w))).toEqual(first4);

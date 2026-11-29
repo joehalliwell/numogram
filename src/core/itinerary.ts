@@ -8,7 +8,8 @@
 import { DIVE_BEATS, EXPAND_BEATS, EXPAND_START, SEG_BEATS } from "../config";
 import { hnoise } from "./anim";
 import { ROUTE } from "./droste";
-import { SYZYGIES, current } from "./model";
+import { SYZYGIES, ZONES, current } from "./model";
+import { hopKind } from "./rites";
 
 export type ZoneStrategy = (landed: number, world: number) => number;
 
@@ -19,11 +20,23 @@ export function loreNext(zone: number): number {
   return current(syz);
 }
 
-/** Deterministic pseudo-random next zone (uniform over the 9 zones != `landed`), seeded via hnoise. */
-export function randomNext(seed: number): ZoneStrategy {
+const LINKED: readonly (readonly number[])[] = ZONES.map((x) =>
+  ZONES.filter((y) => y !== x && (hopKind(x, y) !== null || hopKind(y, x) !== null)),
+);
+
+/** Distinct zones linked to `zone` by a numogram edge (syzygy, current or gate). */
+export function linkedZones(zone: number): readonly number[] {
+  const nbrs = LINKED[zone];
+  if (!nbrs) throw new Error(`not a zone: ${zone}`);
+  return nbrs;
+}
+
+/** Deterministic pseudo-random next linked zone (syzygy, current or gate), seeded via hnoise. */
+export function linkedNext(seed: number): ZoneStrategy {
   return (landed: number, world: number) => {
-    const pick = Math.min(8, Math.floor(hnoise(seed, 0x501e, world) * 9));
-    return pick >= landed ? pick + 1 : pick;
+    const nbrs = linkedZones(landed);
+    const pick = Math.min(nbrs.length - 1, Math.floor(hnoise(seed, 0x501e, world) * nbrs.length));
+    return nbrs[pick];
   };
 }
 
