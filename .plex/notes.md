@@ -277,7 +277,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 
 ### Overlay (`src/overlay/glitch.ts`, `src/overlay/overlayRenderer.ts`)
 - Pixel-snapped, opaque single-orange 1px boxes, graph edges, and upright screen-plane Hershey Simplex
-  stroke text (`hershey.ts`, laid out by `hersheyText.ts`, no bold; two sizes only: `TEXT_LARGE` zone
+  stroke text (`hershey.ts`, laid out monospaced by `hersheyText.ts` in `HERSHEY_MONO_ADVANCE` cells, no bold; two sizes only: `TEXT_LARGE` zone
   numerals, `TEXT_MEDIUM` everything else) on a separate Canvas 2D layer driven by live GPU zone
   telemetry (confidence = `resolved / (resolved + flying)`).
 - **Active zone** (`ZoneAnchor.active`): outside startup there is always exactly one: the dive target

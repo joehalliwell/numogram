@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HERSHEY_CAP, SIMPLEX } from "../src/overlay/hershey";
 import { HERSHEY_CAP_EM, layoutHershey } from "../src/overlay/hersheyText";
+import { HERSHEY_MONO_ADVANCE } from "../src/config";
 import { BloomScene } from "../src/core/bloom";
 import { computeReticle } from "../src/overlay/glitch";
 import {
@@ -37,9 +38,25 @@ describe("Hershey Simplex labels", () => {
     const cap = HERSHEY_CAP_EM * px;
     expect(b.y1).toBeCloseTo(0, 6); // baseline
     expect(b.y0).toBeCloseTo(-cap, 6); // cap top above it
-    expect(width).toBeCloseTo((SIMPLEX["E".charCodeAt(0) - 32][0] * cap) / HERSHEY_CAP, 6);
+    expect(width).toBeCloseTo((HERSHEY_MONO_ADVANCE * cap) / HERSHEY_CAP, 6); // one monospace cell
     // descenders drop below the baseline
     expect(bounds(layoutHershey("g", px, "left").strokes).y1).toBeGreaterThan(0);
+  });
+
+  it("is monospaced: every character advances one cell and draws inside it", () => {
+    const px = 20;
+    const k = (HERSHEY_CAP_EM * px) / HERSHEY_CAP;
+    const cell = HERSHEY_MONO_ADVANCE * k;
+    for (let code = 33; code < 127; code++) {
+      const ch = String.fromCharCode(code);
+      const { strokes, width } = layoutHershey(ch, px, "left");
+      expect(width).toBeCloseTo(cell, 9);
+      if (strokes.length === 0) continue;
+      const b = bounds(strokes);
+      expect(b.x0).toBeGreaterThanOrEqual(-1e-9);
+      expect(b.x1).toBeLessThanOrEqual(cell + 1e-9);
+    }
+    expect(layoutHershey("mil 0123", px, "left").width).toBeCloseTo(8 * cell, 9);
   });
 
   it("anchors left, middle, right and centre around the given point", () => {

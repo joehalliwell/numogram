@@ -243,6 +243,7 @@ export const BASE_PARTICLES = 150_000; // particle count at the 1280x720 referen
 // ── Overlay ──────────────────────────────────────────────────────────────────────────────────
 export const ACCENT = "#ff9424"; // the one accent colour: every overlay line and label
 /** Exactly two label sizes (viewport heights): large zone numerals, medium for the rest. */
+export const HERSHEY_MONO_ADVANCE = 20; // the monospace cell every Hershey character takes (font units; cap height is 21)
 export const TEXT_LARGE = 0.04;
 export const TEXT_MEDIUM = 0.017;
 export const TEXT_STROKE_PX = 1; // Hershey stroke width (px); 1 = hairline, like every other overlay line
