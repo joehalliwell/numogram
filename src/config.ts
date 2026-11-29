@@ -107,12 +107,14 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
     voice: "reese",
   },
   // 9: the Plex, the bottom of everything: the "Cthellloid metallic ocean of the earth's iron core",
-  // the City of the Worms, the Old Ones, the deep past; 'tn', vocal nullity. Loops on itself. A heavy,
-  // compact swarm pulled in to the core; a metallic ringing room, dark dub echo; plaintive metal tone & strikes
+  // the City of the Worms, the Old Ones, the deep past; 'tn', vocal nullity. Loops on itself (Gt-45).
+  // It "initiates and envelops the Ninth-Phase of Pandemonium" (512 impulse-entities): a compact swarm
+  // pulled in to the core but churning like molten metal and teeming with impulses; a metallic ringing
+  // room, dark dub echo; plaintive metal tone & strikes, a nine-sixteenth rim cycle looping on itself
   9: {
-    regime: { whorl: -0.5, speed: 0.5, pull: 1.0, spread: 0.65, smear: 0.3, shot: 2.0, sprouts: 0.4, pump: 1.1, snow: 0, close: 1 },
+    regime: { whorl: -1.8, speed: 1.3, pull: 1.0, spread: 0.65, smear: 0.3, shot: 2.0, sprouts: 1.4, pump: 1.4, snow: 0, close: 1 },
     acoustic: { roomSeconds: 4.0, roomDamp: 0.35, roomMix: 0.35, echoBeats: 1.0, echoFeedback: 0.55, echoToneHz: 900, lowCutHz: 25, highCutHz: 5000, wobble: 0.2 },
-    groove: { drone: "off", kick: "four", bass: "full", chh: false, snare: true, micro: null, chord: false },
+    groove: { drone: "off", kick: "four", bass: "full", chh: true, snare: true, micro: { cycle: 9, kind: "rim" }, chord: false },
     voice: "core",
   },
   // 0: the Plex's void: "flatline and loss of signal", "black snow", 'eiaoung', "the silent whisper
