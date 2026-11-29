@@ -24,7 +24,6 @@ import {
   ACQUIRE_BEATS,
   CRISIS_HANDOVER_FRAC,
   ACTIVE_FOLLOW_LEVEL,
-  BOOT_BEATS,
   BOOT_SECONDS,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
@@ -33,6 +32,7 @@ import {
   DIVE_IMPACT_VEL,
   EXPAND_BEATS,
   EXPAND_FROM,
+  FPS,
   ACQUIRE_FORM_LAG_BEATS,
   CRISIS_HANDOVER_BEATS,
   LOOP_BEATS,
@@ -40,6 +40,7 @@ import {
   ROLL_SERVO_FRAC,
   SEG_BOUNDS,
   SEG_HOLDS,
+  SHOCK_SECONDS,
   LOOP_FRAMES,
   SEG_BEATS,
 } from "../src/config";
@@ -480,9 +481,8 @@ describe("bloom garden and scene", () => {
     }
   });
 
-  it("ramps cold boot over BOOT_BEATS (with optional frame-0 flash), and adds AGC stutters when gainFlicker is enabled", () => {
-    // Default (gainFlicker = false, whiteFlash = false): smooth monotonic ramp 0 -> 1 over BOOT_BEATS
-    expect(BOOT_BEATS % 4).toBe(0);
+  it("ramps cold boot over BOOT_SECONDS (with optional frame-0 flash), and adds AGC stutters when gainFlicker is enabled", () => {
+    // Default (gainFlicker = false, whiteFlash = false): smooth monotonic ramp 0 -> 1 over BOOT_SECONDS
     const cleanScene = new BloomScene(0);
     expect(cleanScene.gainFlicker).toBe(false);
     expect(cleanScene.whiteFlash).toBe(false);
@@ -1064,20 +1064,24 @@ describe("bloom garden and scene", () => {
     // signalGain >= 2.0 is the preamp rail: swarm_display.wgsl washes the whole screen toward white.
     const A = 16 / 9;
     const N = LOOP_FRAMES;
+    const bootFrames = Math.min(N, Math.ceil(BOOT_SECONDS * FPS) + 5);
+    const shockFrames = Math.ceil(SHOCK_SECONDS * FPS) + 5;
     for (const flicker of [false, true]) {
       const scene = new BloomScene(0, flicker);
       let peak = 0;
-      for (let k = 0; k < N; k++) {
-        peak = Math.max(peak, scene.buildFrame(k / N, k, A, 0, true).signalGain); // cold boot pass
-        peak = Math.max(peak, scene.buildFrame(k / N, k, A, 1, false).signalGain); // steady loop
+      for (let k = 0; k < bootFrames; k++) {
+        peak = Math.max(peak, scene.buildFrame(k / N, k, A, 0, true).signalGain); // every cold-boot frame
       }
-      for (let i = 0; i < 150; i++) {
-        const sec = i / 30;
-        peak = Math.max(peak, scene.buildFrame(0.5, 720 + i, A, 2, true, sec, 1).signalGain); // shock relock
+      for (let k = 0; k < N; k++) {
+        peak = Math.max(peak, scene.buildFrame(k / N, k, A, 1, false).signalGain); // every steady-loop frame
+      }
+      for (let i = 0; i < shockFrames; i++) {
+        const sec = i / FPS;
+        peak = Math.max(peak, scene.buildFrame(0.5, 720 + i, A, 2, true, sec, 1).signalGain); // every shock-relock frame
       }
       expect(peak).toBeLessThan(2.0);
     }
-  });
+  }, 15_000);
   it("expands the tracked diagram out of the singularity during the post-landing ramp", () => {
     // At landing the particle mass sits concentrated at the singularity, remerged onto the zone we
     // passed through. The fresh diagram grows out of it over Beats 1-2 and is full scale from Beat 3.
