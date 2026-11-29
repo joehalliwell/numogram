@@ -11,6 +11,7 @@ import {
   bassHz,
   bassNote,
   bassSwing,
+  stabMotif,
   duckGain,
   impulseResponse,
   stepEvent,
@@ -206,6 +207,21 @@ describe("bass voice contract", () => {
     for (let s = 0; s < 16; s++) {
       expect(bassSwing(s)).toBeGreaterThanOrEqual(0);
       expect(bassSwing(s)).toBeLessThan(BEAT_SECONDS / 8);
+    }
+  });
+});
+
+describe("stab motif contract", () => {
+  it("plays only real zones, at ordered non-negative onsets, for every zone", () => {
+    for (let z = 0; z < 10; z++) {
+      const m = stabMotif(z);
+      expect(m.length).toBeGreaterThan(0);
+      let prev = 0;
+      for (const { zone, at } of m) {
+        expect(Number.isInteger(zone) && zone >= 0 && zone <= 9).toBe(true);
+        expect(at).toBeGreaterThanOrEqual(prev);
+        prev = at;
+      }
     }
   });
 });

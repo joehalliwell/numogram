@@ -12,6 +12,7 @@ import {
   PHRASE_BEATS,
   SEG_BEATS,
   SEGMENTS,
+  STAB_MOTIF_STEP,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -83,6 +84,15 @@ export function worldZone(beat: number): number {
 /** Drone pitch: the world's zone as a pitch class in the drone octave; it retunes only on landings. */
 export function droneHz(beat: number): number {
   return DRONE_HZ * 2 ** (MINOR_PENTATONIC[worldZone(beat) % 5] / 12);
+}
+
+// ── Stab motif ───────────────────────────────────────────────────────────────────────────────
+/**
+ * The active zone's motif, from its numogram: the zone, its syzygy twin (9 - z), then the current
+ * between them (|2z - 9|), one STAB_MOTIF_STEP apart. `at` is in beats from the trigger.
+ */
+export function stabMotif(zone: number): { zone: number; at: number }[] {
+  return [zone, 9 - zone, Math.abs(2 * zone - 9)].map((z, i) => ({ zone: z, at: i * STAB_MOTIF_STEP }));
 }
 
 // ── Bass score ───────────────────────────────────────────────────────────────────────────────

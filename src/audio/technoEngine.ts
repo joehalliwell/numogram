@@ -16,7 +16,6 @@ import {
   DUCK_RELEASE,
   LOOP_BEATS,
   LOOP_SECONDS,
-  STAB_CUTOFF_HZ,
   BASS_CUTOFF_HZ,
   BASS_ENV_DECAY,
   BASS_ENV_OCTAVES,
@@ -45,6 +44,7 @@ import {
   bassHz,
   bassNote,
   bassSwing,
+  stabMotif,
 } from "./pattern";
 
 type Voice = keyof typeof ROOM_SENDS;
@@ -486,33 +486,23 @@ export class TechnoEngine {
 
   /** The active zone's note: a plucked saw pair with a sub, into the dub echo. */
   private triggerStab(time: number, zone: number): void {
+    for (const note of stabMotif(zone)) this.triggerSquare(time + note.at * BEAT_SECONDS, note.zone);
+  }
+
+  /** One motif note: a pure square on the zone's pitch, amplitude envelope only, into the world's space. */
+  private triggerSquare(time: number, zone: number): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
-    const hz = 440 * 2 ** ((STAB_SEMITONES + zoneSemitones(zone)) / 12);
-    const lp = ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.Q.value = 4;
-    lp.frequency.setValueAtTime(STAB_CUTOFF_HZ[1], time);
-    lp.frequency.exponentialRampToValueAtTime(STAB_CUTOFF_HZ[0], time + STAB_DECAY);
+    const o = ctx.createOscillator();
+    o.type = "square";
+    o.frequency.value = 440 * 2 ** ((STAB_SEMITONES + zoneSemitones(zone)) / 12);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(STAB_LEVEL, time + 0.004);
+    env.gain.linearRampToValueAtTime(STAB_LEVEL, time + 0.003);
     env.gain.exponentialRampToValueAtTime(0.0001, time + STAB_DECAY);
-    const voices: [OscillatorType, number, number][] = [
-      ["sawtooth", hz, -7],
-      ["sawtooth", hz, 7],
-      ["sine", hz / 2, 0],
-    ];
-    for (const [type, f, cents] of voices) {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.frequency.value = f;
-      o.detune.value = cents;
-      o.connect(lp);
-      o.start(time);
-      o.stop(time + STAB_DECAY + 0.02);
-    }
-    lp.connect(env);
+    o.connect(env);
+    o.start(time);
+    o.stop(time + STAB_DECAY + 0.02);
     this.route(env, "stab");
   }
 
