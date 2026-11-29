@@ -13,6 +13,8 @@ import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
 import { overlayLocked } from "./overlay/glitch";
 import { renderOverlay } from "./overlay/overlayRenderer";
 import { TrackerTrail, trackerGeometry } from "./overlay/tracker";
+import { observationWeights } from "./overlay/observe";
+import type { ZoneAnchor } from "./core/types";
 import { DebugPanel } from "./ui/debugPanel";
 import {
   BOOT_SECONDS,
@@ -105,6 +107,7 @@ async function main(): Promise<void> {
   };
   const initialFlash = flag("flash", DEFAULTS.flash);
   const initialLog = flag("log", DEFAULTS.log);
+  const initialQuantum = flag("quantum", DEFAULTS.quantum);
   const initialInsightFull = params.has("insight") ? params.get("insight") === "full" : DEFAULTS.insightFull;
 
   const config: SwarmConfig = {
@@ -124,6 +127,7 @@ async function main(): Promise<void> {
   let relockNonce = 0;
   let insightFull = initialInsightFull;
   let log = initialLog;
+  let quantum = initialQuantum;
   const makeScene = (seed: number): BloomScene => {
     const sc = new BloomScene(seed, gainFlicker, whiteFlash);
     if (insightFull) sc.insightStages = [2, 2, 2];
@@ -189,6 +193,7 @@ async function main(): Promise<void> {
       }
       swarm.encodeStep(enc, tWarm, (kWarm + w) % TOTAL_LOOP_FRAMES, TARGET_FPS, warmFrame.zoneAnchors, {
         regime: warmFrame.regime,
+        quantum,
         allowLose: false,
         signalGain: 0,
         bootReveal: 1,
@@ -216,6 +221,8 @@ async function main(): Promise<void> {
     CAMERA_R_MEAS,
   );
   let lastCentroidSeq = -1;
+  // What the detector looked at last frame (its drawn reticles): the swarm collapses there
+  let observed: ZoneAnchor[] = [];
   const liveTrail = new TrackerTrail();
 
   const panel = new DebugPanel(
@@ -231,6 +238,7 @@ async function main(): Promise<void> {
       whiteFlash,
       insightFull,
       log,
+      quantum,
       exportRes: "viewport",
     },
     {
@@ -243,6 +251,10 @@ async function main(): Promise<void> {
         gainFlicker = !gainFlicker;
         scene.gainFlicker = gainFlicker;
         return gainFlicker;
+      },
+      onToggleQuantum: () => {
+        quantum = !quantum;
+        return quantum;
       },
       onToggleLog: () => {
         log = !log;
@@ -303,6 +315,7 @@ async function main(): Promise<void> {
           fps: TARGET_FPS,
           densityScale,
           config: { ...config },
+          quantum,
           log,
           onProgress: (m) => panel.setStatus(m),
           signal: exportAbort.signal,
@@ -320,6 +333,7 @@ async function main(): Promise<void> {
           seamlessLoop: false,
           densityScale,
           config: { ...config },
+          quantum,
           log,
           onProgress: (m) => panel.setStatus(m),
           signal: exportAbort.signal,
@@ -334,6 +348,7 @@ async function main(): Promise<void> {
           seamlessLoop: true,
           densityScale,
           config: { ...config },
+          quantum,
           log,
           onProgress: (m) => panel.setStatus(m),
           signal: exportAbort.signal,
@@ -378,6 +393,7 @@ async function main(): Promise<void> {
         fps: TARGET_FPS,
         densityScale,
         config: { ...config },
+        quantum,
         log,
       });
     },
@@ -389,6 +405,7 @@ async function main(): Promise<void> {
         seamlessLoop: true,
         densityScale,
         config: { ...config },
+        quantum,
         log,
       });
     },
@@ -514,6 +531,8 @@ async function main(): Promise<void> {
       sceneRenderer.encode(enc, scene, lastFrame);
       swarm.encodeStep(enc, t, k, TARGET_FPS, lastFrame.zoneAnchors, {
         regime: lastFrame.regime,
+        quantum,
+        observation: observationWeights(lastFrame.zoneAnchors, observed),
         allowLose: !paused && !lastFrame.inBoot,
         // Tighten particle lock as crisis intensifies so recursive branches crystallize sharply instead of blowing into noise
         loseRateScale: 0.42 * (1.0 - 0.72 * Math.min(1.0, lastFrame.turbulence)),
@@ -553,7 +572,7 @@ async function main(): Promise<void> {
           liveTrail.points,
         )
       : null;
-    renderOverlay(overlayCtx, width, height, lastFrame, telemetry, config.seed, true, trackerGeom, log);
+    observed = renderOverlay(overlayCtx, width, height, lastFrame, telemetry, config.seed, true, trackerGeom, log);
     audio.updateSync(
       lastFrame.t * LOOP_SECONDS,
       paused,

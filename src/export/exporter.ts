@@ -3,7 +3,8 @@
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 import { BloomScene } from "../core/bloom";
 import { defaultParticles } from "../core/cpuSwarm";
-import type { SwarmConfig } from "../core/types";
+import type { SwarmConfig, ZoneAnchor } from "../core/types";
+import { observationWeights } from "../overlay/observe";
 import { WebGpuSceneRenderer } from "../gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "../gpu/swarmEngine";
 import { renderOverlay } from "../overlay/overlayRenderer";
@@ -18,6 +19,7 @@ export interface ExportStillOptions {
   warmSeconds?: number;
   densityScale?: number;
   config: SwarmConfig;
+  quantum?: boolean; // superposition + shot noise
   log?: boolean; // draw the beat count and zone-path log
   onProgress?: (msg: string) => void;
   signal?: AbortSignal;
@@ -33,6 +35,7 @@ export interface ExportVideoOptions {
   densityScale?: number;
   bitrate?: number;
   config: SwarmConfig;
+  quantum?: boolean; // superposition + shot noise
   log?: boolean; // draw the beat count and zone-path log
   onProgress?: (msg: string) => void;
   signal?: AbortSignal;
@@ -139,6 +142,7 @@ export async function exportStillPng(
     opts.config,
   );
 
+  let observed: ZoneAnchor[] = [];
   try {
     for (let i = 0; i <= warmFrames; i++) {
       if (opts.signal?.aborted) throw new DOMException("Aborted", "AbortError");
@@ -149,6 +153,8 @@ export async function exportStillPng(
       pipe.sceneRenderer.encode(enc, pipe.scene, frame);
       pipe.swarm.encodeStep(enc, kk / nLoop, kk, fps, frame.zoneAnchors, {
         regime: frame.regime,
+        quantum: opts.quantum ?? false,
+        observation: observationWeights(frame.zoneAnchors, observed),
         allowLose: true,
         targetPull: frame.targetPull,
         wormhole: frame.wormhole,
@@ -168,7 +174,7 @@ export async function exportStillPng(
           pipe.block,
         );
         pipe.compCtx.drawImage(pipe.gpuCanvas, 0, 0);
-        renderOverlay(
+        observed = renderOverlay(
           pipe.compCtx,
           opts.width,
           opts.height,
@@ -293,6 +299,7 @@ export async function exportVideoMp4(
 
   try {
     let startSnapshot: { pos: Float32Array; vis: Uint8Array } | null = null;
+    let observed: ZoneAnchor[] = [];
     const scope = new TrackerScope();
     let closePrepared = false;
 
@@ -325,6 +332,8 @@ export async function exportVideoMp4(
       pipe.sceneRenderer.encode(cmd, pipe.scene, frame);
       pipe.swarm.encodeStep(cmd, kk / nLoop, kk, fps, frame.zoneAnchors, {
         regime: frame.regime,
+        quantum: opts.quantum ?? false,
+        observation: observationWeights(frame.zoneAnchors, observed),
         allowLose,
         targetPull: frame.targetPull,
         wormhole: frame.wormhole,
@@ -354,7 +363,7 @@ export async function exportVideoMp4(
       );
 
       pipe.compCtx.drawImage(pipe.gpuCanvas, 0, 0);
-      renderOverlay(
+      observed = renderOverlay(
         pipe.compCtx,
         width,
         height,

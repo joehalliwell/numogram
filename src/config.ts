@@ -149,6 +149,14 @@ export const TRACKER_ARM = 0.09; // crosshair half-length (viewport heights); fi
 export const TRACKER_HORIZON = 0.21; // half-length of the dotted roll horizon through the crosshair (viewport heights)
 export const TRACKER_SERVO_SHOW = 0.1; // servo engagement above which the square-up target marks are drawn
 
+// ── Quantum display (changes where particles are drawn, never where they are) ──────────────────
+export const QUANTUM_SMEAR_CELLS = 3; // superposition spread of unobserved particles (cells); observed = crisp
+export const QUANTUM_STATES = 3; // candidate cells each particle flickers between while unobserved
+export const QUANTUM_GROUND = 0.6; // chance per frame an unobserved particle is drawn home: higher = more detail
+export const QUANTUM_BOUND = 0.35; // spread of settled (bound) particles relative to flying (free) ones
+export const OBSERVE_SOFT = 0.4; // collapse falloff beyond a reticle's radius (fraction of that radius)
+export const SHOT_PHOTONS = 24; // photons per unit density: lower = grainier shot noise in dim regions
+
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
   seed: 0,
@@ -156,6 +164,7 @@ export const DEFAULTS = {
   shade: "density",
   speed: "0.1:0.4",
   density: 0.38,
+  quantum: true, // ?quantum=0 draws the swarm classically (no superposition, no shot noise)
   log: false, // ?log=1 shows the TX beat count and the zone-path log
   insightFull: true, // ?insight=staged stages the analysis across the loop
   flash: true, // ?flash=0 disables every 1-frame white flash (photosensitivity)

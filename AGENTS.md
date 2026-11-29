@@ -55,6 +55,10 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   *Ccru: Writings 1997–2003*. Never add lore from memory: check the primary text and cite it.
 
 ## Causality (design rule)
+- **The one deliberate exception — observation:** the overlay's drawn reticles (`renderOverlay`'s
+  return, one frame late, `observationWeights` → anchor `.w`) collapse the swarm's superposition. It
+  touches only where particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or
+  the camera, so the swarm still drives the camera.
 - The diagram (sprouting, timeloop activation, crisis) drives the particle swarm; the swarm drives (or
   must appear to drive) the overlay and the camera. No forced camera pans: the camera is the Kalman of
   the swarm's mass. The crisis runs on the active zone so the mass, the camera and the active reticle

@@ -40,7 +40,7 @@ struct StepUniforms {
   fountainY: f32,
   fountainX: f32,
   speedScale: f32,  // per-segment regime flight speed
-  _padK: u32,
+  quantumSmear: f32, // superposition spread of unobserved particles (cells); 0 = classical
   _padL: u32,
 };
 
@@ -48,7 +48,7 @@ struct ZoneAnchorGpu {
   x: f32,
   y: f32,
   r: f32,
-  _pad: f32,
+  w: f32, // observation weight: 1 where the detector drew this zone's reticle last frame
 };
 
 @group(0) @binding(0) var<uniform> u: StepUniforms;
@@ -66,6 +66,10 @@ const TRACK_R: f32 = 4.0;
 const CAPTURE_R: f32 = 16.0;
 const TWO_PI: f32 = 6.28318530718;
 const FLY_FLAG: u32 = 0x100u;
+const QUANTUM_STATES: u32 = 3u; // mirrors config.ts
+const OBSERVE_SOFT: f32 = 0.4; // mirrors config.ts
+const QUANTUM_GROUND: f32 = 0.6; // mirrors config.ts
+const QUANTUM_BOUND: f32 = 0.35; // mirrors config.ts
 
 var<workgroup> wgTel: array<atomic<u32>, 75>;
 
@@ -505,10 +509,43 @@ fn step_and_scatter(
       atomicAdd(&wgTel[70], 1u);
     }
 
+    // Superposition: an unobserved particle is drawn at one of QUANTUM_STATES candidate cells around it,
+    // a different one each frame; inside a drawn reticle (anchor .w = observed) it collapses to its
+    // true cell. Only the drawn cell moves: tracking, telemetry and the centroid keep drawPos.
+    var sp = drawPos;
+    if (u.quantumSmear > 0.0) {
+      let aspectQ = f32(u.w) / f32(u.h);
+      let qy = (drawPos.x / f32(u.h) - 0.5) * u.overscan + 0.5;
+      let qx = (drawPos.y / f32(u.w) - 0.5) * u.overscan * aspectQ + 0.5 * aspectQ;
+      var obs: f32 = 0.0;
+      let qCnt = min(u.anchorCount, 32u);
+      for (var a: u32 = 0u; a < qCnt; a = a + 1u) {
+        let anc = anchors[a];
+        if (anchors[a].w <= 0.0) { continue; }
+        let d = length(vec2<f32>(qx - anc.x, qy - anc.y));
+        obs = max(obs, anchors[a].w * (1.0 - smoothstep(anc.r, anc.r * (1.0 + OBSERVE_SOFT), d)));
+      }
+      // Bound (settled) particles are far more localised than free (flying) ones
+      let spread = u.quantumSmear * (1.0 - obs) * select(1.0, QUANTUM_BOUND, isVis);
+      let frameKey = bitcast<u32>(u.t);
+      let roll = hash01(i, frameKey, 23u);
+      // Ground state: most frames the particle is drawn home, so fine structure reads through
+      if (spread > 0.05 && roll >= QUANTUM_GROUND) {
+        // Excited: one of QUANTUM_STATES candidate cells, chosen by the remaining probability mass
+        let state = min(
+          u32((roll - QUANTUM_GROUND) / (1.0 - QUANTUM_GROUND) * f32(QUANTUM_STATES)),
+          QUANTUM_STATES - 1u
+        );
+        let oy = (hash01(i, state, 31u) * 2.0 - 1.0) * spread;
+        let ox = (hash01(i, state, 37u) * 2.0 - 1.0) * spread;
+        sp = drawPos + vec2<f32>(oy, ox);
+      }
+    }
+
     if (isVis) {
       atomicAdd(&wgTel[0], 1u);
-      let cy = i32(round(drawPos.x));
-      let cx = i32(round(drawPos.y));
+      let cy = i32(round(sp.x));
+      let cx = i32(round(sp.y));
       if (cy >= 0 && cy < i32(u.h) && cx >= 0 && cx < i32(u.w)) {
         let cell = u32(cy) * u.w + u32(cx);
         if (u.shadeMode == 6u) {
@@ -534,8 +571,8 @@ fn step_and_scatter(
       }
     } else if (isFly) {
       atomicAdd(&wgTel[1], 1u);
-      let fy = i32(round(drawPos.x));
-      let fx = i32(round(drawPos.y));
+      let fy = i32(round(sp.x));
+      let fx = i32(round(sp.y));
       if (fy >= 0 && fy < i32(u.h) && fx >= 0 && fx < i32(u.w)) {
         let cell = u32(fy) * u.w + u32(fx);
         if (u.shadeMode == 6u) {

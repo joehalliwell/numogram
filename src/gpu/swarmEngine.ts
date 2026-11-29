@@ -30,7 +30,7 @@ import {
 } from "./shaders/swarmRadixShaders";
 import stepWgsl from "./shaders/swarm_step.wgsl?raw";
 import displayWgsl from "./shaders/swarm_display.wgsl?raw";
-import { CHAMBER_OVERSCAN, VISIBLE } from "../config";
+import { CHAMBER_OVERSCAN, QUANTUM_SMEAR_CELLS, SHOT_PHOTONS, VISIBLE } from "../config";
 
 const TELEMETRY_U32 = 80;
 const TELEMETRY_BYTES = TELEMETRY_U32 * 4;
@@ -219,7 +219,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     this.pairUniBuf = mkBuf(16, U_DST);
     device.queue.writeBuffer(this.pairUniBuf, 0, new Uint32Array([particleCount, 0, 0, 0]));
     this.stepUniBuf = mkBuf(160, U_DST);
-    this.displayUniBuf = mkBuf(48, U_DST);
+    this.displayUniBuf = mkBuf(64, U_DST);
     device.queue.writeBuffer(this.displayUniBuf, 0, new Float32Array(12));
 
     this.radixUniBufsIdle = Array.from({ length: 6 }, (_, pass) => {
@@ -538,6 +538,10 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       copyTelemetry?: boolean;
       targetView?: GPUTextureView;
       regime?: Regime;
+      /** Draw the swarm quantum (superposition + shot noise). */
+      quantum?: boolean;
+      /** Per-anchor observation weight (aligned with `anchors`): 1 where a reticle was drawn. */
+      observation?: readonly number[];
     },
   ): void {
     const allowLose = options?.allowLose ?? true;
@@ -627,6 +631,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       ancData[4 * i] = anchors[i].chamberX ?? anchors[i].x;
       ancData[4 * i + 1] = anchors[i].chamberY ?? anchors[i].y;
       ancData[4 * i + 2] = anchors[i].chamberR ?? anchors[i].r;
+      ancData[4 * i + 3] = options?.observation?.[i] ?? 0;
     }
     this.device.queue.writeBuffer(this.anchorsBuf, 0, ancData.buffer);
 
@@ -653,7 +658,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       tx: 0,
       ty: 0,
     };
-    const dispAb = new ArrayBuffer(48);
+    const dispAb = new ArrayBuffer(64);
     const dispU32 = new Uint32Array(dispAb);
     const dispF32 = new Float32Array(dispAb);
     dispU32[0] = this.gridWidth;
@@ -668,6 +673,8 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     dispF32[9] = camInv.m11;
     dispF32[10] = camInv.ty;
     dispF32[11] = OVERSCAN;
+    dispF32[12] = options?.quantum ? SHOT_PHOTONS : 0;
+    dispU32[13] = frameIdx >>> 0;
     this.device.queue.writeBuffer(this.displayUniBuf, 0, dispAb);
 
     const toGridY = (chY: number) => ((chY - 0.5) / OVERSCAN + 0.5) * this.gridHeight;
@@ -716,6 +723,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     f32[35] = fountain ? toGridY(fountain[1]) : 0.0;
     f32[36] = fountain ? toGridX(fountain[0]) : 0.0;
     f32[37] = options?.regime?.speed ?? 1.0;
+    f32[38] = options?.quantum ? QUANTUM_SMEAR_CELLS : 0;
     this.device.queue.writeBuffer(this.stepUniBuf, 0, stepAb);
 
     const wgCells = Math.ceil(this.cells / 256);
