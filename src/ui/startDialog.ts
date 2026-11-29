@@ -142,7 +142,7 @@ function renderCheckbox(id: string, text: string, checked: boolean): string {
   );
 }
 
-const TITLE = "ccru // numogram";
+const TITLE = ["ccru", "numogram"] as const; // one line each
 
 export class StartDialog {
   private readonly root: HTMLDivElement;
@@ -159,10 +159,10 @@ export class StartDialog {
     root.id = "start-dialog";
     root.setAttribute("role", "dialog");
     root.setAttribute("aria-modal", "true");
-    root.setAttribute("aria-label", TITLE);
+    root.setAttribute("aria-label", TITLE.join(" "));
     root.innerHTML =
       `<form class="start-box">` +
-      `<div class="start-title">${renderHersheyLabel(TITLE)}</div>` +
+      `<div class="start-title">${TITLE.map(renderHersheyLabel).join("")}</div>` +
       `<button type="submit" class="start-play" aria-label="play">` +
       `<svg class="start-play-icon" viewBox="0 0 ${PLAY_VIEWBOX} ${PLAY_VIEWBOX}" width="${PLAY_VIEWBOX}" height="${PLAY_VIEWBOX}" aria-hidden="true">` +
       `<polygon points="${playPoints}" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="miter" vector-effect="non-scaling-stroke" />` +
