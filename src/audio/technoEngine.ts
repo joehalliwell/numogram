@@ -26,6 +26,11 @@ import {
   BASS_SUB,
   STAB_DECAY,
   HAT_ECHO_SEND,
+  SNARE_BODY,
+  SNARE_BODY_HZ,
+  SNARE_CRACK_HZ,
+  SNARE_DECAY,
+  SNARE_LEVEL,
   ARP_BREATH,
   ARP_DECAY,
   ARP_LEVEL,
@@ -65,6 +70,7 @@ import {
   bassNote,
   bassSwing,
   arpNote,
+  snareAt,
   klaxonAt,
   sweepFade,
   sweepPos,
@@ -136,6 +142,8 @@ export class TechnoEngine {
   private timerId: number | null = null;
 
   private nextStepTime = 0;
+  /** Eighths of music scheduled since the engine started (a running count, not loop position). */
+  private eighthsPlayed = 0;
   private stepIdx = 0;
   private muted = true;
   private running = false;
@@ -476,6 +484,8 @@ export class TechnoEngine {
       } else {
         this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
+      if (snareAt(this.eighthsPlayed, this.stepIdx)) this.triggerSnare(this.nextStepTime);
+      this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
@@ -734,6 +744,39 @@ export class TechnoEngine {
     }
     const sixteenth = EIGHTH_SECONDS / 2;
     if (!bassNote(s + 1)?.slide) env.gain.setTargetAtTime(0, time + BASS_GATE * sixteenth, 0.012);
+  }
+
+  /** Snappy snare: a high-passed noise crack over a short pitch-dropping tone body. */
+  private triggerSnare(time: number): void {
+    if (!this.ctx || !this.space || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(SNARE_LEVEL, time + 0.001);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + SNARE_DECAY);
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.noiseBuf;
+    const crack = ctx.createBiquadFilter();
+    crack.type = "highpass";
+    crack.frequency.value = SNARE_CRACK_HZ;
+    noise.connect(crack);
+    crack.connect(env);
+    noise.start(time, 0.2);
+    noise.stop(time + SNARE_DECAY + 0.02);
+
+    const body = ctx.createOscillator();
+    body.type = "triangle";
+    body.frequency.setValueAtTime(SNARE_BODY_HZ[0], time);
+    body.frequency.exponentialRampToValueAtTime(SNARE_BODY_HZ[1], time + 0.04);
+    const bodyEnv = ctx.createGain();
+    bodyEnv.gain.setValueAtTime(SNARE_LEVEL * SNARE_BODY, time);
+    bodyEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.06);
+    body.connect(bodyEnv);
+    body.start(time);
+    body.stop(time + 0.08);
+
+    this.route(env, "snare");
+    this.route(bodyEnv, "snare");
   }
 
   private triggerKick(time: number, accent = false): void {

@@ -16,6 +16,7 @@ import {
   arpNote,
   klaxonAt,
   sweepPos,
+  snareAt,
   duckGain,
   impulseResponse,
   stepEvent,
@@ -34,6 +35,7 @@ import {
   SEG_BEATS,
   SEGMENTS,
   ZONE_VOICES,
+  SNARE_ENTRY_BARS,
 } from "../src/config";
 
 const segStarts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
@@ -256,6 +258,21 @@ describe("zone entry voices: dispatch", () => {
         expect(p).toBeGreaterThanOrEqual(0);
         expect(p).toBeLessThanOrEqual(1);
       }
+    }
+  });
+});
+
+describe("snare: gated by the engine's running bar count, not the scene", () => {
+  it("never plays before the entry bar count, then depends only on the position in the bar", () => {
+    const entry = SNARE_ENTRY_BARS * 8; // eighths of music played since the engine started
+    for (let played = 0; played < entry; played += 3) {
+      for (let e = 0; e < LOOP_EIGHTHS; e += 5) expect(snareAt(played, e)).toBe(false);
+    }
+    // Once in, it sits on the loop's bar grid wherever playback started
+    const bar = Array.from({ length: 8 }, (_, i) => snareAt(entry, i));
+    expect(bar.some(Boolean)).toBe(true);
+    for (const played of [entry, entry + 3, entry + 1001]) {
+      for (let e = 0; e < LOOP_EIGHTHS; e++) expect(snareAt(played, e)).toBe(bar[e % 8]);
     }
   });
 });

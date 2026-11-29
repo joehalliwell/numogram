@@ -12,6 +12,7 @@ import {
   PHRASE_BEATS,
   SEG_BEATS,
   SEGMENTS,
+  SNARE_ENTRY_BARS,
   STAB_MOTIF_STEP,
   SWEEP_FADE_BEATS,
   ZONE_VOICES,
@@ -134,6 +135,17 @@ export function arpNote(s: number): { semis: number; vel: number } | null {
   if (entryVoice(beat) !== "arp" || !live || x < ARP_FROM_BEATS) return null;
   const i = Math.round((x - ARP_FROM_BEATS) * 4);
   return { semis: ARP_CYCLE[i % ARP_CYCLE.length], vel: i % ARP_CYCLE.length === 0 ? 1 : 0.7 };
+}
+
+// ── Snare ────────────────────────────────────────────────────────────────────────────────────
+/**
+ * Whether the snare hits on loop eighth `e`, once `played` eighths of music have gone by since the
+ * engine started: the entry is a running count (not the scene), the hits sit on the bar grid.
+ */
+export function snareAt(played: number, e: number): boolean {
+  if (played < SNARE_ENTRY_BARS * 8) return false;
+  const inBar = wrap(e, 8);
+  return inBar === 2 || inBar === 6; // backbeat: Beats 2 and 4
 }
 
 // ── Stab motif ───────────────────────────────────────────────────────────────────────────────

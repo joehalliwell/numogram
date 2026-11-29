@@ -174,6 +174,14 @@ export const DRONE_RESONANCE = 3.0; // drone lowpass Q: higher = more vocal swee
 export const DUCK_DEPTH = 0.8; // fraction of the drone the kick sidechain removes at the hit
 export const DUCK_RELEASE = 0.07; // sidechain recovery time constant (s); must recover well inside a beat
 
+// ── Audio snare (enters after a run of bars of music, whatever the scene) ─────────────────────
+export const SNARE_ENTRY_BARS = 16; // bars of music played (since audio started) before the snare comes in
+export const SNARE_LEVEL = 0.42; // snare peak gain (crack + body)
+export const SNARE_DECAY = 0.11; // crack decay (s): shorter = snappier
+export const SNARE_CRACK_HZ = 1800; // high-pass on the noise crack
+export const SNARE_BODY_HZ = [330, 180] as const; // body tone at the hit and after its drop
+export const SNARE_BODY = 0.55; // body level relative to the crack
+
 // ── Audio stab (the active zone's note: zone z is degree z of two octaves of minor pentatonic) ─
 export const STAB_SEMITONES = -14; // Zone 0's stab pitch, semitones from A4 (same pitch class as the drone)
 export const STAB_LEVEL = 0.1; // stab peak gain (a raw square is loud for its peak)
@@ -198,7 +206,7 @@ export const SWEEP_LEVEL = 0.22; // noise level at full fade-in
 export const SWEEP_FADE_BEATS = 4; // fade-in after landing
 export const KLAXON_SECONDS = 0.55; // length of one klaxon blast
 export const KLAXON_BEND = 4; // upward bend at the start of each blast (semitones)
-export const KLAXON_OCTAVES = 2; // klaxon pitch above the drone's world root (octaves)
+export const KLAXON_OCTAVES = 1; // klaxon pitch above the drone's world root (octaves)
 export const KLAXON_LEVEL = 0.16; // klaxon peak gain
 export const KLAXON_ATTACK = 0.002; // blast attack (s): shorter = more bite
 export const KLAXON_LOW_CUT_HZ = 150; // high-pass under the blast (clears mud below the stack)
@@ -216,7 +224,7 @@ export const ARP_BREATH = 0.5; // breath noise relative to the tone
 
 export const STAB_ECHO_SEND = 1.0; // how much of the stab goes into the world's dub echo
 export const HAT_ECHO_SEND = 0.12; // ...and of the open hat (so the slapback world chatters)
-export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35, bass: 0.08, sweep: 0.6, klaxon: 0.5, arp: 1.0 } as const; // per-voice room sends, scaled by the world's roomMix
+export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35, bass: 0.08, sweep: 0.6, klaxon: 0.5, arp: 1.0, snare: 0.4 } as const; // per-voice room sends, scaled by the world's roomMix
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
