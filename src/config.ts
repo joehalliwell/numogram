@@ -53,12 +53,12 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
     groove: { drone: "build", kick: "four", bass: "full", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: true },
     voice: "sweep",
   },
-  // 7: counter-handed, frantic, tight crown; a small bright box, thin floor, quick slapback; klaxon
+  // 7: counter-handed, frantic, tight crown; a small bright box, thin floor, quick slapback; a whale call
   7: {
     regime: { whorl: -2.0, speed: 2.0, pull: 0.6, spread: 0.7, smear: 0.4, shot: 1.5, sprouts: 0.9, pump: 1.2, snow: 0, close: 1 },
     acoustic: { roomSeconds: 0.6, roomDamp: 0.15, roomMix: 0.14, echoBeats: 0.25, echoFeedback: 0.35, echoToneHz: 3600, lowCutHz: 70, highCutHz: 17000, wobble: 0 },
     groove: { drone: "off", kick: "four", bass: "full", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: false },
-    voice: "klaxon",
+    voice: "whale",
   },
   // 5: near-ballistic, slow, sprawling crown; a vast open hall, long wide echo; crystalline arp
   5: {
@@ -360,12 +360,13 @@ export const SWEEP_HZ = [180, 7000] as const; // noise band-pass centre at landi
 export const SWEEP_Q = 4; // noise band-pass resonance: higher = more whistling
 export const SWEEP_LEVEL = 0.22; // noise level at full fade-in
 export const SWEEP_FADE_BEATS = 4; // fade-in after landing
-export const KLAXON_SECONDS = 0.55; // length of one klaxon blast
-export const KLAXON_BEND = 4; // upward bend at the start of each blast (semitones)
-export const KLAXON_OCTAVES = 1; // klaxon pitch above the drone's world root (octaves)
-export const KLAXON_LEVEL = 0.16; // klaxon peak gain
-export const KLAXON_SUB = 0.32; // clean sine an octave under the blast, past the drive and low cut (peak gain)
-export const BIG_VERB_SECONDS = 7; // the big machine reverb (klaxon, landing ker-chunk; whatever the world's room): decay to -60 dB (s)...
+export const WHALE_SECONDS = 3.2; // one whale call, swell to fade (s)
+export const WHALE_OCTAVES = 1; // its pitch above the drone's world root (octaves)
+export const WHALE_LEVEL = 0.07; // its peak gain (quiet: a creature in the room, not an alarm)
+export const WHALE_GLIDE_SEMIS = 5; // how far the moan rises above its pitch, and half that it sags below at the end
+export const WHALE_VIBRATO = [4.5, 22] as const; // its slow vibrato: rate (Hz) and depth (cents)
+export const WHALE_FORMANT_HZ = [450, 1300] as const; // the vowel band it opens through ("ooo" to "aaa" and back)
+export const BIG_VERB_SECONDS = 7; // the big machine reverb (landing ker-chunk; whatever the world's room): decay to -60 dB (s)...
 export const BIG_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
 export const BIG_VERB_MIX = 0.9; // ...send level...
 export const BIG_VERB_HIGH_CUT_HZ = 2600; // low-pass on the machinery reverb's return: dark, heavy
@@ -400,15 +401,6 @@ export const KERCHUNK_THUD_HZ = [58, 24] as const; // the seat's sub thud: at th
 export const KERCHUNK_CLANG_HZ = [58, 91, 134, 208, 305, 440] as const; // inharmonic metal partials of the seat
 export const KERCHUNK_CLANG_DECAY = 1.1; // clang decay (s)
 export const KERCHUNK_RATTLE = 0.45; // debris settling after the seat (s)
-export const KLAXON_ATTACK = 0.002; // blast attack (s): shorter = more bite
-export const KLAXON_LOW_CUT_HZ = 150; // high-pass under the blast (clears mud below the stack)
-export const KLAXON_RASP_HZ = [11000, 3200] as const; // resonant low-pass at the hit and at the end of the blast
-export const KLAXON_RASP_Q = 6; // that low-pass's resonance: higher = more rasp
-export const KLAXON_PRESENCE_HZ = 3800; // presence peak that carries the drive's harmonics...
-export const KLAXON_PRESENCE_DB = 8; // ...and its boost
-export const KLAXON_DETUNE_CENTS = 28; // spread of the oscillator stack either side of pitch
-export const KLAXON_DRIVE = 6; // gain into the blast's own waveshaper: higher = more saturated
-export const KLAXON_DRIVE_CURVE = 40; // hardness of that waveshaper's knee
 export const ARP_OCTAVES = 2; // arp root above the drone's world root (octaves)
 export const ARP_LEVEL = 0.09; // arp pluck peak gain (accented)
 export const ARP_DECAY = 0.12; // arp pluck decay (s): short = staccato
@@ -479,11 +471,11 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
 export const VOICE_BUS = {
   stab: "lab", servo: "lab", metronome: "lab",
   drone: "score", kick: "score", hat: "score", snare: "score", bass: "score", reese: "score", micro: "score", chord: "score",
-  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone", smash: "zone",
-  klaxon: "machine", kerchunk: "machine",
+  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone", smash: "zone", whale: "zone",
+  kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05, smash: 0.8 } as const; // zone voices' room sends, scaled by the world's roomMix
-export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3, smash: 0.6 } as const; // zone voices' sends into the world's dub echo
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05, smash: 0.8, whale: 0.6 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3, smash: 0.6, whale: 0.35 } as const; // zone voices' sends into the world's dub echo
 export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND } as const; // rhythm track's sends into its own dub echo
 export const SCORE_SWARM_CUTOFF_HZ = [180, 18500] as const; // music (score) bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)

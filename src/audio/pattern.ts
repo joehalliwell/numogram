@@ -257,13 +257,13 @@ export function sweepFade(beat: number): number {
   return Math.min(1, segAt(beat).x / SWEEP_FADE_BEATS);
 }
 
-/** Klaxon blasts, in beats after landing. */
-const KLAXON_HITS = [0];
+/** Whale calls, in beats after landing. */
+const WHALE_CALLS = [0];
 
-/** Whether a klaxon blast starts on loop eighth `e`. */
-export function klaxonAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): boolean {
+/** Whether a whale call starts on loop eighth `e`. */
+export function whaleAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): boolean {
   const beat = wrap(e, LOOP_BEATS * 2) / 2;
-  return entryVoice(beat, zone) === "klaxon" && KLAXON_HITS.includes(segAt(beat).x);
+  return entryVoice(beat, zone) === "whale" && WHALE_CALLS.includes(segAt(beat).x);
 }
 
 /**

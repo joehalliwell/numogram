@@ -49,6 +49,12 @@ import {
   REESE_CUTOFF_HZ,
   REESE_DETUNE_CENTS,
   REESE_DRIVE,
+  WHALE_FORMANT_HZ,
+  WHALE_GLIDE_SEMIS,
+  WHALE_LEVEL,
+  WHALE_OCTAVES,
+  WHALE_SECONDS,
+  WHALE_VIBRATO,
   REESE_BASS_DUCK,
   REESE_DUCK_RELEASE,
   REESE_LEVEL,
@@ -98,20 +104,6 @@ import {
   ARP_DECAY,
   ARP_LEVEL,
   ARP_OCTAVES,
-  KLAXON_BEND,
-  KLAXON_ATTACK,
-  KLAXON_LOW_CUT_HZ,
-  KLAXON_PRESENCE_DB,
-  KLAXON_PRESENCE_HZ,
-  KLAXON_RASP_HZ,
-  KLAXON_RASP_Q,
-  KLAXON_DETUNE_CENTS,
-  KLAXON_DRIVE,
-  KLAXON_DRIVE_CURVE,
-  KLAXON_LEVEL,
-  KLAXON_OCTAVES,
-  KLAXON_SECONDS,
-  KLAXON_SUB,
   BIG_VERB_DAMP,
   BIG_VERB_LOW_CUT_HZ,
   BIG_VERB_MIX,
@@ -195,7 +187,7 @@ import {
   hatAt,
   snareAt,
   metronomeAt,
-  klaxonAt,
+  whaleAt,
   sweepFade,
   sweepPos,
   stabMotif,
@@ -245,7 +237,7 @@ interface Space {
   /** Low-pass filter and gain on the music (score) bus driven by visual swarm gain. */
   scoreSwarmFilter: BiquadFilterNode;
   scoreSwarmGain: GainNode;
-  /** The big machine reverb send (klaxon, landing ker-chunk), independent of the world's room. */
+  /** The big machine reverb send (landing ker-chunk), independent of the world's room. */
   bigVerb: GainNode;
 }
 
@@ -302,7 +294,6 @@ export class TechnoEngine {
   private reeseCurve: Float32Array<ArrayBuffer> | null = null;
   private irCache = new Map<Acoustic, AudioBuffer>();
   private openHatEnv: GainNode | null = null; // ringing open hat, choked by closed hi-hat hits
-  private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private smashCurve: Float32Array<ArrayBuffer> | null = null;
   private smashBlastCurve: Float32Array<ArrayBuffer> | null = null;
   // Zone voices: built when their world starts, stopped and dropped on the landing out of it
@@ -842,7 +833,7 @@ export class TechnoEngine {
       this.driveEye(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveTextures(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveBreath(this.nextStepTime, this.stepIdx / 2, ev.land);
-      if (klaxonAt(this.stepIdx, this.stepZone)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
+      if (whaleAt(this.stepIdx, this.stepZone)) this.triggerWhale(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
         const t16 = this.nextStepTime + (j * EIGHTH_SECONDS) / 2;
@@ -1659,78 +1650,57 @@ export class TechnoEngine {
   }
 
   /**
-   * A dive klaxon blast: a wide-detuned saw/square stack with a sub-octave saw and detuned octave and
-   * twelfth above, bent up into pitch,
-   * slammed through its own waveshaper, then high-pass -> snapping resonant low-pass -> presence peak.
+   * A whale call: a soft triangle + sine voice that swells in, moans up WHALE_GLIDE_SEMIS and sags
+   * half that below over WHALE_SECONDS, with a slow vibrato, through a vowel band opening and closing.
+   * Quiet, and in the world's own room.
    */
-  private triggerKlaxon(time: number, beat: number): void {
+  private triggerWhale(time: number, beat: number): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
-    const hz = droneHz(beat, this.stepZone) * 2 ** KLAXON_OCTAVES;
-    const d = KLAXON_DETUNE_CENTS;
-    const voices: [OscillatorType, number, number][] = [
-      ["sawtooth", 1, -d],
-      ["sawtooth", 1, d],
-      ["square", 1, -d / 2],
-      ["square", 1, d / 2],
-      ["sawtooth", 0.5, 0],
-      // Harmonic spread above the fundamental: octave and twelfth, detuned against each other
-      ["sawtooth", 2, -d * 1.5],
-      ["sawtooth", 2, d * 1.5],
-      ["square", 3, d],
-    ];
-    const pre = ctx.createGain();
-    pre.gain.value = KLAXON_DRIVE / voices.length;
-    const shaper = ctx.createWaveShaper();
-    shaper.curve = (this.klaxonCurve ??= makeDriveCurve(KLAXON_DRIVE_CURVE));
-    shaper.oversample = "4x";
-    const lowCut = ctx.createBiquadFilter();
-    lowCut.type = "highpass";
-    lowCut.frequency.value = KLAXON_LOW_CUT_HZ;
-    const rasp = ctx.createBiquadFilter();
-    rasp.type = "lowpass";
-    rasp.Q.value = KLAXON_RASP_Q;
-    rasp.frequency.setValueAtTime(KLAXON_RASP_HZ[0], time);
-    rasp.frequency.exponentialRampToValueAtTime(KLAXON_RASP_HZ[1], time + KLAXON_SECONDS);
-    const presence = ctx.createBiquadFilter();
-    presence.type = "peaking";
-    presence.frequency.value = KLAXON_PRESENCE_HZ;
-    presence.gain.value = KLAXON_PRESENCE_DB;
+    const T = WHALE_SECONDS;
+    const hz = droneHz(beat, this.stepZone) * 2 ** WHALE_OCTAVES;
+    const g = WHALE_GLIDE_SEMIS;
+    const bend = (semis: number) => hz * 2 ** (semis / 12);
+    const vib = ctx.createOscillator();
+    vib.frequency.value = WHALE_VIBRATO[0];
+    const vibDepth = ctx.createGain();
+    vibDepth.gain.setValueAtTime(0, time);
+    vibDepth.gain.linearRampToValueAtTime(WHALE_VIBRATO[1], time + 0.5 * T); // the vibrato blooms
+    vib.connect(vibDepth);
+    const formant = ctx.createBiquadFilter();
+    formant.type = "bandpass";
+    formant.Q.value = 2.5;
+    formant.frequency.setValueAtTime(WHALE_FORMANT_HZ[0], time);
+    formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[1], time + 0.4 * T);
+    formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[0], time + T);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(KLAXON_LEVEL, time + KLAXON_ATTACK);
-    env.gain.setValueAtTime(KLAXON_LEVEL, time + KLAXON_SECONDS * 0.8);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + KLAXON_SECONDS);
-    for (const [type, mult, cents] of voices) {
+    env.gain.exponentialRampToValueAtTime(WHALE_LEVEL, time + 0.3 * T);
+    env.gain.setValueAtTime(WHALE_LEVEL, time + 0.6 * T);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + T);
+    for (const [type, mult, cents, lvl] of [
+      ["triangle", 1, -6, 1],
+      ["triangle", 1, 6, 1],
+      ["sine", 2, 0, 0.35],
+    ] as [OscillatorType, number, number, number][]) {
       const o = ctx.createOscillator();
       o.type = type;
       o.detune.value = cents;
-      o.frequency.setValueAtTime(hz * mult * 2 ** (-KLAXON_BEND / 12), time);
-      o.frequency.exponentialRampToValueAtTime(hz * mult, time + KLAXON_SECONDS * 0.3);
-      o.connect(pre);
+      o.frequency.setValueAtTime(bend(-2) * mult, time);
+      o.frequency.exponentialRampToValueAtTime(bend(g) * mult, time + 0.4 * T);
+      o.frequency.exponentialRampToValueAtTime(bend(-g / 2) * mult, time + T);
+      vibDepth.connect(o.detune);
+      const og = ctx.createGain();
+      og.gain.value = lvl;
+      o.connect(og);
+      og.connect(formant);
       o.start(time);
-      o.stop(time + KLAXON_SECONDS + 0.02);
+      o.stop(time + T + 0.05);
     }
-    pre.connect(shaper);
-    shaper.connect(lowCut);
-    lowCut.connect(rasp);
-    rasp.connect(presence);
-    presence.connect(env);
-    this.route(env, "klaxon");
-
-    // Sub: a clean sine an octave down, bypassing the drive and the low cut (dry only, no verb)
-    const sub = ctx.createOscillator();
-    sub.frequency.setValueAtTime((hz / 2) * 2 ** (-KLAXON_BEND / 12), time);
-    sub.frequency.exponentialRampToValueAtTime(hz / 2, time + KLAXON_SECONDS * 0.3);
-    const subEnv = ctx.createGain();
-    subEnv.gain.setValueAtTime(0.0001, time);
-    subEnv.gain.linearRampToValueAtTime(KLAXON_SUB, time + 0.01);
-    subEnv.gain.setValueAtTime(KLAXON_SUB, time + KLAXON_SECONDS * 0.8);
-    subEnv.gain.exponentialRampToValueAtTime(0.0001, time + KLAXON_SECONDS);
-    sub.connect(subEnv);
-    subEnv.connect(this.space.instrumentIn);
-    sub.start(time);
-    sub.stop(time + KLAXON_SECONDS + 0.02);
+    formant.connect(env);
+    this.route(env, "whale");
+    vib.start(time);
+    vib.stop(time + T + 0.05);
   }
 
   /**

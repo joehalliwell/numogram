@@ -23,7 +23,7 @@ import {
   reeseDuckAt,
   bassEnvelope,
   metronomeAt,
-  klaxonAt,
+  whaleAt,
   microPercAt,
   sweepPos,
   snareAt,
@@ -284,7 +284,7 @@ describe("zone entry voices: dispatch", () => {
         expect(entryVoice(beat)).toBe("arp");
         expect(inDive(beat)).toBe(false);
       }
-      if (s % 2 === 0 && klaxonAt(s / 2)) expect(entryVoice(beat)).toBe("klaxon");
+      if (s % 2 === 0 && whaleAt(s / 2)) expect(entryVoice(beat)).toBe("whale");
       const p = sweepPos(beat);
       if (p !== null) {
         expect(entryVoice(beat)).toBe("sweep");
