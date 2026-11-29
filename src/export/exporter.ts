@@ -145,6 +145,7 @@ export async function exportStillPng(
       const enc = device.createCommandEncoder();
       pipe.sceneRenderer.encode(enc, pipe.scene, frame);
       pipe.swarm.encodeStep(enc, kk / nLoop, kk, fps, frame.zoneAnchors, {
+        regime: frame.regime,
         allowLose: true,
         targetPull: frame.targetPull,
         wormhole: frame.wormhole,
@@ -317,6 +318,7 @@ export async function exportVideoMp4(
       const cmd = device.createCommandEncoder();
       pipe.sceneRenderer.encode(cmd, pipe.scene, frame);
       pipe.swarm.encodeStep(cmd, kk / nLoop, kk, fps, frame.zoneAnchors, {
+        regime: frame.regime,
         allowLose,
         targetPull: frame.targetPull,
         wormhole: frame.wormhole,

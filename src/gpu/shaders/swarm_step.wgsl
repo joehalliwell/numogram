@@ -39,7 +39,7 @@ struct StepUniforms {
   fountainOn: u32,   // 1 while tracking is acquired after landing
   fountainY: f32,
   fountainX: f32,
-  _padJ: u32,
+  speedScale: f32,  // per-segment regime flight speed
   _padK: u32,
   _padL: u32,
 };
@@ -381,6 +381,7 @@ fn step_and_scatter(
           let hasMomentum = resSpd > 0.6;
           let tracking = u.useTracked == 1u && !hasMomentum && dist <= TRACK_R;
           let capture = u.useTracked == 1u && !hasMomentum && dist > TRACK_R && dist <= CAPTURE_R;
+          stride = min(stride * u.speedScale, dist);
           if (capture) {
             stride = max(stride, 0.6 * dist);
           }

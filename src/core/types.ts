@@ -135,6 +135,18 @@ export interface WormholeFlow {
   readonly rotDelta: number;
 }
 
+/** The material a world is made of: one per segment, crossfaded across each dive (see regime.ts). */
+export interface Regime {
+  /** Swarm whorl multiplier; the sign is the handedness of the flight curl. */
+  readonly whorl: number;
+  /** Swarm stride multiplier (flight speed). */
+  readonly speed: number;
+  /** Crisis suction multiplier (<= 1: TRACK_R is the ceiling). */
+  readonly pull: number;
+  /** Crisis branch-length multiplier (how far the recursive crown sprawls). */
+  readonly spread: number;
+}
+
 export interface SceneFrame {
   readonly t: number;
   readonly frameIdx: number;
@@ -143,6 +155,7 @@ export interface SceneFrame {
   readonly signalGain: number;
   readonly bootReveal: number;
   readonly turbulence: number;
+  readonly regime: Regime;
   readonly inBoot: boolean;
   readonly targetPull: TargetPull | null;
   readonly wormhole: WormholeFlow | null;

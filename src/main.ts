@@ -172,6 +172,7 @@ async function main(): Promise<void> {
         sceneRenderer.encode(enc, scene, warmFrame);
       }
       swarm.encodeStep(enc, tWarm, (kWarm + w) % TOTAL_LOOP_FRAMES, TARGET_FPS, warmFrame.zoneAnchors, {
+        regime: warmFrame.regime,
         allowLose: false,
         signalGain: 0,
         bootReveal: 1,
@@ -475,6 +476,7 @@ async function main(): Promise<void> {
       const isLast = s === steps - 1;
       sceneRenderer.encode(enc, scene, lastFrame);
       swarm.encodeStep(enc, t, k, TARGET_FPS, lastFrame.zoneAnchors, {
+        regime: lastFrame.regime,
         allowLose: !paused && !lastFrame.inBoot,
         // Tighten particle lock as crisis intensifies so recursive branches crystallize sharply instead of blowing into noise
         loseRateScale: 0.42 * (1.0 - 0.72 * Math.min(1.0, lastFrame.turbulence)),

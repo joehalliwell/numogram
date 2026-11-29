@@ -18,6 +18,7 @@ import {
   ramp,
 } from "./droste";
 import { Layout, type Path } from "./layout";
+import { regimeAt } from "./regime";
 import { SYZYGIES, ZONES, current, syzygy, syzygyKey } from "./model";
 import type {
   AffineOp,
@@ -1380,6 +1381,7 @@ export class BloomScene implements Scene {
   ): SceneFrame {
     this.ensureAspect(aspect);
     const t = ((tInput % 1) + 1) % 1;
+    const regime = regimeAt(t);
     const elapsedSec = t * LOOP_SECONDS;
     const inColdBoot = coldBoot && loopCount === 0 && elapsedSec < BOOT_SECONDS;
     const inRelock = relockSec !== undefined && relockSec < BOOT_SECONDS;
@@ -1566,10 +1568,10 @@ export class BloomScene implements Scene {
             Math.min(1.0, Math.max(0.0, (3.5 - beatsToLaunch) / 3.5)),
             2.0,
           );
-    const peelStrength = Math.min(
-      1.0,
-      Math.pow(pre, 0.72) * 0.78 + bar8Coil * 0.22,
-    );
+    // The regime softens the Bars 2-7 peel; the Bar 8 coil always restores full suction into the dive.
+    const peelStrength =
+      (regime.pull + (1 - regime.pull) * bar8Coil) *
+      Math.min(1.0, Math.pow(pre, 0.72) * 0.78 + bar8Coil * 0.22);
     let targetPull: TargetPull | null = null;
     if (g <= 0.0 && peelStrength > 0.02) {
       // Suction centres on the crisis zone, gliding from the exit zone to the new target at the handover
@@ -1939,7 +1941,7 @@ export class BloomScene implements Scene {
                       this.stamp.pos,
                       t,
                       CRISIS_GEN2_CYCLES,
-                      1.25,
+                      1.25 * regime.spread,
                       GEN2_BRANCH_ZONES,
                       0.44,
                     )
@@ -1959,7 +1961,7 @@ export class BloomScene implements Scene {
                   this.stamp.pos,
                   t,
                   CRISIS_GEN3_CYCLES,
-                  1.32,
+                  1.32 * regime.spread,
                   GEN3_BRANCH_ZONES,
                   0.48,
                 );
@@ -1970,7 +1972,7 @@ export class BloomScene implements Scene {
                       this.stamp.pos,
                       t,
                       CRISIS_GEN4_CYCLES,
-                      1.38,
+                      1.38 * regime.spread,
                       GEN4_BRANCH_ZONES,
                       0.52,
                     );
@@ -2188,6 +2190,7 @@ export class BloomScene implements Scene {
       signalGain,
       bootReveal,
       turbulence,
+      regime,
       inBoot,
       targetPull,
       wormhole,

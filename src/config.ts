@@ -5,7 +5,7 @@
  * WGSL cannot import this: `CHAMBER_OVERSCAN` is mirrored in `scene.wgsl` (guarded by wgsl.test.ts).
  */
 
-import type { RGB, TextRole } from "./core/types";
+import type { Regime, RGB, TextRole } from "./core/types";
 
 // ── Loop & pacing ────────────────────────────────────────────────────────────────────────────
 export const BPM = 140;
@@ -37,6 +37,14 @@ export const CRISIS_SLOT_CYCLES = [4, 5, 6, 4, 5, 6, 7] as const;
 export const CRISIS_GEN2_CYCLES = [5, 7] as const;
 export const CRISIS_GEN3_CYCLES = [5, 7] as const;
 export const CRISIS_GEN4_CYCLES = [7] as const;
+
+// ── Per-segment regimes (one per dive, crossfaded from dive start to REGIME_SETTLE_BEATS after landing) ─
+export const REGIMES: readonly Regime[] = [
+  { whorl: 1.0, speed: 1.0, pull: 1.0, spread: 1.0 }, // -> 7: loose, viscous (the original look)
+  { whorl: -1.4, speed: 1.35, pull: 0.85, spread: 0.9 }, // -> 5: counter-handed, twitchy, compact
+  { whorl: 0.55, speed: 0.7, pull: 1.0, spread: 1.12 }, // -> 1: laminar, slow, dense, sprawling
+];
+export const REGIME_SETTLE_BEATS = 2.0;
 
 // ── Landing, emergence & acquisition ─────────────────────────────────────────────────────────
 export const EXPAND_START = 0.5; // unfurl begins as the black quench lifts...

@@ -9,6 +9,7 @@ import {
 } from "../core/cpuSwarm";
 import type {
   AffineOp,
+  Regime,
   ShadeMode,
   SwarmConfig,
   SwarmEngine,
@@ -536,6 +537,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       closeBlend?: number;
       copyTelemetry?: boolean;
       targetView?: GPUTextureView;
+      regime?: Regime;
     },
   ): void {
     const allowLose = options?.allowLose ?? true;
@@ -684,7 +686,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     u32[7] = this.seed >>> 0;
     f32[8] = t;
     f32[9] = this.vMin;
-    f32[10] = this.whorl;
+    f32[10] = this.whorl * (options?.regime?.whorl ?? 1.0);
     f32[11] = closeBlend;
     f32[12] = losePickHash;
     f32[13] = loseRadius;
@@ -713,6 +715,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     u32[34] = fountain ? 1 : 0;
     f32[35] = fountain ? toGridY(fountain[1]) : 0.0;
     f32[36] = fountain ? toGridX(fountain[0]) : 0.0;
+    f32[37] = options?.regime?.speed ?? 1.0;
     this.device.queue.writeBuffer(this.stepUniBuf, 0, stepAb);
 
     const wgCells = Math.ceil(this.cells / 256);
