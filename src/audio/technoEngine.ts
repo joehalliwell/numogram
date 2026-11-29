@@ -48,6 +48,10 @@ import {
   KLAXON_LEVEL,
   KLAXON_OCTAVES,
   KLAXON_SECONDS,
+  KLAXON_VERB_DAMP,
+  KLAXON_VERB_LOW_CUT_HZ,
+  KLAXON_VERB_MIX,
+  KLAXON_VERB_SECONDS,
   SWEEP_HZ,
   SWEEP_LEVEL,
   SWEEP_Q,
@@ -91,6 +95,8 @@ interface Space {
   echoDelay: DelayNode;
   echoTone: BiquadFilterNode;
   echoFb: GainNode;
+  /** The klaxon's own massive reverb send, independent of the world's room. */
+  klaxonVerb: GainNode;
 }
 
 export { stepKind, type StepKind } from "./pattern";
@@ -306,7 +312,21 @@ export class TechnoEngine {
       g.connect(echoIn);
       echoSend[v] = g;
     }
-    return { mixIn, airLow, airHigh, roomSend, worldRooms, echoIn, echoSend, echoDelay, echoTone, echoFb };
+    const klaxonVerb = ctx.createGain();
+    klaxonVerb.gain.value = KLAXON_VERB_MIX;
+    const kir = impulseResponse(KLAXON_VERB_SECONDS, KLAXON_VERB_DAMP, ctx.sampleRate, 0x4b1a);
+    const kbuf = ctx.createBuffer(2, kir[0].length, ctx.sampleRate);
+    kbuf.copyToChannel(kir[0], 0);
+    kbuf.copyToChannel(kir[1], 1);
+    const kconv = ctx.createConvolver();
+    kconv.buffer = kbuf;
+    const kcut = ctx.createBiquadFilter();
+    kcut.type = "highpass";
+    kcut.frequency.value = KLAXON_VERB_LOW_CUT_HZ;
+    klaxonVerb.connect(kconv);
+    kconv.connect(kcut);
+    kcut.connect(mixIn);
+    return { mixIn, airLow, airHigh, roomSend, worldRooms, echoIn, echoSend, echoDelay, echoTone, echoFb, klaxonVerb };
   }
 
   /** Connect a voice's output: dry, plus its room and echo sends. */
@@ -613,6 +633,7 @@ export class TechnoEngine {
     rasp.connect(presence);
     presence.connect(env);
     this.route(env, "klaxon");
+    env.connect(this.space.klaxonVerb);
   }
 
   /** Crystalline arp note: sine + octave + twelfth partials, with a breath of band-passed noise. */

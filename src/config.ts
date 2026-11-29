@@ -208,6 +208,10 @@ export const KLAXON_SECONDS = 0.55; // length of one klaxon blast
 export const KLAXON_BEND = 4; // upward bend at the start of each blast (semitones)
 export const KLAXON_OCTAVES = 1; // klaxon pitch above the drone's world root (octaves)
 export const KLAXON_LEVEL = 0.16; // klaxon peak gain
+export const KLAXON_VERB_SECONDS = 7; // the klaxon's own reverb (whatever the world's room): decay to -60 dB (s)...
+export const KLAXON_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
+export const KLAXON_VERB_MIX = 0.9; // ...send level...
+export const KLAXON_VERB_LOW_CUT_HZ = 300; // ...and the high-pass on its return (keeps it a wash, not mud)
 export const KLAXON_ATTACK = 0.002; // blast attack (s): shorter = more bite
 export const KLAXON_LOW_CUT_HZ = 150; // high-pass under the blast (clears mud below the stack)
 export const KLAXON_RASP_HZ = [11000, 3200] as const; // resonant low-pass at the hit and at the end of the blast
@@ -224,7 +228,7 @@ export const ARP_BREATH = 0.5; // breath noise relative to the tone
 
 export const STAB_ECHO_SEND = 1.0; // how much of the stab goes into the world's dub echo
 export const HAT_ECHO_SEND = 0.12; // ...and of the open hat (so the slapback world chatters)
-export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35, bass: 0.08, sweep: 0.6, klaxon: 0.5, arp: 1.0, snare: 0.4 } as const; // per-voice room sends, scaled by the world's roomMix
+export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35, bass: 0.08, sweep: 0.6, klaxon: 0, arp: 1.0, snare: 0.4 } as const; // per-voice room sends, scaled by the world's roomMix
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
