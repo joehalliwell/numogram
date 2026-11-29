@@ -3,7 +3,6 @@
 import {
   DIVE_BEATS,
   DRONE_BUILD_CURVE,
-  DRONE_EASE_BEATS,
   DRONE_SEMITONES,
   DUCK_DEPTH,
   DUCK_RELEASE,
@@ -11,7 +10,6 @@ import {
   PHRASE_BEATS,
   SEG_BEATS,
 } from "../config";
-import { ramp } from "../core/droste";
 
 export const DRONE_HZ = 440 * 2 ** (DRONE_SEMITONES / 12);
 
@@ -23,6 +21,8 @@ export interface StepEvent {
   accent: boolean;
   /** Open hat either side of a dive launch. */
   lift: boolean;
+  /** Kick on a landing: the drone cuts here rather than ramping. */
+  land: boolean;
 }
 
 const LOOP_EIGHTHS = LOOP_BEATS * 2;
@@ -53,20 +53,18 @@ export function stepEvent(eighthIdx: number): StepEvent {
     kind,
     accent: kind === "kick" && (x === 0 || x === launch),
     lift: kind === "open-hat" && Math.abs(x - launch) === 0.5,
+    land: kind === "kick" && x === 0,
   };
 }
 
 /**
  * Drone drive in [0, 1]: rests through the intro, builds through the 8-bar phrase to a peak at
- * the dive, carries that peak through the landing (no dip) and eases back over DRONE_EASE_BEATS.
- * Continuous everywhere, including the loop seam.
+ * the dive, then cuts to rest on the landing: a new universe. Continuous everywhere else.
  */
 export function droneDrive(beat: number): number {
   const { seg, x } = segAt(beat);
   const phraseStart = SEG_BEATS[seg] - PHRASE_BEATS;
-  const build = Math.max(0, Math.min(1, (x - phraseStart) / PHRASE_BEATS)) ** DRONE_BUILD_CURVE;
-  const ease = 1 - ramp(x, 0, DRONE_EASE_BEATS);
-  return Math.max(build, ease);
+  return Math.max(0, Math.min(1, (x - phraseStart) / PHRASE_BEATS)) ** DRONE_BUILD_CURVE;
 }
 
 /** Kick sidechain on the drone, `sec` after the hit (matches a Web Audio setTargetAtTime release). */

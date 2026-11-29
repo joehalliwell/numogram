@@ -286,7 +286,7 @@ export class TechnoEngine {
       } else {
         this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
-      this.driveDrone(this.nextStepTime, this.stepIdx / 2);
+      this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.nextStepTime += EIGHTH_SECONDS;
       this.stepIdx = (this.stepIdx + 1) % totalEighths;
     }
@@ -299,10 +299,21 @@ export class TechnoEngine {
     this.droneDuck.gain.setTargetAtTime(1, time, DUCK_RELEASE);
   }
 
-  /** Ramp the drone's phrase build to its value at this eighth (sample-accurate, on the audio clock). */
-  private driveDrone(time: number, beat: number): void {
+  /**
+   * Ramp the drone's phrase build to its value at this eighth (sample-accurate, on the audio
+   * clock); on a landing hold the peak right up to the kick and cut there.
+   */
+  private driveDrone(time: number, beat: number, land: boolean): void {
     if (!this.droneLevel || !this.droneFilter) return;
     const v = droneVoicing(droneDrive(beat));
+    if (land) {
+      const peak = droneVoicing(1);
+      this.droneLevel.gain.linearRampToValueAtTime(peak.level, time);
+      this.droneFilter.frequency.exponentialRampToValueAtTime(peak.cutoff, time);
+      this.droneLevel.gain.setValueAtTime(v.level, time);
+      this.droneFilter.frequency.setValueAtTime(v.cutoff, time);
+      return;
+    }
     this.droneLevel.gain.linearRampToValueAtTime(v.level, time);
     this.droneFilter.frequency.exponentialRampToValueAtTime(v.cutoff, time);
   }

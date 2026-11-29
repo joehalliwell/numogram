@@ -116,19 +116,30 @@ describe("G1 drone: builds through the phrase, ducked by the kick", () => {
     }
   });
 
-  it("carries the peak through the landing (no dip) and eases back, continuous across seam and segments", () => {
+  it("cuts from the peak to rest on every landing (a new universe), seam included", () => {
     for (const b of segStarts) {
-      expect(Math.abs(droneDrive(b) - droneDrive(b - 1e-4))).toBeLessThan(1e-2);
-      expect(droneDrive(b)).toBeGreaterThan(0.99);
-    }
-    for (let b = 0; b < LOOP_BEATS; b += 1 / 64) {
-      expect(Math.abs(droneDrive(b + 1 / 64) - droneDrive(b))).toBeLessThan(0.08);
+      expect(droneDrive(b - 1e-6)).toBeGreaterThan(0.99);
+      expect(droneDrive(b)).toBe(0);
     }
     expect(droneDrive(LOOP_BEATS + 3.3)).toBeCloseTo(droneDrive(3.3), 12);
   });
 
-  it("rests at its floor through the cold-boot intro once the landing has eased out", () => {
-    expect(droneDrive(INTRO_BEATS - 4)).toBeLessThan(0.02);
+  it("is continuous everywhere except the landings", () => {
+    const step = 1 / 64;
+    for (let b = 0; b < LOOP_BEATS; b += step) {
+      if (segStarts.some((s) => s > b && s <= b + step)) continue;
+      expect(Math.abs(droneDrive(b + step) - droneDrive(b))).toBeLessThan(0.01);
+    }
+  });
+
+  it("flags the landing kicks so the engine jumps there instead of ramping", () => {
+    const lands: number[] = [];
+    for (let s = 0; s < LOOP_BEATS * 2; s++) if (stepEvent(s).land) lands.push(s / 2);
+    expect(lands).toEqual(segStarts.slice(0, -1));
+  });
+
+  it("rests through the cold-boot intro", () => {
+    for (let b = 0; b < INTRO_BEATS; b += 0.25) expect(droneDrive(b)).toBe(0);
   });
 
   it("ducks hard on the kick and recovers before the next one", () => {

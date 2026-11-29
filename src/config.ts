@@ -148,14 +148,13 @@ export const QUANTUM_BOUND = 0.35; // spread of settled (bound) particles relati
 export const QUANTUM_OBSERVE_SOFT = 0.4; // collapse falloff beyond a reticle's radius (fraction of that radius)
 export const QUANTUM_SHOT_PHOTONS = 24; // photons per unit density: lower = grainier shot noise in dim regions
 
-// ── Audio drone (sawtooth stack under the kick, building through each 8-bar phrase) ──────────
+// ── Audio drone (sawtooth stack under the kick, building through each phrase, cut on landing) ─
 export const DRONE_SEMITONES = -38; // drone pitch, semitones from A4
 export const DRONE_DETUNE_CENTS = 9; // spread of the outer saws either side of the centre one
 export const DRONE_CHORUS_CYCLES = [13, 19] as const; // chorus LFO rates (whole cycles per loop), one per side
 export const DRONE_CHORUS_DELAY = 0.014; // chorus delay-line centre (s)...
 export const DRONE_CHORUS_DEPTH = 0.004; // ...and how far its LFO sweeps it (s)
 export const DRONE_BUILD_CURVE = 2.0; // exponent of the phrase build: higher = holds back longer, surges late
-export const DRONE_EASE_BEATS = 4.0; // how long after landing the dive's peak takes to ease back to the floor
 export const DRONE_LEVEL = [0.07, 0.3] as const; // drone gain at rest and at the dive peak
 export const DRONE_CUTOFF_HZ = [140, 2400] as const; // drone lowpass at rest and at the dive peak (swept exponentially)
 export const DRONE_RESONANCE = 3.0; // drone lowpass Q: higher = more vocal sweep
