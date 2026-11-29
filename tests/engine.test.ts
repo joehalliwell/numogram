@@ -6,7 +6,7 @@ import { deathLevel } from "../src/core/death";
 
 const STRAIGHT = zoneWhere((e) => e.straight === true);
 const SNOW = zoneWhere((e) => e.regime.snow > 0);
-import { BPM, DEATH_AUDIO_FLOOR, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS } from "../src/config";
+import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS } from "../src/config";
 
 const EIGHTH = 30 / BPM;
 
@@ -325,7 +325,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     expect(dips[0][1] - dips[0][0]).toBeCloseTo(SMASH_DIP_EIGHTHS * EIGHTH, 9);
   });
 
-  it.skipIf(STRAIGHT === undefined)("the dying world's sound tapers with its death; every other world stays at full", async () => {
+  it.skipIf(STRAIGHT === undefined)("the dying world's sound tapers with its death, DEATH_AUDIO_LAG_BEATS behind the picture; every other world stays at full", async () => {
     const fake = new FakeContext();
     g.window = {
       AudioContext: function () {
@@ -363,7 +363,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     const cut = SEG_BEATS[0] + SEG_BEATS[1];
     for (const [beat, l] of levels) {
       const inDying = beat >= SEG_BEATS[0] && beat < cut;
-      const want = inDying ? DEATH_AUDIO_FLOOR + (1 - DEATH_AUDIO_FLOOR) * deathLevel(cut - beat) : 1;
+      const want = inDying ? DEATH_AUDIO_FLOOR + (1 - DEATH_AUDIO_FLOOR) * deathLevel(cut - beat + DEATH_AUDIO_LAG_BEATS) : 1;
       expect(l).toBeCloseTo(want, 9);
     }
     expect(levels.length).toBeGreaterThan(0);

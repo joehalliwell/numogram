@@ -136,6 +136,7 @@ import {
   SMASH_LEVEL,
   SMASH_SECONDS,
   DEATH_AUDIO_FLOOR,
+  DEATH_AUDIO_LAG_BEATS,
   SMASH_DIP_EIGHTHS,
   SMASH_DIP_LEVEL,
   SMASH_SWELL_EIGHTHS,
@@ -817,7 +818,8 @@ export class TechnoEngine {
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
       // A straight exit's dying world tapers out with its death (deathLevel), back at the cut
       const leaving = this.stepZone ?? worldZone(this.stepIdx / 2);
-      const alive = envOf(leaving).straight ? deathLevel(beatsToCut(this.stepIdx / 2)) : 1;
+      // The sound outlives the light: the same fade, DEATH_AUDIO_LAG_BEATS later
+      const alive = envOf(leaving).straight ? deathLevel(beatsToCut(this.stepIdx / 2) + DEATH_AUDIO_LAG_BEATS) : 1;
       this.duckWorld(this.nextStepTime, DEATH_AUDIO_FLOOR + (1 - DEATH_AUDIO_FLOOR) * alive, ev.land);
       // A landing out of a snow world smashes, as hard as that world was snowed in: its swell starts
       // SMASH_SWELL_EIGHTHS early (still in the dying world) and it releases on the landing
