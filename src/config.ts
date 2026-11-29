@@ -417,11 +417,11 @@ export const SWEEP_Q = 4; // noise band-pass resonance: higher = more whistling
 export const SWEEP_LEVEL = 0.22; // noise level at full fade-in
 export const SWEEP_FADE_BEATS = 4; // fade-in after landing
 export const WHALE_SECONDS = 3.2; // one whale call, swell to fade (s)
-export const WHALE_OCTAVES = 1; // its pitch above the drone's world root (octaves)
-export const WHALE_LEVEL = 0.07; // its peak gain (quiet: a creature in the room, not an alarm)
+export const WHALE_OCTAVES = 2; // its pitch above the drone's world root (octaves)
+export const WHALE_LEVEL = 0.32; // its peak gain into the vowel formant (higher = cuts further through the groove)
 export const WHALE_GLIDE_SEMIS = 5; // how far the moan rises above its pitch, and half that it sags below at the end
 export const WHALE_VIBRATO = [4.5, 22] as const; // its slow vibrato: rate (Hz) and depth (cents)
-export const WHALE_FORMANT_HZ = [450, 1300] as const; // the vowel band it opens through ("ooo" to "aaa" and back)
+export const WHALE_FORMANT_HZ = [380, 1450] as const; // the vowel band it opens through ("ooo" to "aaa" and back)
 export const BIG_VERB_SECONDS = 7; // the big reverb (landing ker-chunk, the smash; whatever the world's room): decay to -60 dB (s)...
 export const BIG_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
 export const BIG_VERB_MIX = 0.9; // ...send level...
@@ -503,6 +503,7 @@ export const DEEP_HUM_Q = 5; // formant resonance: higher = more vocal
 export const DEEP_BUBBLE_RATE = 0.07; // chance of a bubble on each sixteenth
 export const DEEP_BUBBLE_LEVEL = 0.05; // bubble blip peak gain
 export const DEEP_SONAR_LEVEL = 0.095; // Drexciyan hydrophone sonar ping peak gain
+export const DEEP_SONAR_VIBRATO = [6.2, 48] as const; // underwater vibrato on the hydrophone ping: rate (Hz) and depth (cents)
 export const WOBBLE_DEPTH = 0.004; // pitch-wobble delay swing at full wobble (s)
 export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
 

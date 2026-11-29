@@ -6,7 +6,7 @@ import { deathLevel } from "../src/core/death";
 
 const STRAIGHT = zoneWhere((e) => e.straight === true);
 const SNOW = zoneWhere((e) => e.regime.snow > 0);
-import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS } from "../src/config";
+import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, DEEP_SONAR_VIBRATO, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS, WHALE_LEVEL, WHALE_OCTAVES } from "../src/config";
 
 const EIGHTH = 30 / BPM;
 
@@ -29,9 +29,11 @@ class Param {
     if (v > this.max) throw new RangeError(`setValueAtTime: ${v} > max ${this.max}`);
     return this;
   }
+  readonly linearRamps: [number, number][] = [];
   linearRampToValueAtTime(v: number, t: number) {
     this.check(v, "linearRamp");
     this.check(t, "linearRamp time");
+    this.linearRamps.push([v, t]);
     return this;
   }
   exponentialRampToValueAtTime(v: number, t: number) {
@@ -133,6 +135,7 @@ class FakeContext {
   destination = new Node();
   readonly filters: Filter[] = [];
   readonly gains: Gain[] = [];
+  readonly oscs: Osc[] = [];
   async resume() {}
   async close() {}
   createGain = () => {
@@ -140,7 +143,11 @@ class FakeContext {
     this.gains.push(g);
     return g;
   };
-  createOscillator = () => new Osc();
+  createOscillator = () => {
+    const o = new Osc();
+    this.oscs.push(o);
+    return o;
+  };
   createBiquadFilter = () => {
     const f = new Filter();
     this.filters.push(f);
@@ -425,6 +432,79 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     engine.updateSync(1.7, false, 1.0, 0, null, 0, false);
     expect(scoreSwarmGain!.gain.lastTarget).toBeCloseTo(1, 6);
     expect(scoreSwarmFilter!.frequency.lastTarget).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[1], 6);
+
+    engine.dispose();
+  });
+
+  it("modulates Zone 8's piano-like sonar ping with a vibrato LFO at DEEP_SONAR_VIBRATO", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    engine.setMuted(false);
+    expect(await engine.start(0)).toBe(true);
+
+    const beforeOscs = fake.oscs.length;
+    (engine as unknown as { triggerSonar: (t: number, r: number) => void }).triggerSonar(1.0, 1.0);
+    const createdOscs = fake.oscs.slice(beforeOscs);
+
+    const carrier = createdOscs.find((o) => o.frequency.value === 1180);
+    const vib = createdOscs.find((o) => Math.abs(o.frequency.value - DEEP_SONAR_VIBRATO[0]) < 1e-6);
+    expect(carrier).toBeDefined();
+    expect(vib).toBeDefined();
+    const vibDepth = vib!.outs.find((n): n is Gain => n instanceof Gain);
+    expect(vibDepth).toBeDefined();
+    expect(vibDepth!.outs).toContain(carrier!.detune);
+    expect(DEEP_SONAR_VIBRATO[1]).toBeGreaterThanOrEqual(30);
+
+    engine.dispose();
+  });
+
+  it("voices Zone 7's whale call above the bass register with harmonic energy and a linear swell so it cuts through", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    engine.setMuted(false);
+    expect(await engine.start(0)).toBe(true);
+
+    expect(WHALE_OCTAVES).toBeGreaterThanOrEqual(2);
+    expect(WHALE_LEVEL).toBeGreaterThanOrEqual(0.2);
+
+    const beforeOscs = fake.oscs.length;
+    const beforeGains = fake.gains.length;
+    (engine as unknown as { triggerWhale: (t: number, beat: number) => void }).triggerWhale(1.0, 0);
+    const createdOscs = fake.oscs.slice(beforeOscs);
+    const createdGains = fake.gains.slice(beforeGains);
+
+    // At least one sawtooth oscillator feeds harmonics into the vocal formant bandpass
+    expect(createdOscs.some((o) => o.type === "sawtooth")).toBe(true);
+    // The amplitude envelope swells linearly to WHALE_LEVEL (not an exponential ramp from 0.0001)
+    expect(createdGains.some((gn) => gn.gain.linearRamps.some(([v]) => Math.abs(v - WHALE_LEVEL) < 1e-6))).toBe(true);
 
     engine.dispose();
   });

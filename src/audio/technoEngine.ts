@@ -84,6 +84,7 @@ import {
   BREATH_NOISE,
   BREATH_OCTAVES,
   DEEP_HUM_Q,
+  DEEP_SONAR_VIBRATO,
   WOBBLE_CYCLES,
   WOBBLE_DEPTH,
   ZONES,
@@ -1170,7 +1171,7 @@ export class TechnoEngine {
     if (fade === null && jump) this.reese = this.dismiss(this.reese, time);
   }
 
-  /** Drexciyan hydrophone sonar ping (Zone 8): pure FM bell ping into the underwater room/echo. */
+  /** Drexciyan hydrophone sonar ping (Zone 8): pure FM bell ping with vibrato into the underwater room/echo. */
   private triggerSonar(time: number, ratio: number): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
@@ -1186,6 +1187,15 @@ export class TechnoEngine {
     modG.gain.exponentialRampToValueAtTime(0.01, time + 0.045);
     mod.connect(modG);
     modG.connect(car.frequency);
+    const vib = ctx.createOscillator();
+    vib.type = "sine";
+    vib.frequency.value = DEEP_SONAR_VIBRATO[0];
+    const vibDepth = ctx.createGain();
+    vibDepth.gain.setValueAtTime(DEEP_SONAR_VIBRATO[1] * 0.25, time);
+    vibDepth.gain.linearRampToValueAtTime(DEEP_SONAR_VIBRATO[1], time + 0.08);
+    vib.connect(vibDepth);
+    vibDepth.connect(car.detune);
+    vibDepth.connect(mod.detune);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
     env.gain.linearRampToValueAtTime(DEEP_SONAR_LEVEL, time + 0.004);
@@ -1194,8 +1204,10 @@ export class TechnoEngine {
     this.route(env, "deep");
     car.start(time);
     mod.start(time);
+    vib.start(time);
     car.stop(time + 0.68);
     mod.stop(time + 0.08);
+    vib.stop(time + 0.68);
   }
 
   /** Heavy clangorous iron-plate strike (Zone 9): inharmonic metal cluster + sharp impact burst. */
@@ -1656,9 +1668,9 @@ export class TechnoEngine {
   }
 
   /**
-   * A whale call: a soft triangle + sine voice that swells in, moans up WHALE_GLIDE_SEMIS and sags
-   * half that below over WHALE_SECONDS, with a slow vibrato, through a vowel band opening and closing.
-   * Quiet, and in the world's own room.
+   * A whale call: a chorused sawtooth + octave-sine voice that swells in, moans up WHALE_GLIDE_SEMIS
+   * and sags half that below over WHALE_SECONDS, with a slow vibrato, through a vowel band opening and
+   * closing, in the world's own room.
    */
   private triggerWhale(time: number, beat: number): void {
     if (!this.ctx || !this.space) return;
@@ -1675,19 +1687,19 @@ export class TechnoEngine {
     vib.connect(vibDepth);
     const formant = ctx.createBiquadFilter();
     formant.type = "bandpass";
-    formant.Q.value = 2.5;
+    formant.Q.value = 1.8;
     formant.frequency.setValueAtTime(WHALE_FORMANT_HZ[0], time);
     formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[1], time + 0.4 * T);
     formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[0], time + T);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.exponentialRampToValueAtTime(WHALE_LEVEL, time + 0.3 * T);
-    env.gain.setValueAtTime(WHALE_LEVEL, time + 0.6 * T);
+    env.gain.linearRampToValueAtTime(WHALE_LEVEL, time + 0.22 * T);
+    env.gain.setValueAtTime(WHALE_LEVEL, time + 0.62 * T);
     env.gain.exponentialRampToValueAtTime(0.0001, time + T);
     for (const [type, mult, cents, lvl] of [
-      ["triangle", 1, -6, 1],
-      ["triangle", 1, 6, 1],
-      ["sine", 2, 0, 0.35],
+      ["sawtooth", 1, -7, 0.9],
+      ["sawtooth", 1, 7, 0.9],
+      ["sine", 2, 0, 0.7],
     ] as [OscillatorType, number, number, number][]) {
       const o = ctx.createOscillator();
       o.type = type;
