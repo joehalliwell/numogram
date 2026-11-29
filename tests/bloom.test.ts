@@ -9,6 +9,7 @@ import {
   bootGain,
   climaxGain,
   diveCurve,
+  kickPump,
   landingBounce,
   precursorEnv,
   shockGain,
@@ -33,6 +34,7 @@ import {
   EXPAND_BEATS,
   EXPAND_FROM,
   FPS,
+  KICK_PUMP_BARS,
   ACQUIRE_FORM_LAG_BEATS,
   CRISIS_HANDOVER_BEATS,
   LOOP_BEATS,
@@ -300,11 +302,11 @@ describe("bloom garden and scene", () => {
     expect(distPeak).toBeLessThan(distRest * 0.3);
 
     // Bar 8 Beats 1-3 (beats 28.5..31): default gainFlicker=false climbs monotonically into overdrive (no dips);
-    // when toggled on, stochastic AGC dips & crackles layer on top
+    // when toggled on, the kick-locked pump lifts on kick beats and dips between kicks (sampled near LFO peak)
     const calmFeverGains: number[] = [];
     for (let i = 0; i < 40; i++) {
       const t = (baseBeat + 28.5 + (i / 40) * 2.4) / LOOP_BEATS;
-      calmFeverGains.push(scene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false).signalGain);
+      calmFeverGains.push(scene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 0, false).signalGain);
     }
     expect(scene.gainFlicker).toBe(false);
     expect(calmFeverGains[calmFeverGains.length - 1]).toBeGreaterThan(1.65);
@@ -316,7 +318,7 @@ describe("bloom garden and scene", () => {
     const feverRatios: number[] = [];
     for (let i = 0; i < 40; i++) {
       const t = (baseBeat + 28.5 + (i / 40) * 2.4) / LOOP_BEATS;
-      const gFlk = flickerScene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 1, false).signalGain;
+      const gFlk = flickerScene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 0, false).signalGain;
       feverRatios.push(gFlk / calmFeverGains[i]);
     }
     expect(Math.max(...feverRatios)).toBeGreaterThan(1.15);
@@ -588,8 +590,24 @@ describe("bloom garden and scene", () => {
     for (let k = 0; k < 2700; k += 3) {
       loopGains.push(scene.buildFrame(k / 2700, k, 16 / 9, 2, false).signalGain);
     }
-    expect(Math.min(...loopGains)).toBeLessThan(0.82);
+    expect(Math.min(...loopGains)).toBeLessThan(0.95);
     expect(Math.max(...loopGains)).toBeGreaterThan(1.15);
+  });
+
+  it("kickPump starts at zero (1.0), peaks at half its LFO period, returns to 1.0 at full period, and decays after each kick", () => {
+    const periodBeats = KICK_PUMP_BARS * 4;
+    // Initially zero modulation -> exact unity gain
+    expect(kickPump(0, 0, 1)).toBeCloseTo(1.0, 9);
+    expect(kickPump(periodBeats, 0, 1)).toBeCloseTo(1.0, 9);
+    // At half-period (peak LFO): lifts on kick beat and decays monotonically between kicks
+    const half = periodBeats / 2;
+    const onKick = kickPump(half, 8, 1);
+    const midBeat = kickPump(half + 0.35, 8.35, 1);
+    const lateBeat = kickPump(half + 0.85, 8.85, 1);
+    expect(onKick).toBeGreaterThan(1.0);
+    expect(midBeat).toBeLessThan(onKick);
+    expect(lateBeat).toBeLessThan(midBeat);
+    expect(lateBeat).toBeLessThan(1.0);
   });
 
   it("keeps whole and sprout counts within GPU staging caps across all dive phases", () => {

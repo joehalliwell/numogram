@@ -38,86 +38,97 @@ export const ZONE_STAGE_ANGLES: readonly number[] = [1.15, 0.0, -1.05, 0.6, -1.7
 
 // ── Zone environments: the world entered through each zone (lore in .plex/lore/) ─────────────
 // regime: the swarm's material (whorl: flight curl multiplier, sign = handedness; speed: flight
-// stride multiplier; pull: Bars 2-7 crisis suction multiplier, <= 1 as TRACK_R is the ceiling;
-// spread: crisis branch length); acoustic: how it sounds (see `Acoustic`); voice: its entry voice.
-// Every zone 0-9 has one.
+// stride multiplier; pull: crisis suction multiplier, <= 1 as TRACK_R is the ceiling; spread:
+// crisis branch length; smear: superposition spread multiplier; shot: shot-noise photon multiplier;
+// sprouts: background sprout abundance); acoustic: how it sounds (see `Acoustic`); groove: which
+// score layers play in this world (differentiation by subtraction); voice: its entry voice.
 export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // 1: viscous, heavy curl; a damp, dark, low-ceilinged chamber with a thick dub tail; noise sweep
   1: {
-    regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 },
+    regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0, smear: 1.0, shot: 1.0, sprouts: 1.0 },
     acoustic: { roomSeconds: 2.2, roomDamp: 0.75, roomMix: 0.22, echoBeats: 0.75, echoFeedback: 0.55, echoToneHz: 1100, lowCutHz: 25, highCutHz: 6500, wobble: 0 },
+    groove: { kick: "four", bass: "roll", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: true },
     voice: "sweep",
   },
   // 7: counter-handed, frantic, tight crown; a small bright box, thin floor, quick slapback; klaxon
   7: {
-    regime: { whorl: -1.7, speed: 1.9, pull: 0.6, spread: 0.75 },
+    regime: { whorl: -2.0, speed: 2.0, pull: 0.6, spread: 0.7, smear: 0.4, shot: 1.5, sprouts: 0.9 },
     acoustic: { roomSeconds: 0.6, roomDamp: 0.15, roomMix: 0.14, echoBeats: 0.25, echoFeedback: 0.35, echoToneHz: 3600, lowCutHz: 70, highCutHz: 17000, wobble: 0 },
+    groove: { kick: "pickup", bass: "staccato", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: false },
     voice: "klaxon",
   },
   // 5: near-ballistic, slow, sprawling crown; a vast open hall, long wide echo; crystalline arp
   5: {
-    regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.3 },
+    regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.45, smear: 0.7, shot: 1.9, sprouts: 1.5 },
     acoustic: { roomSeconds: 5.0, roomDamp: 0.45, roomMix: 0.3, echoBeats: 1.5, echoFeedback: 0.62, echoToneHz: 1800, lowCutHz: 20, highCutHz: 11000, wobble: 0 },
+    groove: { kick: "four", bass: "sub", chh: true, snare: true, micro: null, chord: true },
     voice: "arp",
   },
-  // 8: underwater, the drowned cities of the Mu Nma and the deep sea; 'mnm', the subvocal hum.
-  // Heavy, slow, barely curling mass; everything muffled under a low ceiling in a long dark room,
-  // the whole mix wobbling; the hum and bubbles as its voice
   // 2: air: mist, vaporization and hazing (the hydrocycle's cloud-building), winged totems, Venus's
-  // atmosphere. A light drifting swarm; thin bright air, high ceiling, no floor weight, faint
-  // drift; a breathy string top: one held note, breathing in and out over every 4 bars
+  // atmosphere. A light drifting hazy swarm; thin bright air, high ceiling, no floor weight, faint
+  // drift; a breathy string top breathing in and out over a floating half-time groove
   2: {
-    regime: { whorl: 0.6, speed: 1.15, pull: 0.55, spread: 1.25 },
+    regime: { whorl: 0.6, speed: 1.25, pull: 0.55, spread: 1.25, smear: 2.2, shot: 0.65, sprouts: 1.1 },
     acoustic: { roomSeconds: 3.5, roomDamp: 0.2, roomMix: 0.3, echoBeats: 0.75, echoFeedback: 0.45, echoToneHz: 4500, lowCutHz: 120, highCutHz: 18000, wobble: 0.15 },
+    groove: { kick: "half", bass: "half", chh: true, snare: false, micro: null, chord: true },
     voice: "breath",
   },
   // 3: the Warp, first zone: swirling nebulae, alien pattern, xenosignal; 'zx', the "buzz-cutter",
   // a "swarming insectoid reversion within mammalian vocality". A fast, tight-curling swarm; a dark
-  // swirling room with a feeding-back dub echo; a buzzing insect cluster with electro bursts
+  // swirling room with a feeding-back dub echo; broken electro kick, odd-cycle metallic rims, buzz
   3: {
-    regime: { whorl: 2.1, speed: 1.6, pull: 0.8, spread: 0.9 },
+    regime: { whorl: 2.6, speed: 2.1, pull: 0.8, spread: 0.9, smear: 0.55, shot: 1.3, sprouts: 0.85 },
     acoustic: { roomSeconds: 2.8, roomDamp: 0.6, roomMix: 0.25, echoBeats: 0.5, echoFeedback: 0.6, echoToneHz: 1400, lowCutHz: 40, highCutHz: 7000, wobble: 0.35 },
+    groove: { kick: "electro", bass: "staccato", chh: true, snare: true, micro: { cycle: 7, kind: "clave" }, chord: false },
     voice: "buzz",
   },
   // 6: the Warp's other zone: "the dead eye of the cyclone", turbular erosion, "gnostic death",
-  // event horizon, shocking disappearances; 'tch'. A near-still swarm; hushed, bone-dry air; the
-  // beat pulled far away behind the horizon (its own score acoustic); a sinking sub and 'tch' ticks
+  // event horizon, shocking disappearances; 'tch'. A near-still grainy swarm; hushed, bone-dry air;
+  // sparse heartbeat beat pulled behind the horizon (its own score acoustic); sinking sub and 'tch'
   6: {
-    regime: { whorl: 0.1, speed: 0.2, pull: 0.3, spread: 0.8 },
+    regime: { whorl: 0.08, speed: 0.16, pull: 0.3, spread: 0.8, smear: 1.5, shot: 0.4, sprouts: 0.3 },
     acoustic: { roomSeconds: 0.4, roomDamp: 0.9, roomMix: 0.05, echoBeats: 2.0, echoFeedback: 0.3, echoToneHz: 800, lowCutHz: 30, highCutHz: 3000, wobble: 0 },
     score: { roomSeconds: 4.5, roomDamp: 0.8, roomMix: 0.45, echoBeats: 1.5, echoFeedback: 0.35, echoToneHz: 700, lowCutHz: 110, highCutHz: 900, wobble: 0.1 },
+    groove: { kick: "sparse", bass: "half", chh: false, snare: false, micro: null, chord: false },
     voice: "eye",
   },
   // 4: Mars and the volcanic jungles of the Tak Nma; riverine flow, delta-phase terminal deliria,
   // malarial nightmares, red-out, rabid predators; "the 'four-four beats' of rigidly metric
-  // dance-music". A frantic, counter-handed, predatory swarm; a hot humid room with heat-haze
-  // wobble; the beat hard, tight and dry (its own score acoustic); dark, near-dry hoover stabs in the music
+  // dance-music". A razor-sharp, counter-handed, predatory swarm; a hot humid room with heat-haze
+  // wobble; the beat hard, tight and dry (its own score acoustic); dark Phrygian acid line
   4: {
-    regime: { whorl: -1.2, speed: 1.7, pull: 1.0, spread: 1.1 },
+    regime: { whorl: -1.4, speed: 1.7, pull: 1.0, spread: 1.1, smear: 0.35, shot: 1.8, sprouts: 1.6 },
     acoustic: { roomSeconds: 2.5, roomDamp: 0.7, roomMix: 0.25, echoBeats: 0.75, echoFeedback: 0.5, echoToneHz: 1500, lowCutHz: 30, highCutHz: 8000, wobble: 0.25 },
     score: { roomSeconds: 0.6, roomDamp: 0.5, roomMix: 0.08, echoBeats: 0.5, echoFeedback: 0.2, echoToneHz: 3000, lowCutHz: 25, highCutHz: 16000, wobble: 0 },
-    voice: "hoover",
+    groove: { kick: "four", bass: "staccato", chh: true, snare: true, micro: null, chord: false },
+    voice: "acid",
   },
   // 9: the Plex, the bottom of everything: the "Cthellloid metallic ocean of the earth's iron core",
   // the City of the Worms, the Old Ones, the deep past; 'tn', vocal nullity. Loops on itself. A heavy,
-  // slow swarm pulled in to the core; a metallic ringing room, dark dub echo; an inharmonic metal tone
+  // compact swarm pulled in to the core; a metallic ringing room, dark dub echo; iron plate strikes
   9: {
-    regime: { whorl: -0.5, speed: 0.5, pull: 1.0, spread: 0.7 },
+    regime: { whorl: -0.5, speed: 0.5, pull: 1.0, spread: 0.65, smear: 0.3, shot: 2.0, sprouts: 0.4 },
     acoustic: { roomSeconds: 4.0, roomDamp: 0.35, roomMix: 0.35, echoBeats: 1.0, echoFeedback: 0.55, echoToneHz: 900, lowCutHz: 25, highCutHz: 5000, wobble: 0.2 },
+    groove: { kick: "four", bass: "sub", chh: false, snare: true, micro: null, chord: false },
     voice: "core",
   },
   // 0: the Plex's void: "flatline and loss of signal", "black snow", 'eiaoung', "the silent whisper
-  // of the ulterior depths"; no populations. A near-still, dispersed swarm; dead dry air; the beat
-  // band-limited and far away, as if the signal were being lost; a faint black-snow hiss
+  // of the ulterior depths"; no populations. A barren, near-still, dispersed grainy swarm; dead dry
+  // air; band-limited beat with signal dropouts; a faint black-snow hiss
   0: {
-    regime: { whorl: 0.0, speed: 0.1, pull: 0.1, spread: 1.4 },
+    regime: { whorl: 0.0, speed: 0.12, pull: 0.1, spread: 1.4, smear: 2.4, shot: 0.25, sprouts: 0.05 },
     acoustic: { roomSeconds: 0.3, roomDamp: 0.95, roomMix: 0.02, echoBeats: 2.0, echoFeedback: 0.2, echoToneHz: 600, lowCutHz: 60, highCutHz: 9000, wobble: 0 },
     score: { roomSeconds: 5.5, roomDamp: 0.85, roomMix: 0.5, echoBeats: 2.0, echoFeedback: 0.4, echoToneHz: 500, lowCutHz: 380, highCutHz: 1400, wobble: 0.3 },
+    groove: { kick: "dropout", bass: "dropout", chh: false, snare: false, micro: null, chord: false },
     voice: "void",
   },
+  // 8: underwater, the drowned cities of the Mu Nma and the deep sea; 'mnm', the subvocal hum.
+  // Heavy, silky, slow, barely curling mass; everything muffled under a low ceiling in a long dark
+  // room, the whole mix wobbling; muffled woody toms, hum, bubbles and hydrophone sonar pings
   8: {
-    regime: { whorl: 0.35, speed: 0.3, pull: 0.5, spread: 1.15 },
+    regime: { whorl: 0.35, speed: 0.25, pull: 0.5, spread: 1.15, smear: 1.35, shot: 2.2, sprouts: 1.25 },
     acoustic: { roomSeconds: 6.0, roomDamp: 0.88, roomMix: 0.38, echoBeats: 1.0, echoFeedback: 0.5, echoToneHz: 600, lowCutHz: 20, highCutHz: 1300, wobble: 0.7 },
+    groove: { kick: "four", bass: "sub", chh: false, snare: true, micro: { cycle: 5, kind: "tom" }, chord: false },
     voice: "deep",
   },
 };
@@ -259,14 +270,47 @@ export const DRONE_RESONANCE = 3.0; // drone lowpass Q: higher = more vocal swee
 export const DUCK_DEPTH = 0.8; // fraction of the drone the kick sidechain removes at the hit
 export const DUCK_RELEASE = 0.07; // sidechain recovery time constant (s); must recover well inside a beat
 
+// ── Visual kick-pump flicker (non-random, modulated by a slow LFO starting at zero) ──────────
+export const KICK_PUMP_BARS = 32; // LFO period modulating visual kick-pump intensity (bars on the global clock)
+export const KICK_PUMP_BOOST = 0.42; // peak visual gain lift on a kick hit at full LFO depth
+export const KICK_PUMP_DIP = 0.22; // trough visual gain dip between kicks at full LFO depth
+export const KICK_PUMP_DECAY = 0.14; // exponential decay time constant of each visual kick pulse (s)
+
 // ── Audio percussion entries (enter after a run of bars of music, whatever the scene) ──────────
+export const CHH_ENTRY_BARS = 4; // bars of music played before the sparse skittering closed hat enters
+export const MICRO_ENTRY_BARS = 4; // bars of music played before polymetric micro-percussion enters
 export const HAT_ENTRY_BARS = 8; // bars of music played (since audio started) before the open hat comes in
 export const SNARE_ENTRY_BARS = 16; // bars of music played (since audio started) before the snare comes in
-export const SNARE_LEVEL = 0.42; // snare peak gain (crack + body)
-export const SNARE_DECAY = 0.11; // crack decay (s): shorter = snappier
-export const SNARE_CRACK_HZ = 1800; // high-pass on the noise crack
-export const SNARE_BODY_HZ = [330, 180] as const; // body tone at the hit and after its drop
-export const SNARE_BODY = 0.55; // body level relative to the crack
+
+// ── Beefy snare (two-mode shell + mid/hi wire + micro-flam snap through soft saturation) ───────
+export const SNARE_LEVEL = 0.56; // snare peak gain (shell + wire + snap)
+export const SNARE_DECAY = 0.16; // wire tail decay (s): longer = thicker
+export const SNARE_WIRE_BP_HZ = 1350; // mid-body wire band-pass centre (Hz)
+export const SNARE_WIRE_BP_Q = 1.1; // mid-body wire band-pass Q: higher = more nasal
+export const SNARE_CRACK_HZ = 3200; // high-pass on the top snare crack (Hz)
+export const SNARE_BODY_HZ = [245, 148] as const; // primary shell pitch at the hit and after its drop (Hz)
+export const SNARE_SHELL_RATIO = 1.47; // upper shell mode frequency multiplier relative to primary shell
+export const SNARE_BODY = 0.72; // dual-mode shell level relative to wire
+export const SNARE_SNAP_DELAYS = [0, 0.008, 0.016] as const; // micro-flam transient snap offsets (s)
+export const SNARE_DRIVE = 2.8; // soft-clip saturation drive on the summed snare
+
+// ── Sparse skittering closed hi-hat (chokes ringing open hat; stripped on dive beat) ───────────
+export const CHH_LEVEL = 0.16; // closed hi-hat peak gain
+export const CHH_DECAY_RANGE = [0.02, 0.052] as const; // closed hat decay at softest and hardest velocity (s)
+export const CHH_HP_HZ = 7600; // high-pass cutoff on the closed hat (Hz)
+export const CHH_PAN_SPREAD = 0.35; // deterministic stereo pan drift half-width
+export const CHH_SWING_SECONDS = 0.009; // micro-push on off-sixteenths (s)
+export const CHH_RATCHET_RATE = 0.24; // chance an active closed hat fires a quiet 32nd-note skitter ghost
+
+// ── Restrained polymetric micro-percussion (odd-cycle FM rim / clave / woody tom) ─────────────
+export const MICRO_LEVEL = 0.11; // micro-percussion peak gain (sits beneath the groove)
+export const MICRO_ECHO_SEND = 0.35; // dub echo throw send on accented micro-percussion hits
+
+// ── Ghostly dark dub chord stab (cold low-passed minor/fifth cluster) ─────────────────────────
+export const CHORD_LEVEL = 0.085; // dark dub stab peak gain
+export const CHORD_CUTOFF_HZ = [260, 1450] as const; // dark low-pass floor and envelope peak (Hz)
+export const CHORD_DECAY = 0.16; // stab amplitude and filter decay (s)
+export const CHORD_ECHO_SEND = 0.45; // dub echo send on dark dub stabs
 
 // ── Audio stab (the active zone's note: zone z is degree z of two octaves of minor pentatonic) ─
 export const STAB_SEMITONES = 10; // Zone 0's motif pitch, semitones from A4 (same pitch class as the drone, high up)
@@ -329,22 +373,18 @@ export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 
 export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
 export const ARP_RESONANCE = 10; // arp filter Q
 
-export const HOOVER_OCTAVES = 1; // the hoover's note above the drone's world root (octaves)
-export const HOOVER_LEVEL = 0.14; // hoover stab peak gain
-export const HOOVER_OSC_GAINS = [0.7, 1.0, 0.45] as const; // its three oscillators, an octave apart (below, on, above the note)
-export const HOOVER_PWM_HZ = 6.2; // the fast LFO sweeping every oscillator's pulse width (the swirl)
-export const HOOVER_PWM_DEPTH = 0.35; // how far it sweeps the width either side of a square (fraction of a cycle)
-export const HOOVER_FROM = 12; // the 'neeee': how far above the note each stab starts and holds (semitones)
-export const HOOVER_TO = -24; // the 'yoooowww': where it sweeps down to, relative to the note (semitones)
-export const HOOVER_HOLD = 0.18; // fraction of the stab held high before the sweep down
-export const HOOVER_SUSTAIN = 0.75; // fraction of the stab kept at full level (through the dive) before it releases
-export const HOOVER_DECAY = 0.7; // stab length (s)
-export const HOOVER_DRIVE = 6; // hardness of its distortion
-export const HOOVER_CUTOFF_HZ = [3200, 450] as const; // its low-pass at the hit and as it closes
-export const HOOVER_CHORUS = { delay: 0.011, depth: 0.0045, rates: [3.1, 4.3, 5.2], pans: [-0.85, 0, 0.85], wet: 0.85 } as const; // its own thick, fast chorus (s, s, Hz per voice, stereo per voice, gain)
+export const ACID_OCTAVES = 1; // dark Phrygian acid root above the drone's world root (octaves)
+export const ACID_LEVEL = 0.24; // acid line peak gain (accented step)
+export const ACID_CUTOFF_HZ = [180, 1100] as const; // acid low-pass floor at rest and at phrase peak (Hz)
+export const ACID_ENV_OCTAVES = 2.6; // filter envelope snap above the floor on an accent (octaves)
+export const ACID_RESONANCE = 11; // acid dual-stage low-pass Q: higher = sharper squelch
+export const ACID_DECAY = 0.14; // acid filter and amp decay time constant (s)
+export const ACID_SLIDE_TAU = 0.032; // portamento slide time constant between tied acid notes (s)
+export const ACID_DRIVE = 8; // overdrive into the acid waveshaper: higher = gnarlier snarl
 export const CORE_OCTAVES = 1; // the metal tone's root above the drone's world root (octaves)
 export const CORE_PARTIALS = [1, 2.76, 5.4, 8.93] as const; // its inharmonic (plate / bell) partials
 export const CORE_LEVEL = 0.07; // metal tone at full fade-in
+export const CORE_STRIKE_LEVEL = 0.14; // clangorous iron-plate strike peak gain
 export const CORE_SWELL_CYCLES = 9; // its slow swell (whole cycles per loop)
 export const VOID_LEVEL = 0.035; // black-snow hiss at full fade-in
 export const VOID_HZ = 3200; // centre of the hiss's band
@@ -369,6 +409,7 @@ export const DEEP_HUM_FORMANTS_HZ = [260, 2500] as const; // nasal 'm' formants:
 export const DEEP_HUM_Q = 5; // formant resonance: higher = more vocal
 export const DEEP_BUBBLE_RATE = 0.07; // chance of a bubble on each sixteenth
 export const DEEP_BUBBLE_LEVEL = 0.05; // bubble blip peak gain
+export const DEEP_SONAR_LEVEL = 0.095; // Drexciyan hydrophone sonar ping peak gain
 export const WOBBLE_DEPTH = 0.004; // pitch-wobble delay swing at full wobble (s)
 export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
 
@@ -386,21 +427,21 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
  * Which bus each voice plays on:
  * - lab: the lab the worlds are watched from (zone motif, servo motors); outside everything,
  *   straight to the master gain, past the master filter and drive.
- * - score: the non-diegetic score (drone, kick, hat, snare, bass, hoover); its own FX chain, coloured per
- *   zone by the zone's score acoustic (by default the same settings as the world's, never its chain).
+ * - score: the non-diegetic score (drone, kick, hat, snare, bass, acid, micro, chord); its own FX chain,
+ *   coloured per zone by the zone's score acoustic (by default the same settings as the world's, never its chain).
  * - zone: diegetic, the world's own sounds; through the world's air band, room, dub echo and wobble.
  * - machine: diegetic machinery; dry plus the heavy machinery reverb (low-passed return).
  */
 export const VOICE_BUS = {
   stab: "lab", servo: "lab",
-  drone: "score", kick: "score", hat: "score", snare: "score", bass: "score", hoover: "score",
+  drone: "score", kick: "score", hat: "score", snare: "score", bass: "score", acid: "score", micro: "score", chord: "score",
   sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
 export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05 } as const; // zone voices' room sends, scaled by the world's roomMix
 export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3 } as const; // zone voices' sends into the world's dub echo
-export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, hoover: 0.05 } as const; // the score's room sends (its own chain)
-export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo
+export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, acid: 0.1, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
+export const SCORE_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND } as const; // rhythm track's sends into its own dub echo
 export const SCORE_SWARM_CUTOFF_HZ = [180, 18500] as const; // music (score) bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)
 export const SCORE_SWARM_GAIN_CURVE = 1.0; // exponent shaping the music bus gain ramp with swarm gain (higher = stays quiet longer)
 export const SCORE_SWARM_TAU = 0.035; // smoothing time constant for the music bus swarm-gain gate (s)
@@ -415,7 +456,8 @@ export const DEFAULTS = {
   quantum: true, // ?quantum=0 draws the swarm classically (no superposition, no shot noise)
   log: false, // ?log=1 shows the TX beat count and the zone-path log
   insightFull: true, // ?insight=staged stages the analysis across the loop
-  flash: true, // ?flash=0 disables every 1-frame white flash (photosensitivity)
+  flash: true, // ?flash=0 disables white-rail flashes and visual kick-pump flicker (photosensitivity)
+  flicker: true, // ?flicker=0 disables kick-locked visual gain pump independently of white flashes
   audio: true, // ?audio=0 starts silent; either way M toggles it (browsers need a gesture to start)
   gates: true, // ?gates=0 closes gates/channels (follows primary currents only, except user picks)
 } as const;

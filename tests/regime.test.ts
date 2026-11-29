@@ -15,7 +15,7 @@ import {
   DIVE_BEATS,
 } from "../src/config";
 
-const KEYS: (keyof Regime)[] = ["whorl", "speed", "pull", "spread"];
+const KEYS: (keyof Regime)[] = ["whorl", "speed", "pull", "spread", "smear", "shot", "sprouts"];
 const beatT = (b: number) => b / LOOP_BEATS;
 const FRAMES = LOOP_FRAMES;
 // The lore's worlds: segment s lands in the zone the previous dive passed through
@@ -81,8 +81,10 @@ describe("regimes reach the GPU swarm", () => {
     expect(step).toMatch(/speedScale:\s*f32/);
     expect(step).toMatch(/stride\s*\*\s*u\.speedScale/);
   });
-  it("swarmEngine writes the regime's whorl and speed into the step uniforms", () => {
+  it("swarmEngine writes the regime's whorl, speed, smear and shot into the GPU uniforms", () => {
     expect(engine).toMatch(/f32\[10\]\s*=\s*this\.whorl\s*\*\s*\(options\?\.regime\?\.whorl\s*\?\?\s*1(\.0)?\)/);
     expect(engine).toMatch(/f32\[37\]\s*=\s*options\?\.regime\?\.speed\s*\?\?\s*1(\.0)?/);
+    expect(engine).toMatch(/QUANTUM_SMEAR_CELLS\s*\*\s*\(options\?\.regime\?\.smear\s*\?\?\s*1(\.0)?\)/);
+    expect(engine).toMatch(/QUANTUM_SHOT_PHOTONS\s*\*\s*\(options\?\.regime\?\.shot\s*\?\?\s*1(\.0)?\)/);
   });
 });

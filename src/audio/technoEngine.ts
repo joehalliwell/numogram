@@ -38,26 +38,32 @@ import {
   DEEP_BUBBLE_LEVEL,
   DEEP_HUM_FORMANTS_HZ,
   DEEP_HUM_LEVEL,
+  DEEP_SONAR_LEVEL,
   BUZZ_FLOOR,
   CORE_LEVEL,
   CORE_OCTAVES,
   CORE_PARTIALS,
+  CORE_STRIKE_LEVEL,
   CORE_SWELL_CYCLES,
   VOID_HZ,
   VOID_LEVEL,
-  HOOVER_CHORUS,
-  HOOVER_OSC_GAINS,
-  HOOVER_PWM_DEPTH,
-  HOOVER_PWM_HZ,
-  HOOVER_CUTOFF_HZ,
-  HOOVER_HOLD,
-  HOOVER_SUSTAIN,
-  HOOVER_DECAY,
-  HOOVER_DRIVE,
-  HOOVER_LEVEL,
-  HOOVER_OCTAVES,
-  HOOVER_FROM,
-  HOOVER_TO,
+  ACID_CUTOFF_HZ,
+  ACID_DECAY,
+  ACID_DRIVE,
+  ACID_ENV_OCTAVES,
+  ACID_LEVEL,
+  ACID_OCTAVES,
+  ACID_RESONANCE,
+  ACID_SLIDE_TAU,
+  CHH_DECAY_RANGE,
+  CHH_HP_HZ,
+  CHH_LEVEL,
+  CHH_SWING_SECONDS,
+  CHORD_CUTOFF_HZ,
+  CHORD_DECAY,
+  CHORD_LEVEL,
+  MICRO_ECHO_SEND,
+  MICRO_LEVEL,
   BUZZ_LEVEL,
   BUZZ_OCTAVES,
   BUZZ_Q,
@@ -79,7 +85,12 @@ import {
   SNARE_BODY_HZ,
   SNARE_CRACK_HZ,
   SNARE_DECAY,
+  SNARE_DRIVE,
   SNARE_LEVEL,
+  SNARE_SHELL_RATIO,
+  SNARE_SNAP_DELAYS,
+  SNARE_WIRE_BP_HZ,
+  SNARE_WIRE_BP_Q,
   ARP_CUTOFF_HZ,
   ARP_ENV_OCTAVES,
   ARP_RESONANCE,
@@ -146,7 +157,13 @@ import {
   phraseProgress,
   bubbleAt,
   buzzGate,
-  hooverAt,
+  acidNote,
+  closedHatAt,
+  coreStrikeAt,
+  dubChordAt,
+  kickAt,
+  microPercAt,
+  sonarAt,
   eyeFall,
   tchAt,
   breathLine,
@@ -182,7 +199,8 @@ interface Chain {
   /** One room: on a landing it loads the new world's impulse response, cutting the old world's tail. */
   room: { send: GainNode; conv: ConvolverNode; acoustic: Acoustic | null };
   roomSend: Record<string, GainNode>;
-  /** The echo's return (muted across a landing so the old world's repeats drain out unheard). */
+  /** The echo's input (for selective per-hit dub throws) and return (muted across a landing). */
+  echoIn: GainNode;
   echoOut: GainNode;
   echoSend: Record<string, GainNode>;
   echoDelay: DelayNode;
@@ -253,14 +271,21 @@ export class TechnoEngine {
   } | null = null;
   private kerchunks = 0; // seeds each landing's drag (deterministic, never the same twice running)
   private groanCurve: Float32Array<ArrayBuffer> | null = null;
-  private hooverCurve: Float32Array<ArrayBuffer> | null = null;
-  private hooverBus: GainNode | null = null;
+  private snareCurve: Float32Array<ArrayBuffer> | null = null;
+  private acidCurve: Float32Array<ArrayBuffer> | null = null;
   private irCache = new Map<Acoustic, AudioBuffer>();
-  private hooverDuck: GainNode | null = null;
-  private hooverEnv: GainNode | null = null; // the sounding stab, choked by the next (monophonic)
+  private openHatEnv: GainNode | null = null; // ringing open hat, choked by closed hi-hat hits
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   // Zone voices: built when their world starts, stopped and dropped on the landing out of it
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
+  private acid: {
+    osc: OscillatorNode;
+    lp1: BiquadFilterNode;
+    lp2: BiquadFilterNode;
+    duck: GainNode;
+    env: GainNode;
+    sources: AudioScheduledSourceNode[];
+  } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private buzz: { oscs: OscillatorNode[]; gate: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private eye: { sub: OscillatorNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
@@ -499,7 +524,7 @@ export class TechnoEngine {
       g.connect(echoIn);
       echoSend[v] = g;
     }
-    return { in: input, airLow, airHigh, wobbleDepth, room, roomSend, echoOut, echoSend, echoDelay, echoTone, echoFb };
+    return { in: input, airLow, airHigh, wobbleDepth, room, roomSend, echoIn, echoOut, echoSend, echoDelay, echoTone, echoFb };
   }
 
   /**
@@ -600,8 +625,15 @@ export class TechnoEngine {
     this.gateBuzz(now, Math.floor(loopSec / (EIGHTH_SECONDS / 2)), true);
     this.sweep?.duck.gain.cancelScheduledValues(now);
     this.sweep?.duck.gain.setValueAtTime(1, now);
-    this.hooverDuck?.gain.cancelScheduledValues(now);
-    this.hooverDuck?.gain.setValueAtTime(1, now);
+    if (this.acid) {
+      this.acid.duck.gain.cancelScheduledValues(now);
+      this.acid.duck.gain.setValueAtTime(1, now);
+      this.acid.env.gain.cancelScheduledValues(now);
+      this.acid.env.gain.setValueAtTime(0, now);
+      if (entryVoice(loopSec / BEAT_SECONDS, this.stepZone) !== "acid") {
+        this.acid = this.dismiss(this.acid, now);
+      }
+    }
     if (this.bass) {
       this.bass.env.gain.cancelScheduledValues(now);
       this.bass.env.gain.setValueAtTime(0, now);
@@ -741,14 +773,12 @@ export class TechnoEngine {
     const totalEighths = LOOP_BEATS * 2;
     while (this.nextStepTime < this.ctx.currentTime + lookahead) {
       this.stepZone = this.zoneAt(this.stepIdx);
+      const played = this.eighthsPlayed;
       const ev = stepEvent(this.stepIdx);
-      if (ev.kind === "kick") {
-        this.triggerKick(this.nextStepTime, ev.accent);
-        this.duckDrone(this.nextStepTime);
-      } else if (hatAt(this.eighthsPlayed, this.stepIdx)) {
+      if (ev.kind === "open-hat" && hatAt(played, this.stepIdx)) {
         this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
-      if (snareAt(this.eighthsPlayed, this.stepIdx)) this.triggerSnare(this.nextStepTime);
+      if (snareAt(played, this.stepIdx, this.stepZone)) this.triggerSnare(this.nextStepTime);
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
@@ -761,17 +791,39 @@ export class TechnoEngine {
       this.driveEye(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveTextures(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveBreath(this.nextStepTime, this.stepIdx / 2, ev.land);
-      const hoover = hooverAt(this.stepIdx, this.stepZone);
-      if (hoover) this.triggerHoover(this.nextStepTime, this.stepIdx / 2, hoover.semis, hoover.vel);
       if (klaxonAt(this.stepIdx, this.stepZone)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
         const t16 = this.nextStepTime + (j * EIGHTH_SECONDS) / 2;
+        const kick = kickAt(s, this.stepZone);
+        if (kick) {
+          this.triggerKick(t16, kick.accent, kick.vel);
+          this.duckDrone(t16);
+        }
         this.playBass(t16, s);
+        const chh = closedHatAt(played, s, this.stepZone);
+        if (chh) {
+          this.triggerClosedHat(
+            t16 + (j === 1 ? CHH_SWING_SECONDS : 0),
+            chh.vel,
+            chh.decayScale,
+            chh.pan,
+            chh.ratchet,
+          );
+        }
+        const mp = microPercAt(played, s, this.stepZone);
+        if (mp) this.triggerMicroPerc(t16, s, mp.kind, mp.semis, mp.vel, mp.pan, mp.echoThrow);
+        const chord = dubChordAt(played, s, this.stepZone);
+        if (chord) this.triggerDubChord(t16, s, chord.vel);
+        this.playAcid(t16, s, ev.land && j === 0);
         const arp = arpNote(s, this.stepZone);
         if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
         const bubble = bubbleAt(s, this.stepZone);
         if (bubble !== null) this.triggerBubble(t16, bubble);
+        const sonar = sonarAt(s, this.stepZone);
+        if (sonar !== null) this.triggerSonar(t16, sonar);
+        const strike = coreStrikeAt(s, this.stepZone);
+        if (strike !== null) this.triggerCoreStrike(t16, s, strike);
         this.gateBuzz(t16, s, ev.land && j === 0);
         if (tchAt(s, this.stepZone)) this.triggerTch(t16);
       }
@@ -799,9 +851,9 @@ export class TechnoEngine {
     this.triggerStab(Math.max(this.nextStepTime, this.ctx.currentTime + 0.005), zone);
   }
 
-  /** Sidechain: the drone drops under each kick and releases (mirrors `duckGain`). */
+  /** Sidechain: the drone, sweep and acid drop under each kick and release (mirrors `duckGain`). */
   private duckDrone(time: number): void {
-    for (const duck of [this.droneDuck, this.sweep?.duck, this.hooverDuck]) {
+    for (const duck of [this.droneDuck, this.sweep?.duck, this.acid?.duck]) {
       if (!duck) continue;
       duck.gain.setValueAtTime(1 - DUCK_DEPTH, time);
       duck.gain.setTargetAtTime(1, time, DUCK_RELEASE);
@@ -1004,114 +1056,304 @@ export class TechnoEngine {
     else this.breath.breathBp.frequency.setTargetAtTime(hz * 2, time, BREATH_GLIDE);
   }
 
-  /** The hoover's own thick, fast chorus (a modulated delay per voice, spread in stereo, plus dry), built once. */
-  private hooverIn(): GainNode | null {
-    if (this.hooverBus || !this.ctx || !this.space) return this.hooverBus;
+  /**
+   * Dark Phrygian 303 acid voice (Zone 4): monophonic sawtooth -> overdrive waveshaper ->
+   * dual-stage resonant low-pass (24 dB/oct squelch) -> kick sidechain -> amp envelope.
+   * Summoned on entering Zone 4, dismissed on leaving.
+   */
+  private buildAcid(ctx: AudioContext): NonNullable<TechnoEngine["acid"]> {
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = DRONE_HZ * 2 ** ACID_OCTAVES;
+    const pre = ctx.createGain();
+    pre.gain.value = 1.4;
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = (this.acidCurve ??= makeDriveCurve(ACID_DRIVE));
+    const lp1 = ctx.createBiquadFilter();
+    lp1.type = "lowpass";
+    lp1.Q.value = ACID_RESONANCE * 0.65;
+    lp1.frequency.value = ACID_CUTOFF_HZ[0];
+    const lp2 = ctx.createBiquadFilter();
+    lp2.type = "lowpass";
+    lp2.Q.value = ACID_RESONANCE * 0.65;
+    lp2.frequency.value = ACID_CUTOFF_HZ[0];
+    const duck = ctx.createGain();
+    const env = ctx.createGain();
+    env.gain.value = 0;
+    osc.connect(pre);
+    pre.connect(shaper);
+    shaper.connect(lp1);
+    lp1.connect(lp2);
+    lp2.connect(duck);
+    duck.connect(env);
+    this.route(env, "acid");
+    osc.start();
+    return { osc, lp1, lp2, duck, env, sources: [osc] };
+  }
+
+  /** Play loop sixteenth `s` on the monophonic acid line (portamento slide + accent filter snap). */
+  private playAcid(time: number, s: number, land: boolean): void {
+    const beat = s / 4;
+    const on = entryVoice(beat, this.stepZone) === "acid";
+    if (!(this.acid ??= this.summon(on, () => this.buildAcid(this.ctx!)))) return;
+    if (!on) {
+      this.acid.env.gain.setTargetAtTime(0, time, 0.01);
+      if (land) this.acid = this.dismiss(this.acid, time);
+      return;
+    }
+    const note = acidNote(s, this.stepZone);
+    if (!note) return;
+    const { osc, lp1, lp2, env } = this.acid;
+    const hz = droneHz(beat, this.stepZone) * 2 ** (ACID_OCTAVES + note.semis / 12);
+    if (note.slide) {
+      osc.frequency.setTargetAtTime(hz, time, ACID_SLIDE_TAU);
+    } else {
+      osc.frequency.setValueAtTime(hz, time);
+    }
+    const [c0, c1] = ACID_CUTOFF_HZ;
+    const floor = c0 * (c1 / c0) ** droneDrive(beat);
+    const peak = Math.min(16000, floor * 2 ** (ACID_ENV_OCTAVES * note.vel));
+    for (const lp of [lp1, lp2]) {
+      if (note.slide) {
+        lp.frequency.setTargetAtTime(Math.max(floor, peak * 0.85), time, 0.014);
+        lp.frequency.setTargetAtTime(floor, time + 0.032, ACID_DECAY * 0.8);
+      } else {
+        lp.frequency.setValueAtTime(peak, time);
+        lp.frequency.setTargetAtTime(floor, time, ACID_DECAY * 0.68);
+      }
+    }
+    env.gain.setTargetAtTime(ACID_LEVEL * note.vel, time, note.slide ? 0.008 : 0.002);
+    env.gain.setTargetAtTime(0, time + (note.slide ? 0.92 : 0.68) * (EIGHTH_SECONDS / 2), 0.016);
+  }
+
+  /** Drexciyan hydrophone sonar ping (Zone 8): pure FM bell ping into the underwater room/echo. */
+  private triggerSonar(time: number, ratio: number): void {
+    if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
-    const input = ctx.createGain();
-    const out = ctx.createGain();
-    input.connect(out); // dry
-    HOOVER_CHORUS.rates.forEach((rate, i) => {
-      const delay = ctx.createDelay(0.05);
-      delay.delayTime.value = HOOVER_CHORUS.delay;
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = rate;
-      const depth = ctx.createGain();
-      depth.gain.value = HOOVER_CHORUS.depth;
-      lfo.connect(depth);
-      depth.connect(delay.delayTime);
-      lfo.start();
-      const pan = ctx.createStereoPanner();
-      pan.pan.value = HOOVER_CHORUS.pans[i];
-      const wet = ctx.createGain();
-      wet.gain.value = HOOVER_CHORUS.wet / HOOVER_CHORUS.rates.length * 2;
-      input.connect(delay);
-      delay.connect(wet);
-      wet.connect(pan);
-      pan.connect(out);
+    const f0 = 1180 * ratio;
+    const car = ctx.createOscillator();
+    car.type = "sine";
+    car.frequency.value = f0;
+    const mod = ctx.createOscillator();
+    mod.type = "sine";
+    mod.frequency.value = f0 * 2.0;
+    const modG = ctx.createGain();
+    modG.gain.setValueAtTime(f0 * 0.35, time);
+    modG.gain.exponentialRampToValueAtTime(0.01, time + 0.045);
+    mod.connect(modG);
+    modG.connect(car.frequency);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(DEEP_SONAR_LEVEL, time + 0.004);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.65);
+    car.connect(env);
+    this.route(env, "deep");
+    car.start(time);
+    mod.start(time);
+    car.stop(time + 0.68);
+    mod.stop(time + 0.08);
+  }
+
+  /** Heavy clangorous iron-plate strike (Zone 9): inharmonic metal cluster + sharp impact burst. */
+  private triggerCoreStrike(time: number, s: number, vel: number): void {
+    if (!this.ctx || !this.space || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const baseHz = droneHz(s / 4, this.stepZone) * 2 ** (CORE_OCTAVES + 1);
+    const bus = ctx.createGain();
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(3400, time);
+    lp.frequency.exponentialRampToValueAtTime(650, time + 0.45);
+    lp.Q.value = 2.2;
+    bus.connect(lp);
+    this.route(lp, "core");
+
+    CORE_PARTIALS.forEach((p, i) => {
+      const o = ctx.createOscillator();
+      o.type = i % 2 === 0 ? "square" : "sine";
+      o.frequency.value = Math.min(12000, baseHz * p);
+      const g = ctx.createGain();
+      const peak = (CORE_STRIKE_LEVEL * vel * 0.42) / (1 + i * 0.45);
+      const dur = 0.55 / (1 + i * 0.3);
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(peak, time + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+      o.connect(g);
+      g.connect(bus);
+      o.start(time);
+      o.stop(time + dur + 0.02);
     });
-    const duck = ctx.createGain(); // the kick sidechain
-    out.connect(duck);
-    this.route(duck, "hoover");
-    this.hooverDuck = duck;
-    this.hooverBus = input;
-    return input;
+
+    const impact = ctx.createBufferSource();
+    impact.buffer = this.noiseBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1800;
+    bp.Q.value = 1.8;
+    const ig = ctx.createGain();
+    ig.gain.setValueAtTime(CORE_STRIKE_LEVEL * vel * 0.7, time);
+    ig.gain.exponentialRampToValueAtTime(0.0001, time + 0.035);
+    impact.connect(bp);
+    bp.connect(ig);
+    ig.connect(bus);
+    impact.start(time, 0.08);
+    impact.stop(time + 0.05);
   }
 
   /**
-   * A hoover stab, after the Alpha Juno recipe: three oscillators an octave apart, each a pulse
-   * (a saw minus the same saw delayed by the pulse width) whose width a fast LFO sweeps, the
-   * swirl; neeee (held an octave up) ... yoooowww (swept down through the note); driven, through a
-   * closing low-pass, into its thick fast chorus.
+   * Sparse skittering closed hi-hat: 6-osc metallic cluster + short noise -> HPF -> StereoPanner.
+   * Immediately chokes any ringing open hi-hat, and optionally fires a quiet 32nd-note ratchet.
    */
-  private triggerHoover(time: number, beat: number, semis: number, vel: number): void {
-    const bus = this.hooverIn();
-    if (!this.ctx || !bus) return;
-    const ctx = this.ctx;
-    const hz = droneHz(beat, this.stepZone) * 2 ** (HOOVER_OCTAVES + semis / 12);
-    const end = time + HOOVER_DECAY;
-    const stack = ctx.createGain();
-    stack.gain.value = 0.3;
-    const pwm = ctx.createOscillator();
-    pwm.frequency.value = HOOVER_PWM_HZ;
-    pwm.start(time);
-    pwm.stop(end + 0.02);
-    [0.5, 1, 2].forEach((mult, i) => {
-      const f = hz * mult;
-      const saw = ctx.createOscillator();
-      saw.type = "sawtooth";
-      // neeee ... yoooowww
-      saw.frequency.setValueAtTime(f * 2 ** (HOOVER_FROM / 12), time);
-      saw.frequency.setValueAtTime(f * 2 ** (HOOVER_FROM / 12), time + HOOVER_DECAY * HOOVER_HOLD);
-      saw.frequency.exponentialRampToValueAtTime(f * 2 ** (HOOVER_TO / 12), end);
-      // Pulse = saw - saw delayed by the width; the width (in s, set at the held pitch) swept by the LFO
-      // The width follows the pitch sweep, so the pulse stays centred on a square all the way down
-      const p0 = 1 / (f * 2 ** (HOOVER_FROM / 12));
-      const p1 = 1 / (f * 2 ** (HOOVER_TO / 12));
-      const width = ctx.createDelay(1);
-      const sweep = ctx.createGain();
-      for (const [param, k] of [[width.delayTime, 0.5], [sweep.gain, HOOVER_PWM_DEPTH]] as const) {
-        param.setValueAtTime(k * p0, time);
-        param.setValueAtTime(k * p0, time + HOOVER_DECAY * HOOVER_HOLD);
-        param.exponentialRampToValueAtTime(k * p1, end);
+  private triggerClosedHat(
+    time: number,
+    vel: number,
+    decayScale: number,
+    pan: number,
+    ratchet: boolean,
+  ): void {
+    if (!this.ctx || !this.space || !this.noiseBuf) return;
+    // Choke any ringing open hi-hat cleanly on the hit
+    if (this.openHatEnv) {
+      this.openHatEnv.gain.cancelScheduledValues(time);
+      this.openHatEnv.gain.setTargetAtTime(0.0001, time, 0.004);
+    }
+    const fire = (at: number, v: number, dScale: number, panPos: number) => {
+      const ctx = this.ctx!;
+      const [d0, d1] = CHH_DECAY_RANGE;
+      const decay = Math.max(0.012, (d0 + (d1 - d0) * Math.min(1, v)) * dScale);
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = CHH_HP_HZ;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, at);
+      env.gain.linearRampToValueAtTime(CHH_LEVEL * v, at + 0.0015);
+      env.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, panPos));
+      const metal = ctx.createGain();
+      metal.gain.value = 0.28;
+      for (const freq of HAT_FREQS) {
+        const o = ctx.createOscillator();
+        o.type = "square";
+        o.frequency.value = freq * 1.62;
+        o.connect(metal);
+        o.start(at);
+        o.stop(at + decay + 0.015);
       }
-      pwm.connect(sweep);
-      sweep.connect(width.delayTime);
-      const inv = ctx.createGain();
-      inv.gain.value = -1;
-      const g = ctx.createGain();
-      g.gain.value = HOOVER_OSC_GAINS[i];
-      saw.connect(g);
-      saw.connect(width);
-      width.connect(inv);
-      inv.connect(g);
-      g.connect(stack);
-      saw.start(time);
-      saw.stop(end + 0.02);
-    });
-    const shaper = ctx.createWaveShaper();
-    shaper.curve = (this.hooverCurve ??= makeDriveCurve(HOOVER_DRIVE));
-    const lp = ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.Q.value = 2;
-    lp.frequency.setValueAtTime(HOOVER_CUTOFF_HZ[0], time);
-    lp.frequency.exponentialRampToValueAtTime(HOOVER_CUTOFF_HZ[1], end);
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuf;
+      const ng = ctx.createGain();
+      ng.gain.value = 0.72;
+      metal.connect(hp);
+      noise.connect(ng);
+      ng.connect(hp);
+      hp.connect(env);
+      env.connect(panner);
+      this.route(panner, "hat");
+      noise.start(at, 0.05);
+      noise.stop(at + decay + 0.015);
+    };
+    fire(time, vel, decayScale, pan);
+    if (ratchet) {
+      fire(time + EIGHTH_SECONDS / 4, vel * 0.52, decayScale * 0.7, -pan * 0.7);
+    }
+  }
+
+  /** Restrained 2-operator FM micro-percussion (woody tom / metallic rim / clave) with optional dub throw. */
+  private triggerMicroPerc(
+    time: number,
+    s: number,
+    kind: "rim" | "clave" | "tom",
+    semis: number,
+    vel: number,
+    pan: number,
+    echoThrow: boolean,
+  ): void {
+    if (!this.ctx || !this.space) return;
+    const ctx = this.ctx;
+    const root = droneHz(s / 4, this.stepZone);
+    const baseHz =
+      kind === "tom"
+        ? root * 2 * 2 ** (semis / 12)
+        : kind === "clave"
+          ? root * 12 * 2 ** (semis / 12)
+          : root * 8 * 2 ** (semis / 12);
+    const carHz = Math.max(60, Math.min(4500, baseHz));
+    const modRatio = kind === "tom" ? 1.41 : kind === "clave" ? 2.76 : 3.17;
+    const dur = kind === "tom" ? 0.14 : kind === "clave" ? 0.055 : 0.07;
+
+    const car = ctx.createOscillator();
+    car.type = "sine";
+    if (kind === "tom") {
+      car.frequency.setValueAtTime(carHz * 1.25, time);
+      car.frequency.exponentialRampToValueAtTime(carHz, time + 0.045);
+    } else {
+      car.frequency.value = carHz;
+    }
+
+    const mod = ctx.createOscillator();
+    mod.type = "sine";
+    mod.frequency.value = Math.min(14000, carHz * modRatio);
+    const modG = ctx.createGain();
+    modG.gain.setValueAtTime(carHz * (kind === "tom" ? 0.9 : 1.8), time);
+    modG.gain.exponentialRampToValueAtTime(0.01, time + (kind === "tom" ? 0.032 : 0.018));
+    mod.connect(modG);
+    modG.connect(car.frequency);
+
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(HOOVER_LEVEL * vel, time + 0.01);
-    env.gain.setValueAtTime(HOOVER_LEVEL * vel, time + HOOVER_DECAY * HOOVER_SUSTAIN); // loud through the dive
-    env.gain.exponentialRampToValueAtTime(0.0001, end);
-    stack.connect(shaper);
-    shaper.connect(lp);
-    lp.connect(env);
-    env.connect(bus);
-    // Monophonic: this stab cuts the last one off
-    if (this.hooverEnv) {
-      const prev = this.hooverEnv.gain;
-      prev.cancelScheduledValues(time);
-      prev.setTargetAtTime(0, time, 0.005);
+    env.gain.linearRampToValueAtTime(MICRO_LEVEL * vel, time + 0.0015);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    car.connect(env);
+    env.connect(panner);
+    this.route(panner, "micro");
+
+    if (echoThrow) {
+      const throwSend = ctx.createGain();
+      throwSend.gain.value = MICRO_ECHO_SEND * vel;
+      panner.connect(throwSend);
+      throwSend.connect(this.space.score.echoIn);
     }
-    this.hooverEnv = env;
+
+    car.start(time);
+    mod.start(time);
+    car.stop(time + dur + 0.02);
+    mod.stop(time + dur + 0.02);
+  }
+
+  /** Ghostly cold dark dub chord stab: low-passed minor/fifth cluster routed into the score dub echo. */
+  private triggerDubChord(time: number, s: number, vel: number): void {
+    if (!this.ctx || !this.space) return;
+    const ctx = this.ctx;
+    const root = droneHz(s / 4, this.stepZone) * 4;
+    const sum = ctx.createGain();
+    sum.gain.value = 1 / 3;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.Q.value = 2.8;
+    lp.frequency.setValueAtTime(CHORD_CUTOFF_HZ[1], time);
+    lp.frequency.exponentialRampToValueAtTime(CHORD_CUTOFF_HZ[0], time + CHORD_DECAY);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(CHORD_LEVEL * vel, time + 0.004);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + CHORD_DECAY + 0.06);
+
+    for (const semis of [0, 3, 7] as const) {
+      const hz = root * 2 ** (semis / 12);
+      const o = ctx.createOscillator();
+      o.type = semis === 3 ? "triangle" : "sawtooth";
+      o.frequency.value = hz;
+      o.detune.value = semis === 0 ? -5 : semis === 7 ? 5 : 0;
+      o.connect(sum);
+      o.start(time);
+      o.stop(time + CHORD_DECAY + 0.09);
+    }
+    sum.connect(lp);
+    lp.connect(env);
+    this.route(env, "chord");
   }
 
   /**
@@ -1541,7 +1783,7 @@ export class TechnoEngine {
 
   /** Play loop sixteenth `s` at `time`: a short gated pluck with a filter snap. */
   private playBass(time: number, s: number): void {
-    const note = bassNote(s);
+    const note = bassNote(s, this.stepZone);
     if (!this.bass || !note) return;
     const { saw, sub, filter, env } = this.bass;
     const hz = bassHz(s, note.semis, this.stepZone);
@@ -1766,43 +2008,101 @@ export class TechnoEngine {
     }
   }
 
-  /** Snappy snare: a high-passed noise crack over a short pitch-dropping tone body. */
+  /**
+   * Beefy club snare: dual-mode 909 shell + mid-body wire + high-pass crack + 3-tap micro-flam
+   * transient snap, summed through dedicated soft-clip saturation.
+   */
   private triggerSnare(time: number): void {
     if (!this.ctx || !this.space || !this.noiseBuf) return;
     const ctx = this.ctx;
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(SNARE_LEVEL, time + 0.001);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + SNARE_DECAY);
-    const noise = ctx.createBufferSource();
-    noise.buffer = this.noiseBuf;
+    const sum = ctx.createGain();
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = (this.snareCurve ??= makeDriveCurve(SNARE_DRIVE));
+    sum.connect(shaper);
+    this.route(shaper, "snare");
+
+    // Mid-body snare wire (band-passed noise)
+    const wireNoise = ctx.createBufferSource();
+    wireNoise.buffer = this.noiseBuf;
+    const wireBp = ctx.createBiquadFilter();
+    wireBp.type = "bandpass";
+    wireBp.frequency.value = SNARE_WIRE_BP_HZ;
+    wireBp.Q.value = SNARE_WIRE_BP_Q;
+    const wireEnv = ctx.createGain();
+    wireEnv.gain.setValueAtTime(0.0001, time);
+    wireEnv.gain.linearRampToValueAtTime(SNARE_LEVEL * 0.85, time + 0.0015);
+    wireEnv.gain.exponentialRampToValueAtTime(0.0001, time + SNARE_DECAY);
+    wireNoise.connect(wireBp);
+    wireBp.connect(wireEnv);
+    wireEnv.connect(sum);
+    wireNoise.start(time, 0.14);
+    wireNoise.stop(time + SNARE_DECAY + 0.02);
+
+    // Top crack (high-passed noise)
+    const crackNoise = ctx.createBufferSource();
+    crackNoise.buffer = this.noiseBuf;
     const crack = ctx.createBiquadFilter();
     crack.type = "highpass";
     crack.frequency.value = SNARE_CRACK_HZ;
-    noise.connect(crack);
-    crack.connect(env);
-    noise.start(time, 0.2);
-    noise.stop(time + SNARE_DECAY + 0.02);
+    const crackEnv = ctx.createGain();
+    crackEnv.gain.setValueAtTime(0.0001, time);
+    crackEnv.gain.linearRampToValueAtTime(SNARE_LEVEL * 0.72, time + 0.001);
+    crackEnv.gain.exponentialRampToValueAtTime(0.0001, time + SNARE_DECAY * 0.85);
+    crackNoise.connect(crack);
+    crack.connect(crackEnv);
+    crackEnv.connect(sum);
+    crackNoise.start(time, 0.2);
+    crackNoise.stop(time + SNARE_DECAY + 0.02);
 
+    // 3-tap micro-flam transient snap for width and punch
+    SNARE_SNAP_DELAYS.forEach((dt, idx) => {
+      const at = time + dt;
+      const snap = ctx.createBufferSource();
+      snap.buffer = this.noiseBuf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = SNARE_CRACK_HZ * 0.8;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(SNARE_LEVEL * (idx === 0 ? 0.36 : 0.24), at + 0.001);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.024);
+      snap.connect(hp);
+      hp.connect(g);
+      g.connect(sum);
+      snap.start(at, 0.04 + idx * 0.07);
+      snap.stop(at + 0.032);
+    });
+
+    // Dual-mode 909 shell: primary triangle thump + upper sine shell mode
     const body = ctx.createOscillator();
     body.type = "triangle";
     body.frequency.setValueAtTime(SNARE_BODY_HZ[0], time);
-    body.frequency.exponentialRampToValueAtTime(SNARE_BODY_HZ[1], time + 0.04);
+    body.frequency.exponentialRampToValueAtTime(SNARE_BODY_HZ[1], time + 0.045);
     const bodyEnv = ctx.createGain();
     bodyEnv.gain.setValueAtTime(SNARE_LEVEL * SNARE_BODY, time);
-    bodyEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.06);
+    bodyEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.095);
     body.connect(bodyEnv);
+    bodyEnv.connect(sum);
     body.start(time);
-    body.stop(time + 0.08);
+    body.stop(time + 0.11);
 
-    this.route(env, "snare");
-    this.route(bodyEnv, "snare");
+    const shell2 = ctx.createOscillator();
+    shell2.type = "sine";
+    shell2.frequency.setValueAtTime(SNARE_BODY_HZ[0] * SNARE_SHELL_RATIO, time);
+    shell2.frequency.exponentialRampToValueAtTime(SNARE_BODY_HZ[1] * SNARE_SHELL_RATIO, time + 0.035);
+    const shell2Env = ctx.createGain();
+    shell2Env.gain.setValueAtTime(SNARE_LEVEL * SNARE_BODY * 0.45, time);
+    shell2Env.gain.exponentialRampToValueAtTime(0.0001, time + 0.07);
+    shell2.connect(shell2Env);
+    shell2Env.connect(sum);
+    shell2.start(time);
+    shell2.stop(time + 0.085);
   }
 
-  private triggerKick(time: number, accent = false): void {
+  private triggerKick(time: number, accent = false, vel = 1): void {
     if (!this.ctx || !this.masterFilter) return;
     const ctx = this.ctx;
-    const peak = accent ? 1.12 : 0.96;
+    const peak = (accent ? 1.12 : 0.96) * vel;
 
     // Tight, driving 909-style sub kick
     const osc = ctx.createOscillator();
@@ -1814,7 +2114,7 @@ export class TechnoEngine {
 
     gain.gain.setValueAtTime(0.001, time);
     gain.gain.linearRampToValueAtTime(peak, time + 0.003);
-    gain.gain.exponentialRampToValueAtTime(0.34, time + 0.08);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.002, 0.34 * vel), time + 0.08);
     gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.28);
 
     osc.connect(gain);
@@ -1828,7 +2128,7 @@ export class TechnoEngine {
     click.type = "triangle";
     click.frequency.setValueAtTime(1250, time);
     click.frequency.exponentialRampToValueAtTime(150, time + 0.015);
-    clickGain.gain.setValueAtTime(accent ? 0.36 : 0.28, time);
+    clickGain.gain.setValueAtTime((accent ? 0.36 : 0.28) * vel, time);
     clickGain.gain.exponentialRampToValueAtTime(0.001, time + 0.017);
 
     click.connect(clickGain);
@@ -1885,6 +2185,7 @@ export class TechnoEngine {
     hp.connect(bp);
     bp.connect(env);
     this.route(env, "hat");
+    this.openHatEnv = env;
 
     noise.start(time);
     noise.stop(time + decay + 0.02);
@@ -1904,7 +2205,8 @@ export class TechnoEngine {
     this.masterGain?.disconnect();
     this.irCache.clear();
     this.noiseLoops.clear();
-    this.sweep = this.hum = this.buzz = this.eye = this.core = this.voidVoice = this.breath = null;
+    this.openHatEnv = null;
+    this.sweep = this.acid = this.hum = this.buzz = this.eye = this.core = this.voidVoice = this.breath = null;
     this.ctx?.close().catch(() => {});
     this.ctx = null;
   }

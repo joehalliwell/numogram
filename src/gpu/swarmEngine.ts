@@ -673,7 +673,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     dispF32[9] = camInv.m11;
     dispF32[10] = camInv.ty;
     dispF32[11] = OVERSCAN;
-    dispF32[12] = options?.quantum ? QUANTUM_SHOT_PHOTONS : 0;
+    dispF32[12] = options?.quantum ? QUANTUM_SHOT_PHOTONS * (options?.regime?.shot ?? 1.0) : 0;
     dispU32[13] = frameIdx >>> 0;
     this.device.queue.writeBuffer(this.displayUniBuf, 0, dispAb);
 
@@ -723,7 +723,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     f32[35] = fountain ? toGridY(fountain[1]) : 0.0;
     f32[36] = fountain ? toGridX(fountain[0]) : 0.0;
     f32[37] = options?.regime?.speed ?? 1.0;
-    f32[38] = options?.quantum ? QUANTUM_SMEAR_CELLS : 0;
+    f32[38] = options?.quantum ? QUANTUM_SMEAR_CELLS * (options?.regime?.smear ?? 1.0) : 0;
     this.device.queue.writeBuffer(this.stepUniBuf, 0, stepAb);
 
     const wgCells = Math.ceil(this.cells / 256);

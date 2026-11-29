@@ -148,6 +148,12 @@ export interface Regime {
   readonly pull: number;
   /** Crisis branch-length multiplier (how far the recursive crown sprawls). */
   readonly spread: number;
+  /** Quantum superposition smear multiplier (higher = hazier unobserved swarm). */
+  readonly smear: number;
+  /** Quantum shot-noise photon multiplier (lower = grainier black snow in dim areas). */
+  readonly shot: number;
+  /** Background non-crisis sprout abundance multiplier (0 = barren, higher = denser). */
+  readonly sprouts: number;
 }
 
 /** Camera roll servo state (radians): physical roll, the servo's square-up goal, engagement 0..1. */
@@ -165,12 +171,30 @@ export interface Segment {
   readonly insight: 0 | 1 | 2;
 }
 
+/** Per-zone rhythmic subtraction profile (see ZONES in config.ts). */
+export interface GrooveProfile {
+  /** Kick pattern mode: straight 4/4, broken 808 electro, syncopated pickup, half-time, sparse heartbeat, or signal dropouts. */
+  readonly kick: "four" | "electro" | "pickup" | "half" | "sparse" | "dropout";
+  /** Bass pattern mode: rolling electro, staccato syncopated, deep sustained sub, half-time sub, or sparse dropouts. */
+  readonly bass: "roll" | "staccato" | "sub" | "half" | "dropout";
+  /** Whether the sparse skittering closed hi-hat plays in this zone. */
+  readonly chh: boolean;
+  /** Whether the snare plays in this zone (after SNARE_ENTRY_BARS). */
+  readonly snare: boolean;
+  /** Polymetric micro-percussion voice (cycle in sixteenths + timbre), or null when subtracted. */
+  readonly micro: null | { readonly cycle: number; readonly kind: "rim" | "clave" | "tom" };
+  /** Whether the sparse dark dub stab plays in this zone. */
+  readonly chord: boolean;
+}
+
 /** A zone's environment: what the world entered through it is made of and sounds like. */
 export interface ZoneEnv {
   /** The swarm's material (crossfaded across each dive, see regime.ts). */
   readonly regime: Regime;
   /** The world's acoustic space (switched on the landing cut). */
   readonly acoustic: Acoustic;
+  /** Per-zone rhythmic subtraction profile (which score layers play in this world). */
+  readonly groove: GrooveProfile;
   /** The sound that announces and inhabits the world, if any. */
   readonly voice?: EntryVoice;
   /** How the zone colours the non-diegetic rhythm track (its own FX chain); the world's acoustic if absent. */
@@ -178,7 +202,7 @@ export interface ZoneEnv {
 }
 
 /** A sound that announces and inhabits the world entered through a given zone. */
-export type EntryVoice = "sweep" | "klaxon" | "arp" | "deep" | "breath" | "buzz" | "eye" | "hoover" | "core" | "void";
+export type EntryVoice = "sweep" | "klaxon" | "arp" | "deep" | "breath" | "buzz" | "eye" | "acid" | "core" | "void";
 
 /** A world's acoustic space. */
 export interface Acoustic {

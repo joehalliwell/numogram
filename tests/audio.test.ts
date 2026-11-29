@@ -14,8 +14,12 @@ import {
   zoneSemitones,
   entryVoice,
   arpNote,
+  closedHatAt,
+  dubChordAt,
   hatAt,
+  kickAt,
   klaxonAt,
+  microPercAt,
   sweepPos,
   snareAt,
   duckGain,
@@ -36,7 +40,9 @@ import {
   DIVE_BEATS,
   SEG_BEATS,
   envOf,
+  CHH_ENTRY_BARS,
   HAT_ENTRY_BARS,
+  MICRO_ENTRY_BARS,
   SCORE_SWARM_CUTOFF_HZ,
   SNARE_ENTRY_BARS,
 } from "../src/config";
@@ -311,6 +317,89 @@ describe("music bus swarm gate", () => {
     // Rail flash (>= 2.0) during boot/shock keeps the gate shut; dive landing flash keeps it open
     expect(musicBusSwarm(3.0, true)).toEqual(low);
     expect(musicBusSwarm(3.0, false)).toEqual(high);
+  });
+});
+
+describe("per-zone kick, skittering closed HH, micro-percussion and dub chords", () => {
+  const inDive = (beat: number) =>
+    segStarts.some((s, i) => i > 0 && beat >= s - DIVE_BEATS && beat < s);
+
+  it("kickAt always accents landings and dive launches across all ten zones, and wraps cleanly", () => {
+    for (let z = 0; z < 10; z++) {
+      for (let i = 0; i < SEG_BEATS.length; i++) {
+        const landS = segStarts[i] * 4;
+        const launchS = (segStarts[i] + SEG_BEATS[i] - DIVE_BEATS) * 4;
+        expect(kickAt(landS, z)?.accent).toBe(true);
+        expect(kickAt(launchS, z)?.accent).toBe(true);
+      }
+      for (const s of [0, 7, 33, 95]) {
+        expect(kickAt(LOOP_SIXTEENTHS + s, z)).toEqual(kickAt(s, z));
+      }
+    }
+  });
+
+  it("closedHatAt stays silent before CHH_ENTRY_BARS and during dive beats, with bounded params", () => {
+    const entry = CHH_ENTRY_BARS * 8;
+    for (let played = 0; played < entry; played += 3) {
+      for (let s = 0; s < LOOP_SIXTEENTHS; s += 7) {
+        expect(closedHatAt(played, s, 1)).toBeNull();
+      }
+    }
+    let fired = 0;
+    for (let z = 0; z < 10; z++) {
+      for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
+        const h = closedHatAt(entry, s, z);
+        if (!h) continue;
+        expect(inDive(s / 4)).toBe(false);
+        expect(h.vel).toBeGreaterThan(0);
+        expect(h.vel).toBeLessThanOrEqual(1);
+        expect(h.decayScale).toBeGreaterThan(0);
+        expect(h.pan).toBeGreaterThanOrEqual(-1);
+        expect(h.pan).toBeLessThanOrEqual(1);
+        fired++;
+      }
+    }
+    expect(fired).toBeGreaterThan(0);
+  });
+
+  it("microPercAt stays silent before MICRO_ENTRY_BARS and during dive beats, with valid FM params", () => {
+    const entry = MICRO_ENTRY_BARS * 8;
+    for (let played = 0; played < entry; played += 3) {
+      for (let s = 0; s < LOOP_SIXTEENTHS; s += 7) {
+        expect(microPercAt(played, s, 3)).toBeNull();
+      }
+    }
+    let fired = 0;
+    for (let z = 0; z < 10; z++) {
+      for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
+        const m = microPercAt(entry, s, z);
+        if (!m) continue;
+        expect(inDive(s / 4)).toBe(false);
+        expect(["rim", "clave", "tom"]).toContain(m.kind);
+        expect(Number.isFinite(m.semis)).toBe(true);
+        expect(m.vel).toBeGreaterThan(0);
+        expect(m.vel).toBeLessThanOrEqual(1);
+        expect(m.pan).toBeGreaterThanOrEqual(-1);
+        expect(m.pan).toBeLessThanOrEqual(1);
+        fired++;
+      }
+    }
+    expect(fired).toBeGreaterThan(0);
+  });
+
+  it("dubChordAt stays silent during dive beats and fires sparsely with valid velocity", () => {
+    let fired = 0;
+    for (let z = 0; z < 10; z++) {
+      for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
+        const c = dubChordAt(200, s, z);
+        if (!c) continue;
+        expect(inDive(s / 4)).toBe(false);
+        expect(c.vel).toBeGreaterThan(0);
+        expect(c.vel).toBeLessThanOrEqual(1);
+        fired++;
+      }
+    }
+    expect(fired).toBeGreaterThan(0);
   });
 });
 
