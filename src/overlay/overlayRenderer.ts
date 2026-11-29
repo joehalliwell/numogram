@@ -441,7 +441,7 @@ export function renderOverlay(
   clear = true,
   tracker: TrackerGeometry | null = null,
   log = false,
-  teletype: readonly string[] = [],
+  logLines: readonly string[] = [],
 ): ZoneAnchor[] {
   // The anchors whose reticles get drawn: what the detector is observing this frame
   const observed: ZoneAnchor[] = [];
@@ -460,11 +460,11 @@ export function renderOverlay(
   for (const op of frame.texts) {
     if (log && isHud(op)) drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.anchor, op.halo);
   }
-  // The teletype: the instrument's log, stacked up from just above the beat counter
+  // The log's event lines, stacked up from just above the beat counter
   if (log) {
     const size = TEXT_SIZE.counter; // the log's size, shared with the beat counter
-    teletype.forEach((line, i) => {
-      const y = HUD_BASELINE_Y - (teletype.length - i) * size * LOG_LINE_SPACING;
+    logLines.forEach((line, i) => {
+      const y = HUD_BASELINE_Y - (logLines.length - i) * size * LOG_LINE_SPACING;
       drawText(ctx, h, line, 0.04, y, size, 1, "left", true);
     });
   }

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import type { SceneFrame, WormholeFlow } from "../src/core/types";
-import { Teletype, frameEvents, teletypeLine } from "../src/overlay/teletype";
+import { InstrumentLog, frameEvents, logLine } from "../src/overlay/log";
 import { activeZoneLore } from "../src/overlay/overlayRenderer";
 import { aq } from "../src/core/aq";
 import { telemetryDropouts } from "../src/core/dropout";
-import { LOOP_BEATS, OVERLAY_MIN_GAIN, SEG_BOUNDS, TELETYPE_INTERCEPTS, TELETYPE_INTERCEPT_BEATS, TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_PREFIX, TELETYPE_SUBSYSTEM, TELETYPE_TEXT } from "../src/config";
+import { LOOP_BEATS, OVERLAY_MIN_GAIN, SEG_BOUNDS, LOG_INTERCEPTS, LOG_INTERCEPT_BEATS, LOG_LINES, LOG_PREFIX, LOG_SUBSYSTEM, LOG_TEXT } from "../src/config";
 
 const scene = new BloomScene(0);
 const k = 900;
@@ -13,7 +13,7 @@ const base: SceneFrame = { ...scene.buildFrame(k / 1440, k, 16 / 9, 2, false), s
 const dive: WormholeFlow = { kind: "dive", x: 0, y: 0, prevX: 0, prevY: 0, zoomRatio: 0.9, rotDelta: 0 };
 const kinds = (a: SceneFrame, b: SceneFrame) => frameEvents(a, b, 0).map((e) => e.kind);
 
-describe("teletype events: what changed between two frames", () => {
+describe("log events: what changed between two frames", () => {
   it("dive, once, as the wormhole starts, with the zone it dives into", () => {
     expect(kinds(base, { ...base, wormhole: dive })).toContain("dive");
     const anchors = base.zoneAnchors.map((a, i) => ({ ...a, diveTarget: i === 3 }));
@@ -65,28 +65,28 @@ describe("teletype events: what changed between two frames", () => {
   });
 });
 
-describe("teletype flavour: variants and intercepts", () => {
-  const variants = (k: keyof typeof TELETYPE_TEXT): readonly string[] => {
-    const t = TELETYPE_TEXT[k] as string | readonly string[];
+describe("log flavour: variants and intercepts", () => {
+  const variants = (k: keyof typeof LOG_TEXT): readonly string[] => {
+    const t = LOG_TEXT[k] as string | readonly string[];
     return typeof t === "string" ? [t] : t;
   };
   it("picks one of an event's variants, deterministically by its salt", () => {
-    for (const kind of Object.keys(TELETYPE_TEXT) as (keyof typeof TELETYPE_TEXT)[]) {
-      const prefix: string = TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[kind]];
+    for (const kind of Object.keys(LOG_TEXT) as (keyof typeof LOG_TEXT)[]) {
+      const prefix: string = LOG_PREFIX[LOG_SUBSYSTEM[kind]];
       const fill = (t: string) => t.replace("{zone}", "9").replace("{name}", "z_09 tn x").replace("{mesh}", "mesh_30 8::2").replace("{aq}", "60").replace("{text}", "tn");
       const allowed = variants(kind).map((v) => (prefix ? `${prefix} ${fill(v)}` : fill(v)));
       for (let salt = 0; salt < 20; salt++) {
         const e = { kind, fields: { zone: "9", name: "z_09 tn x", mesh: "mesh_30 8::2", aq: "60", text: "tn" }, salt };
-        expect(allowed).toContain(teletypeLine(e));
-        expect(teletypeLine(e)).toBe(teletypeLine({ ...e }));
+        expect(allowed).toContain(logLine(e));
+        expect(logLine(e)).toBe(logLine({ ...e }));
       }
     }
   });
-  it("prints a world's intercept on each TELETYPE_INTERCEPT_BEATS after its landing, from its own lines", () => {
+  it("prints a world's intercept on each LOG_INTERCEPT_BEATS after its landing, from its own lines", () => {
     const at = (beat: number, world: number) => ({ ...base, t: (SEG_BOUNDS[1] * LOOP_BEATS + beat) / LOOP_BEATS, world });
     for (let world = 0; world < 10; world++) {
-      const lines = TELETYPE_INTERCEPTS[world] ?? [];
-      for (const b of TELETYPE_INTERCEPT_BEATS) {
+      const lines = LOG_INTERCEPTS[world] ?? [];
+      for (const b of LOG_INTERCEPT_BEATS) {
         const ev = frameEvents(at(b - 0.01, world), at(b + 0.01, world), 0).filter((e) => e.kind === "intercept");
         if (lines.length === 0) expect(ev).toHaveLength(0);
         else {
@@ -96,25 +96,19 @@ describe("teletype flavour: variants and intercepts", () => {
         }
       }
       expect(frameEvents(at(2.0, world), at(2.02, world), 0).filter((e) => e.kind === "intercept")).toHaveLength(
-        TELETYPE_INTERCEPT_BEATS.some((b) => b > 2.0 && b <= 2.02) ? 1 : 0,
+        LOG_INTERCEPT_BEATS.some((b) => b > 2.0 && b <= 2.02) ? 1 : 0,
       );
     }
   });
 });
 
-describe("teletype lines and typing", () => {
-  it("types each line out in order, the next waiting for the last, keeping the last TELETYPE_LINES", () => {
-    const tt = new Teletype();
+describe("log lines", () => {
+  it("shows each line whole as soon as it is printed, keeping the last LOG_LINES", () => {
+    const tt = new InstrumentLog();
     tt.print(["abcdefgh", "ijkl"]);
-    const shown = (n: number) => {
-      for (let i = 0; i < n; i++) tt.tick();
-      return tt.lines();
-    };
-    const first = shown(1);
-    expect(first).toEqual(["abcdefgh".slice(0, TELETYPE_CHARS_PER_FRAME)]);
-    const all = shown(100);
-    expect(all).toEqual(["abcdefgh", "ijkl"]);
-    tt.print(Array.from({ length: TELETYPE_LINES + 3 }, (_, i) => `l${i}`));
-    expect(shown(1000)).toHaveLength(TELETYPE_LINES);
+    expect(tt.lines()).toEqual(["abcdefgh", "ijkl"]);
+    tt.print(Array.from({ length: LOG_LINES + 3 }, (_, i) => `l${i}`));
+    expect(tt.lines()).toHaveLength(LOG_LINES);
+    expect(tt.lines()[LOG_LINES - 1]).toBe(`l${LOG_LINES + 2}`);
   });
 });

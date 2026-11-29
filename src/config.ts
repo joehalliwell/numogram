@@ -247,7 +247,7 @@ export const TEXT_LARGE = 0.04;
 export const TEXT_MEDIUM = 0.017;
 export const TEXT_STROKE_PX = 1; // Hershey stroke width (px); 1 = hairline, like every other overlay line
 /** Drawn label size per role: zone numerals large, everything else medium. */
-// The log (beat counter + teletype) is the one exception to the two sizes: smaller, tight lines
+// The log (beat counter + event lines) is the one exception to the two sizes: smaller, tight lines
 export const LOG_SIZE = 0.7; // log text size as a fraction of TEXT_MEDIUM
 export const LOG_LINE_SPACING = 1.25; // log line pitch as a multiple of its text size: lower = tighter
 export const TEXT_SIZE = Object.fromEntries(
@@ -261,12 +261,12 @@ export const TEXT_MIN: Partial<Record<TextRole, number>> = {
   mesh: 0.007,
   region: 0.012,
 };
-// ── Teletype: the instrument's log (behind LOG), typed out line by line ──────────────────────
+// ── Log: the instrument's log (behind LOG), printed line by line ──────────────────────
 // What it prints for each event (after its subsystem's prefix): lower case at draw time; {zone} (number), {name} (the zone's lore
 // name, as on the active reticle), {mesh}, and for intercepts {text} and its AQ value {aq} are filled in.
 // A line may be one string or a list of variants (one is picked per moment, deterministically).
 // STUB flavour text: rework freely.
-export const TELETYPE_TEXT = {
+export const LOG_TEXT = {
   dive: ["dive {name}", "descend {name}"],
   land: ["land {name}", "surface {name}"],
   seek: ["seek {name}", "bearing {name}"],
@@ -280,7 +280,7 @@ export const TELETYPE_TEXT = {
   intercept: "read {aq} {text}",
 } as const satisfies Record<string, string | readonly string[]>;
 // Which part of the instrument reports each event, and the prefix each subsystem's lines carry
-export const TELETYPE_SUBSYSTEM = {
+export const LOG_SUBSYSTEM = {
   dive: "drive",
   land: "drive",
   seek: "drive",
@@ -292,15 +292,15 @@ export const TELETYPE_SUBSYSTEM = {
   rxLost: "instrument",
   rx: "instrument",
   intercept: "signal",
-} as const satisfies Record<keyof typeof TELETYPE_TEXT, string>;
+} as const satisfies Record<keyof typeof LOG_TEXT, string>;
 // The sensing instrument (detector, telemetry link, optics), the drive (navigation), and the signal (intercepts)
-export const TELETYPE_PREFIX = { instrument: "+++", drive: "", signal: "" } as const; // empty: bare lines, which stand out
-export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport heights); the teletype stacks above it
-// Intercepts: what the instrument picks up in each world, printed TELETYPE_INTERCEPT_BEATS after landing
+export const LOG_PREFIX = { instrument: "+++", drive: "", signal: "" } as const; // empty: bare lines, which stand out
+export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport heights); the event lines stack above it
+// Intercepts: what the instrument picks up in each world, printed LOG_INTERCEPT_BEATS after landing
 // (one line per beat listed, picked deterministically). STUBS: verbatim fragments from .plex/lore
 // (a secondary copy): every line is UNVERIFIED against Ccru: Writings 1997-2003 until checked.
-export const TELETYPE_INTERCEPT_BEATS: readonly number[] = [6, 20];
-export const TELETYPE_INTERCEPTS: Readonly<Partial<Record<number, readonly string[]>>> = {
+export const LOG_INTERCEPT_BEATS: readonly number[] = [6, 20];
+export const LOG_INTERCEPTS: Readonly<Partial<Record<number, readonly string[]>>> = {
   0: ["zero flatline", "absolute desolation", "dense void"],
   1: ["collapsed gargle", "meta_ecstatic pod_deliria", "immortal gateway"], //gl
   2: ["navigable crypt", "occulted cyberspace", "time fragmentation", "storm-worm cast"], //dt
@@ -312,8 +312,7 @@ export const TELETYPE_INTERCEPTS: Readonly<Partial<Record<number, readonly strin
   8: ["immmanent immanence", "diffuse subvocal_hum", "limbic drift", "foetal sentience"],
   9: ["tonal warp", "unutterable mystery", "vocal nullity", "cthellloid ocean", "iron core"],
 };
-export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)
-export const TELETYPE_CHARS_PER_FRAME = 1; // typing speed: higher = faster
+export const LOG_LINES = 6; // lines kept on screen (oldest scrolls off)
 export const OVERLAY_MIN_GAIN = 0.68; // signal gain below which the overlay loses lock
 export const ACTIVE_FOLLOW_LEVEL = 0.2; // target crisis level at which the active reticle follows it
 export const ACTIVE_MIN_R = 0.035; // minimum radius of the active reticle (viewport heights)
@@ -546,7 +545,7 @@ export const DEFAULTS = {
   speed: "0.1:0.4",
   density: 0.38,
   quantum: true, // ?quantum=0 draws the swarm classically (no superposition, no shot noise)
-  log: false, // ?log=1 (or the L key) shows the log: the TX beat count and the teletype
+  log: false, // ?log=1 (or the L key) shows the log: the TX beat count and the event lines
   insightFull: true, // ?insight=staged stages the analysis across the loop
   flash: true, // ?flash=0 disables white-rail flashes and visual kick-pump flicker (photosensitivity)
   flicker: true, // ?flicker=0 disables kick-locked visual gain pump independently of white flashes

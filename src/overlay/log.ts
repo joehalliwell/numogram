@@ -1,7 +1,6 @@
 /**
- * Teletype: the instrument's log. Events are read off consecutive scene frames (what changed), filled
- * into their TELETYPE_TEXT templates, and typed out a character at a time, each line waiting for the
- * last; the last TELETYPE_LINES stay on screen. Instrument HUD: it never drops out with the analysis.
+ * The instrument's log. Events are read off consecutive scene frames (what changed), filled into their
+ * LOG_TEXT templates and printed whole; the last LOG_LINES stay on screen. Instrument HUD: it never drops out with the analysis.
  */
 
 import { telemetryLost } from "../core/dropout";
@@ -9,22 +8,21 @@ import type { SceneFrame } from "../core/types";
 import {
   LOOP_BEATS,
   SEG_BOUNDS,
-  TELETYPE_CHARS_PER_FRAME,
-  TELETYPE_INTERCEPTS,
-  TELETYPE_INTERCEPT_BEATS,
-  TELETYPE_LINES,
-  TELETYPE_PREFIX,
-  TELETYPE_SUBSYSTEM,
-  TELETYPE_TEXT,
+  LOG_INTERCEPTS,
+  LOG_INTERCEPT_BEATS,
+  LOG_LINES,
+  LOG_PREFIX,
+  LOG_SUBSYSTEM,
+  LOG_TEXT,
 } from "../config";
 import { frac, hnoise } from "../core/anim";
 import { aq } from "../core/aq";
 import { overlayLocked } from "./glitch";
 import { activeZoneLore } from "./overlayRenderer";
 
-export type TeletypeKind = keyof typeof TELETYPE_TEXT;
-export interface TeletypeEvent {
-  readonly kind: TeletypeKind;
+export type LogKind = keyof typeof LOG_TEXT;
+export interface LogEvent {
+  readonly kind: LogKind;
   readonly fields: Readonly<Record<string, string>>;
   /** Picks among the line's variants (deterministic: the loop beat it happened on). */
   readonly salt?: number;
@@ -43,11 +41,11 @@ const zoneFields = (zone: number | undefined): Record<string, string> =>
 const meshes = (f: SceneFrame) => new Set(f.texts.filter((op) => op.role === "mesh").map((op) => meshKey(op.text)));
 
 /** The events between `prev` and `f` (none for the first frame). */
-export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number): TeletypeEvent[] {
+export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number): LogEvent[] {
   if (!prev) return [];
-  const out: TeletypeEvent[] = [];
+  const out: LogEvent[] = [];
   const salt = Math.floor(frac(f.t) * LOOP_BEATS);
-  const ev = (kind: TeletypeKind, fields: Record<string, string> = {}) => out.push({ kind, fields, salt });
+  const ev = (kind: LogKind, fields: Record<string, string> = {}) => out.push({ kind, fields, salt });
   if (f.wormhole?.kind === "dive" && prev.wormhole?.kind !== "dive") {
     const target = f.zoneAnchors.find((a) => a.diveTarget) ?? f.zoneAnchors.find((a) => a.active);
     ev("dive", zoneFields(target?.zone));
@@ -65,12 +63,12 @@ export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number
   if (!lostBefore && lostNow) ev("rxLost");
   if (lostBefore && !lostNow) ev("rx");
   // Intercepts: what the instrument picks up in this world, on the listed beats after its landing
-  const lines = TELETYPE_INTERCEPTS[f.world] ?? [];
+  const lines = LOG_INTERCEPTS[f.world] ?? [];
   if (lines.length > 0) {
     const since = (t: number) => beatsSinceLanding(t);
     const a = since(prev.t);
     const b = since(f.t);
-    for (const beat of TELETYPE_INTERCEPT_BEATS) {
+    for (const beat of LOG_INTERCEPT_BEATS) {
       if (b >= beat && (a < beat || a > b)) {
         const text = lines[Math.floor(hnoise(seed, 0x1c7, f.world, salt, beat) * lines.length)];
         ev("intercept", { text, aq: String(aq(text)) });
@@ -82,9 +80,9 @@ export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number
   return out;
 }
 
-/** One of the line's variants (TELETYPE_TEXT may list several), picked by the event's salt. */
-function variant(kind: TeletypeKind, salt = 0): string {
-  const t: string | readonly string[] = TELETYPE_TEXT[kind];
+/** One of the line's variants (LOG_TEXT may list several), picked by the event's salt. */
+function variant(kind: LogKind, salt = 0): string {
+  const t: string | readonly string[] = LOG_TEXT[kind];
   if (typeof t === "string") return t;
   return t[Math.floor(hnoise(0x7e1e, salt, t.length) * t.length)];
 }
@@ -97,55 +95,33 @@ function beatsSinceLanding(t: number): number {
   return (u - SEG_BOUNDS[s]) * LOOP_BEATS;
 }
 
-/** The event's line: its subsystem's prefix, then its TELETYPE_TEXT template (a variant) with the fields filled in. */
-export function teletypeLine(e: TeletypeEvent): string {
+/** The event's line: its subsystem's prefix, then its LOG_TEXT template (a variant) with the fields filled in. */
+export function logLine(e: LogEvent): string {
   const text = Object.entries(e.fields).reduce<string>((s, [k, v]) => s.replaceAll(`{${k}}`, v), variant(e.kind, e.salt));
-  const prefix: string = TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[e.kind]];
+  const prefix: string = LOG_PREFIX[LOG_SUBSYSTEM[e.kind]];
   return prefix ? `${prefix} ${text}` : text;
 }
 
-/** The typing head: queued lines type out in order, one character step per tick. */
-export class Teletype {
+/** The log's paper: lines appear whole as they are printed; the last LOG_LINES stay. */
+export class InstrumentLog {
   private readonly done: string[] = [];
-  private readonly queue: string[] = [];
-  private typed = 0;
 
   print(lines: readonly string[]): void {
-    this.queue.push(...lines);
+    this.done.push(...lines);
+    if (this.done.length > LOG_LINES) this.done.splice(0, this.done.length - LOG_LINES);
   }
 
-  /** Read the events between two frames and queue their lines. */
+  /** Read the events between two frames and print their lines. */
   step(prev: SceneFrame | null, f: SceneFrame, seed: number): void {
-    this.print(frameEvents(prev, f, seed).map(teletypeLine));
+    this.print(frameEvents(prev, f, seed).map(logLine));
   }
 
-  /** Advance the typing head by one frame. */
-  tick(): void {
-    let budget = TELETYPE_CHARS_PER_FRAME;
-    while (budget > 0 && this.queue.length > 0) {
-      const line = this.queue[0];
-      const take = Math.min(budget, line.length - this.typed);
-      this.typed += take;
-      budget -= take;
-      if (this.typed >= line.length) {
-        this.done.push(line);
-        this.queue.shift();
-        this.typed = 0;
-        if (this.done.length > TELETYPE_LINES) this.done.shift();
-        break; // a new line starts on the next frame
-      }
-    }
-  }
-
-  /** What is on the paper: the finished lines and the one being typed (last TELETYPE_LINES). */
+  /** What is on the paper (last LOG_LINES). */
   lines(): string[] {
-    const all = this.typed > 0 ? [...this.done, this.queue[0].slice(0, this.typed)] : [...this.done];
-    return all.slice(-TELETYPE_LINES);
+    return [...this.done];
   }
 
   clear(): void {
     this.done.length = 0;
-    this.queue.length = 0;
-    this.typed = 0;
   }
 }

@@ -28,7 +28,7 @@ deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
   `INSIGHT`, `LOG`, `FLASH`, `AUDIO`, scrubber, PNG still / short clip / seamless loop MP4 export)
 - `Space` — pause / resume
 - `M` — audio on / off
-- `L` — the log (beat counter and teletype) on / off
+- `L` — the log (beat counter and event lines) on / off
 - `0`–`9` / click a zone — steer the next dive into that zone. The latest pick always wins: it lands at
   once while the pick window is open (once the landing has unfurled, right up to the dive), otherwise
   as soon as the next one opens (`Steering`); a pick after the crisis handover hands the crisis over again. Unsteered with gates open (the default), the route
@@ -99,7 +99,7 @@ crisp analysis superimposed.** Two layers, never confused:
 - What stays is lore and measurement: zone numerals, gates by cumulation (`Gt-36`), region names
   (`WARP`, `PLEX`, `TORQUE`), demon names in lower case (`djynxx`), mesh crossings with their
   demon and its epithet (`MESH-30 8::2 nammamad` / `mirroracle`), and the instrument's log: its
-  beat counter in Tic Xenotation and its teletype. (A portal-driven zone-path log, `7 > 5 > [1]`, was cut.)
+  beat counter in Tic Xenotation and its event lines. (A portal-driven zone-path log, `7 > 5 > [1]`, was cut.)
 - The detector's mistakes are numogrammatic: a low-confidence zone is misread as its syzygetic
   twin (`z_3` shows up as `z_6`), and portal entries classify through `[_]` / twin / `[z]`.
 
@@ -286,19 +286,19 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   reaches `ACTIVE_FOLLOW_LEVEL`), so the reticle trails the handover like a detector catching up with the
   flow. Its reticle is always drawn, even while the rest of the overlay has lost lock, never drops out,
   keeps a legible minimum size (`ACTIVE_MIN_R`), and is drawn as a double box (`ACTIVE_GAP_PX` apart).
-- **Instrument HUD** (`isHud`: the TX beat counter and teletype, the `kf` crosshair with its roll
+- **Instrument HUD** (`isHud`: the TX beat counter and event lines, the `kf` crosshair with its roll
   servo) is constant: drawn every frame at full strength, before and regardless of the lock below.
-  The beat count and teletype are behind `LOG` (default off; `L` toggles); the crosshair is always on.
-- **Teletype** (`teletype.ts`, behind `LOG`): the instrument's log, read off consecutive frames (dive,
+  The beat count and event lines are behind `LOG` (default off; `L` toggles); the crosshair is always on.
+- **Log** (`log.ts`, behind `LOG`): the instrument's log, read off consecutive frames (dive,
   landing, the next hop (`next`, `frame.next`), the planner's new destination (`seek`, from
   `Itinerary.destination` via `frame.seek`), tracking
-  lost/back, refocusing, rx lost/back, mesh lost), worded by `TELETYPE_TEXT` after
-  the reporting subsystem's prefix (`TELETYPE_SUBSYSTEM` -> `TELETYPE_PREFIX`: the sensing instrument and the drive),
-  typed out `TELETYPE_CHARS_PER_FRAME` at a time, the last `TELETYPE_LINES` stacked above the counter,
+  lost/back, refocus, rx lost/back, mesh lost), worded by `LOG_TEXT` after
+  the reporting subsystem's prefix (`LOG_SUBSYSTEM` -> `LOG_PREFIX`: the sensing instrument and the drive),
+  printed whole (no typing effect: not Hollywood), the last `LOG_LINES` stacked above the counter,
   in the log's own size and line pitch, shared with the beat counter (`LOG_SIZE`, `LOG_LINE_SPACING`):
   the one exception to the two text sizes.
   HUD: it never drops out with the analysis. A line may list variants (picked per moment). Intercepts
-  (`TELETYPE_INTERCEPTS`, per zone, on `TELETYPE_INTERCEPT_BEATS` after landing) print what the instrument
+  (`LOG_INTERCEPTS`, per zone, on `LOG_INTERCEPT_BEATS` after landing) print what the instrument
   picks up there, bare, as a reading with its AQ value (`read {aq} {text}`, `src/core/aq.ts`): the stubs are verbatim from `.plex/lore` and unverified until checked against the book.
 - `overlayLocked(frame)` gates the rest of the layer: lost below `OVERLAY_MIN_GAIN`, at the white rail,
   and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, past `DIVE_PHASE_SPLIT`).
