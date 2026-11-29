@@ -12,6 +12,7 @@ import {
   bassNote,
   bassSwing,
   stabMotif,
+  zoneSemitones,
   entryVoice,
   arpNote,
   klaxonAt,
@@ -219,11 +220,12 @@ describe("bass voice contract", () => {
 });
 
 describe("stab motif contract", () => {
-  it("plays only real zones, at strictly ordered non-negative onsets with sane velocities", () => {
+  it("plays scale degrees the pitch map covers, at strictly ordered non-negative onsets with sane velocities", () => {
     for (let z = 0; z < 10; z++) {
       let prev = -Infinity;
-      for (const { zone, at, vel } of stabMotif(z)) {
-        expect(Number.isInteger(zone) && zone >= 0 && zone <= 9).toBe(true);
+      for (const { degree, at, vel } of stabMotif(z)) {
+        expect(Number.isInteger(degree) && degree >= 0 && degree <= 14).toBe(true);
+        expect(Number.isFinite(zoneSemitones(degree))).toBe(true);
         expect(at).toBeGreaterThanOrEqual(0);
         expect(at).toBeGreaterThan(prev);
         expect(vel).toBeGreaterThan(0);

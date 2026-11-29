@@ -197,18 +197,18 @@ export function snareAt(played: number, e: number): boolean {
 
 // ── Stab motif ───────────────────────────────────────────────────────────────────────────────
 /**
- * The active zone's motif: a rhythm, not a melody. Zone z is z hits spread as evenly as they go
- * over one bar of STAB_MOTIF_STEP steps (a Euclidean rhythm), all on the zone's own pitch, the
- * first accented. Zone 0 is silence ("Phase-0 tolerates no populations of any kind"). `at` is in
- * beats from the trigger.
+ * The active zone's motif: a kitchen-appliance chime, a little pentatonic "1-3-5-8" arpeggio on
+ * STAB_MOTIF_STEP steps (scale degrees d, d+2, d+4, d+5) starting on the zone's own pitch class.
+ * Its shape follows the region: the Time-Circuit chimes up, the Warp (3, 6) goes up and back round,
+ * the Plex (9) comes down; zone 0 is silence ("Phase-0 tolerates no populations of any kind").
+ * `degree` is a scale degree for zoneSemitones; `at` is in beats from the trigger.
  */
-export function stabMotif(zone: number): { zone: number; at: number; vel: number }[] {
-  const steps = Math.round(4 / STAB_MOTIF_STEP);
-  const out: { zone: number; at: number; vel: number }[] = [];
-  for (let i = 0; i < steps; i++) {
-    if ((i * zone) % steps < zone) out.push({ zone, at: i * STAB_MOTIF_STEP, vel: out.length === 0 ? 1 : 0.6 });
-  }
-  return out;
+export function stabMotif(zone: number): { degree: number; at: number; vel: number }[] {
+  if (zone === 0) return [];
+  const d = zone % 5;
+  const up = [d, d + 2, d + 4, d + 5];
+  const shape = zone === 3 || zone === 6 ? [d, d + 2, d + 4, d + 2] : zone === 9 ? [...up].reverse() : up;
+  return shape.map((degree, i) => ({ degree, at: i * STAB_MOTIF_STEP, vel: i === shape.length - 1 ? 1 : 0.8 }));
 }
 
 // ── Bass score ───────────────────────────────────────────────────────────────────────────────
