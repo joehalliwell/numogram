@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import { HERSHEY_CAP, SIMPLEX } from "../src/overlay/hershey";
 import { HERSHEY_CAP_EM, layoutHershey } from "../src/overlay/hersheyText";
 import { BloomScene } from "../src/core/bloom";
-import { ROLE_SIZE, TEXT_LARGE, TEXT_MEDIUM } from "../src/core/droste";
 import { computeReticle } from "../src/overlay/glitch";
+import {
+  ROLE_SIZE,
+  TEXT_LARGE,
+  TEXT_MEDIUM,
+} from "../src/config";
 
 const bounds = (strokes: readonly (readonly number[])[]) => {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;

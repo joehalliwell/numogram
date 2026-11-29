@@ -2,7 +2,6 @@
 
 import { SeededRng, hnoise } from "../core/anim";
 import {
-  VISIBLE,
   closeLoopMatch,
   hilbert,
   hilbertOrder,
@@ -30,11 +29,11 @@ import {
 } from "./shaders/swarmRadixShaders";
 import stepWgsl from "./shaders/swarm_step.wgsl?raw";
 import displayWgsl from "./shaders/swarm_display.wgsl?raw";
+import { CHAMBER_OVERSCAN, VISIBLE } from "../config";
 
 const TELEMETRY_U32 = 80;
 const TELEMETRY_BYTES = TELEMETRY_U32 * 4;
 const MAX_ANCHORS = 32;
-const CHAMBER_OVERSCAN = 2.0;
 
 export class WebGpuSwarmEngine implements SwarmEngine {
   public readonly backend = "webgpu" as const;

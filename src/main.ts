@@ -1,12 +1,7 @@
 import "./style.css";
 import { TechnoEngine } from "./audio/technoEngine";
-import { LOOP_SECONDS } from "./core/anim";
 import {
-  BOOT_SECONDS,
   BloomScene,
-  CAMERA_Q_ACC,
-  CAMERA_R_MEAS,
-  CHAMBER_OVERSCAN,
   KalmanTracker2D,
 } from "./core/bloom";
 import { defaultParticles } from "./core/cpuSwarm";
@@ -18,8 +13,16 @@ import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
 import { overlayLocked } from "./overlay/glitch";
 import { renderOverlay } from "./overlay/overlayRenderer";
 import { DebugPanel } from "./ui/debugPanel";
+import {
+  BOOT_SECONDS,
+  CAMERA_Q_ACC,
+  CAMERA_R_MEAS,
+  CHAMBER_OVERSCAN,
+  DEFAULTS,
+  LOOP_SECONDS,
+  TARGET_FPS,
+} from "./config";
 
-const TARGET_FPS = 30;
 const STEP_MS = 1000 / TARGET_FPS;
 const TOTAL_LOOP_FRAMES = TARGET_FPS * LOOP_SECONDS;
 
@@ -84,13 +87,13 @@ async function main(): Promise<void> {
   }
 
   const params = new URLSearchParams(window.location.search);
-  const initialSeed = Number(params.get("seed") ?? 0) || 0;
-  const initialTransport = (params.get("transport") as TransportKind) || "tracked-curved";
-  const initialShade = (params.get("shade") as ShadeMode) || "density";
-  const initialSpeed = params.get("speed") || "0.1:0.4";
+  const initialSeed = Number(params.get("seed") ?? DEFAULTS.seed) || DEFAULTS.seed;
+  const initialTransport = (params.get("transport") as TransportKind) || DEFAULTS.transport;
+  const initialShade = (params.get("shade") as ShadeMode) || DEFAULTS.shade;
+  const initialSpeed = params.get("speed") || DEFAULTS.speed;
   const initialDensity = Math.max(
     0.2,
-    Math.min(1.5, Number(params.get("density") ?? 0.38) || 0.38),
+    Math.min(1.5, Number(params.get("density") ?? DEFAULTS.density) || DEFAULTS.density),
   );
   const initialFlicker = params.get("flicker") === "1" || params.get("flicker") === "true";
   const initialFlash = params.get("flash") === "1" || params.get("flash") === "true";

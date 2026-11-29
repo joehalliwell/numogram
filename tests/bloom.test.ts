@@ -1,29 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { LOOP_SECONDS } from "../src/core/anim";
 import {
-  ALIGN_STRENGTH,
-  ROLL_SERVO_FRAC,
   servoTarget,
   wrapPi,
   BloomScene,
-  CAMERA_Q_ACC,
-  CAMERA_R_MEAS,
-  CAMERA_WANDER,
-  CHAMBER_OVERSCAN,
-  ACQUIRE_BEATS,
-  ACTIVE_HANDOVER,
-  ACTIVE_VISIBLE,
-  HANDOVER_BEATS,
-  FORM_LAG,
-  DIVE_IMPACT_VEL,
-  EXPAND_BEATS,
-  EXPAND_FROM,
   Garden,
   acquireMask,
   KalmanTracker2D,
-  LOOP_BEATS,
-  SEG_BOUNDS,
-  SEG_HOLDS,
   bootGain,
   climaxGain,
   diveCurve,
@@ -37,6 +19,26 @@ import { Layout } from "../src/core/layout";
 import type { XfOp } from "../src/core/types";
 import { SYZYGIES, ZONES, current } from "../src/core/model";
 import { computeReticle, overlayLocked, resolveReticles } from "../src/overlay/glitch";
+import {
+  ACQUIRE_BEATS,
+  ACTIVE_HANDOVER,
+  ACTIVE_VISIBLE,
+  ALIGN_STRENGTH,
+  CAMERA_Q_ACC,
+  CAMERA_R_MEAS,
+  CAMERA_WANDER,
+  CHAMBER_OVERSCAN,
+  DIVE_IMPACT_VEL,
+  EXPAND_BEATS,
+  EXPAND_FROM,
+  FORM_LAG,
+  HANDOVER_BEATS,
+  LOOP_BEATS,
+  LOOP_SECONDS,
+  ROLL_SERVO_FRAC,
+  SEG_BOUNDS,
+  SEG_HOLDS,
+} from "../src/config";
 
 describe("bloom garden and scene", () => {
   const lay = new Layout(16 / 9);

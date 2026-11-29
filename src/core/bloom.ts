@@ -1,8 +1,6 @@
 /** Bloom scene: every zone sprouts copies of the whole, which bud copies of their own. */
 
 import {
-  LOOP_SECONDS,
-  PHASES,
   Schedule,
   SeededRng,
   hnoise,
@@ -12,9 +10,6 @@ import {
   window as phaseWindow,
 } from "./anim";
 import {
-  ROLE_MIN,
-  ROLE_SIZE,
-  TEXT_MEDIUM,
   ROUTE,
   Xf,
   Zoom,
@@ -42,61 +37,60 @@ import type {
   WormholeFlow,
   ZoneAnchor,
 } from "./types";
+import {
+  ACQUIRE_BEATS,
+  ACQUIRE_SOFT,
+  ACQUIRE_START,
+  ACTIVE_HANDOVER,
+  ACTIVE_VISIBLE,
+  ALIGN_OMEGA,
+  ALIGN_STRENGTH,
+  ALIGN_ZETA,
+  AMBER,
+  BOOT_SECONDS,
+  BUD_CYCLES,
+  CAMERA_Q_ACC,
+  CAMERA_R_MEAS,
+  CAMERA_WANDER,
+  CHAMBER_OVERSCAN,
+  CRISIS_GEN2_CYCLES,
+  CRISIS_GEN3_CYCLES,
+  CRISIS_GEN4_CYCLES,
+  CRISIS_SLOT_CYCLES,
+  DIVE_IMPACT_VEL,
+  DIVE_LAUNCH_VEL,
+  EXPAND_BEATS,
+  EXPAND_FROM,
+  EXPAND_START,
+  FOCUS_ENGAGE_BEATS,
+  FORM_LAG,
+  HANDOVER_BEATS,
+  LANDING_KICK,
+  LOOP_BEATS,
+  LOOP_SECONDS,
+  PALE,
+  PHASES,
+  PHASE_SPLIT,
+  PHRASE_BEATS,
+  ROLE_MIN,
+  ROLE_SIZE,
+  ROLL_DIVE_TORQUE,
+  ROLL_FRICTION,
+  ROLL_SERVO_FRAC,
+  SEG_BEATS,
+  SEG_BOUNDS,
+  SEG_HOLDS,
+  SLOT_CYCLES,
+  SPRING_OMEGA_N,
+  SPRING_ZETA,
+  STAGE_ANGLES,
+  SWOOP_BEATS,
+  TEXT_MEDIUM,
+  TRACK_FLOOR,
+  TRACK_RAMP_BEATS,
+  TRACK_RAMP_START,
+} from "../config";
 
-export const HOLD = 0.15;
-export const CHAMBER_OVERSCAN = 2.0; // headroom for camera roll + pan
-export const CAMERA_Q_ACC = 0.28; // camera tracker process noise: lower = heavier, more inertial...
-export const CAMERA_R_MEAS = 0.2; // ...measurement noise: higher = trusts each centroid less (t50 ~1.6 s)
-export const ALIGN_STRENGTH = 0.6; // the late servo squares the camera up this fraction of each world's cant
-export const ROLL_SERVO_FRAC = 0.05; // servo engages this far through the segment (late), releases for the dive
-export const ALIGN_OMEGA = 0.9; // servo spring (rad/beat)...
-export const ALIGN_ZETA = 0.5; // ...and its damping while engaged
-export const ROLL_FRICTION = 0.001; // free-coast friction (1/beat): dive spin carries a few beats past landing
-export const ROLL_DIVE_TORQUE = 3.2; // sin-shaped torque through the dive (~0.12 rad/beat of carried spin)
-export const CAMERA_WANDER = 0.025; // idle drift amplitude (viewport heights) layered on the tracker
-export const PHASE_SPLIT = 0.2; // dive depth g where the pinch (Phase A) hands over to the punch-through (B)
-export const DIVE_IMPACT_VEL = 1.8; // steep log-depth velocity at g = 1 impact (beats^-1), caught by the spring in the black quench
-export const ACQUIRE_START = 1.0; // the front starts spreading once the unfurled diagram is in view...
-export const FORM_LAG = 0.75; // ...and a zone's reticle appears this long after the front reaches it
-export const ACQUIRE_BEATS = 4.0; // post-landing tracking acquisition spreads from the remerged zone (Bar 1)
-export const TRACK_RAMP_START = 0.0; // tracking fades in from the landing frame (eased out, so the
-export const TRACK_RAMP_BEATS = 2.0; // strongest structure shows at once and the rest fills in over 2 beats)
-export const TRACK_FLOOR = 0.05; // tracking strength at the instant of landing (strongest structure stays drawn)
-export const ACTIVE_HANDOVER = 0.5; // fraction of a segment at which the crisis hands over to the new target
-export const HANDOVER_BEATS = 2.0;
-export const ACTIVE_VISIBLE = 0.2; // the active reticle follows once the new target's crisis level is visible // crisis crossfade from the exit zone to the new target at ACTIVE_HANDOVER
-export const FOCUS_ENGAGE_BEATS = 2.5; // tracking focus-pull zoom engages over this long once emergence is done
-export const ACQUIRE_SOFT = 0.06; // acquisition front softness (layout units)
-export const EXPAND_START = 0.5; // unfurl begins as the black quench lifts...
-export const EXPAND_BEATS = 2.5; // ...and the forms are fully open by mid Bar 1
-export const EXPAND_FROM = 0.35; // diagram scale at the instant of landing
-export const DIVE_LAUNCH_VEL = 0.25; // log-depth velocity leaving the Bar 8 coil (beats^-1)
-export const SPRING_OMEGA_N = 8.4; // heavy stiff damped detent natural frequency (rad / beat, ~3.1 Hz)
-export const SPRING_ZETA = 0.75; // damped: a single firm catch, no ringing
-export const LANDING_KICK = 0.1; // fraction of the dive impact the camera catch shows (it is now in view)
-export const PHRASE_BEATS = 32; // 8-bar 140 BPM macro cycle (~13.71 s)
-export const SWOOP_BEATS = 1; // Bar 8 Beat 4: snappy 1-beat wormhole dive (~0.43 s)
-export const LOOP_BEATS = 112; // 48.0 s = 1440 exact frames at 30 fps
-// 3 dives (1 full Time-Circuit cycle 7->5->1) on 32-beat macro cycles:
-// Dive 0 = 48 beats (16-beat cold-boot/recognition intro + 32-beat macro cycle); Dives 1..2 = 32 beats each.
-// Inside every 32-beat (8-bar) cycle: Bar 1 elastic settle -> Bars 2-8 whole-section crisis -> Beat 3 lock -> Beat 4 dive.
-export const SEG_BEATS = [48, 32, 32] as const;
-export const SEG_BOUNDS = [0.0, 48 / LOOP_BEATS, 80 / LOOP_BEATS, 1.0] as const;
-export const SEG_HOLDS = [
-  (48 - SWOOP_BEATS) / 48,
-  (32 - SWOOP_BEATS) / 32,
-  (32 - SWOOP_BEATS) / 32,
-] as const;
-// Resting stage orientations (radians) per macro cycle: canonical upright -> inverted cant -> diagonal cant -> canonical seam
-export const STAGE_ANGLES = [0.0, 2.72, -0.4] as const;
-export const BOOT_SECONDS = 4.5;
-export const SLOT_CYCLES = [3, 4, 5] as const;
-export const BUD_CYCLES = [5, 7] as const;
-// Coherent, long-lived cadences for crisis recursion (no high-frequency strobing noise)
-const CRISIS_SLOT_CYCLES = [4, 5, 6, 4, 5, 6, 7] as const;
-const CRISIS_GEN2_CYCLES = [5, 7] as const;
-const CRISIS_GEN3_CYCLES = [5, 7] as const;
-const CRISIS_GEN4_CYCLES = [7] as const;
 // Peripheral outer vertices of the stamp for clean, non-overlapping recursive tree branching
 const GEN2_BRANCH_ZONES = [0, 2, 3, 6, 7, 9] as const;
 const GEN3_BRANCH_ZONES = [0, 6, 9] as const;
@@ -118,9 +112,6 @@ function invertAffine(a: AffineOp): AffineOp {
     ty: -(inv10 * a.tx + inv11 * a.ty),
   };
 }
-
-export const AMBER: RGB = [1.0, 0.64, 0.2];
-export const PALE: RGB = [1.0, 0.88, 0.68];
 
 /**
  * Plunge transit in log-magnification depth g in [0, 1]: a cubic Hermite leaving the Bar 8 coil at

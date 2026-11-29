@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  LOOP_SECONDS,
-  PHASES,
   Schedule,
   hnoise,
   local,
@@ -10,6 +8,10 @@ import {
   wave,
   window as phaseWindow,
 } from "../src/core/anim";
+import {
+  LOOP_SECONDS,
+  PHASES,
+} from "../src/config";
 
 describe("loop-safe animation primitives", () => {
   it("rejects non-integer cycle counts", () => {

@@ -9,7 +9,6 @@ import type {
   TextOp,
   ZoneMeasurement,
 } from "../core/types";
-import { TEXT_MEDIUM } from "../core/droste";
 import {
   type ResolvedReticle,
   computeGlitch,
@@ -17,9 +16,8 @@ import {
   resolveReticles,
 } from "./glitch";
 import { layoutHershey } from "./hersheyText";
+import { DOUBLE_GAP_PX, ORANGE_CSS, TEXT_MEDIUM } from "../config";
 
-const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
-const DOUBLE_GAP_PX = 4; // spacing between the active zone's two boxes
 const T_LABEL = TEXT_MEDIUM;
 const T_READ = TEXT_MEDIUM;
 

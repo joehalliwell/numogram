@@ -9,11 +9,7 @@ import type {
   ZoneAnchor,
   ZoneMeasurement,
 } from "./types";
-
-export const VISIBLE = 0.02;
-export const TRACK_R = 4;
-export const CAPTURE_R = 16;
-export const BASE_PARTICLES = 150_000;
+import { BASE_PARTICLES, CAPTURE_R, TRACK_R, VISIBLE } from "../config";
 
 export function defaultParticles(gw: number, gh: number): number {
   return Math.max(1, Math.floor((BASE_PARTICLES * gw * gh) / (1280 * 720)));

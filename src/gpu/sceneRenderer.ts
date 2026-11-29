@@ -1,6 +1,6 @@
 /** WebGPU Scene + Glow/Priority Renderer for BloomScene. */
 
-import { AMBER, BloomScene, PALE } from "../core/bloom";
+import { BloomScene } from "../core/bloom";
 import { SeededRng, travel, wave } from "../core/anim";
 import { SYZYGIES, ZONES, current, syzygyKey } from "../core/model";
 import { ramp } from "../core/droste";
@@ -19,6 +19,7 @@ import {
   POST_COMBINE_WGSL,
   POST_DOWNSAMPLE_WGSL,
 } from "./shaders/postShaders";
+import { AMBER, PALE } from "../config";
 
 const MAX_WHOLES = 128;
 const MAX_SPROUTS = 4096;

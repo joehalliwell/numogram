@@ -6,6 +6,8 @@ deliberately short and cryptic, so keep it that way. Read §1 before
 any visual change, and §2 before touching zoom, bloom, swarm, camera, or overlay code.
 
 ## Where things stand
+- **Every tuning knob lives in `src/config.ts`** (grouped by subsystem). Add new knobs there, not
+  in the module that uses them. WGSL cannot import it: mirror and test (see `CHAMBER_OVERSCAN`).
 - The project is a standalone **TypeScript + WebGPU** web app (Vite + Vitest + `@webgpu/types` +
   `mp4-muxer`, managed via `pnpm` and `Justfile`), replacing the earlier Python/pycairo prototype.
 - Live dev server: `just dev` (`http://localhost:5173`); tests: `just test` (127 Vitest unit +

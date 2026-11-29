@@ -1,13 +1,13 @@
 /** Offline deterministic PNG still and WebCodecs MP4 (clip / seamless loop) exporter. */
 
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
-import { LOOP_SECONDS } from "../core/anim";
 import { BloomScene } from "../core/bloom";
 import { defaultParticles } from "../core/cpuSwarm";
 import type { SwarmConfig } from "../core/types";
 import { WebGpuSceneRenderer } from "../gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "../gpu/swarmEngine";
 import { renderOverlay } from "../overlay/overlayRenderer";
+import { LOOP_SECONDS } from "../config";
 
 export interface ExportStillOptions {
   width: number;
