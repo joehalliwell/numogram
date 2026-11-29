@@ -3,7 +3,7 @@ import { ZONES, ZONE_DEFAULT, envOf, scoreAcousticOf } from "../src/config";
 import { regimeAt } from "../src/core/regime";
 import { ROUTE } from "../src/core/droste";
 import { SEG_BEATS, LOOP_BEATS, DIVE_BEATS, REGIME_SETTLE_BEATS } from "../src/config";
-import { breathLine, bubbleAt, entryVoice, scoreAcoustic, worldAcoustic, worldZone } from "../src/audio/pattern";
+import { breathLine, breathSwell, bubbleAt, entryVoice, scoreAcoustic, worldAcoustic, worldZone } from "../src/audio/pattern";
 
 const starts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
 const loreZone = (seg: number) => ROUTE[(seg + SEG_BEATS.length - 1) % SEG_BEATS.length];
@@ -97,6 +97,12 @@ describe("zone environments: keyed by the zone a world lands in", () => {
         const seg = starts.findIndex((s, i) => b >= s && b < starts[i + 1]);
         if (b + 16 < starts[seg + 1]) expect(breathLine(b + 16, z)).toBe(n);
         heard++;
+        // The swell: in [0, 1], continuous, and every 4 bars
+        const sw = breathSwell(b);
+        expect(sw).toBeGreaterThanOrEqual(0);
+        expect(sw).toBeLessThanOrEqual(1);
+        expect(Math.abs(breathSwell(b + 1 / 32) - sw)).toBeLessThan(0.05);
+        if (b + 16 < starts[seg + 1]) expect(breathSwell(b + 16)).toBeCloseTo(sw, 9);
       }
     }
     expect(heard).toBeGreaterThan(0);

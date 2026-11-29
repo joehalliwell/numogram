@@ -67,7 +67,7 @@ export const ZONES: Readonly<Partial<Record<number, ZoneEnv>>> = {
   // the whole mix wobbling; the hum and bubbles as its voice
   // 2: air: mist, vaporization and hazing (the hydrocycle's cloud-building), winged totems, Venus's
   // atmosphere. A light drifting swarm; thin bright air, high ceiling, no floor weight, faint
-  // drift; a breathy string top descending slowly over 4 bars
+  // drift; a breathy string top: one held note, breathing in and out over every 4 bars
   2: {
     regime: { whorl: 0.6, speed: 1.15, pull: 0.55, spread: 1.25 },
     acoustic: { roomSeconds: 3.5, roomDamp: 0.2, roomMix: 0.3, echoBeats: 0.75, echoFeedback: 0.45, echoToneHz: 4500, lowCutHz: 120, highCutHz: 18000, wobble: 0.15 },

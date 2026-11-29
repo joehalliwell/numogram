@@ -119,6 +119,7 @@ import {
   phraseProgress,
   bubbleAt,
   breathLine,
+  breathSwell,
   servoWhine,
   panWhine,
   entryVoice,
@@ -218,7 +219,7 @@ export class TechnoEngine {
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
-  private breath: { oscs: OscillatorNode[]; breathBp: BiquadFilterNode; level: GainNode } | null = null;
+  private breath: { oscs: OscillatorNode[]; breathBp: BiquadFilterNode; strings: BiquadFilterNode; level: GainNode } | null = null;
   private motors: Partial<Record<keyof typeof MOTOR_STEREO, Motor>> = {};
   private lastActiveZone: number | null = null;
   /** The last zone whose motif played (a pick or the handover): never announce the same one twice running. */
@@ -854,15 +855,19 @@ export class TechnoEngine {
     ng.connect(level);
     src.start();
     this.route(level, "breath");
-    this.breath = { oscs, breathBp, level };
+    this.breath = { oscs, breathBp, strings, level };
   }
 
   /** Ramp the breath line's fade to this eighth and glide to its note; on a landing (or resync) jump. */
   private driveBreath(time: number, beat: number, jump: boolean): void {
     if (!this.breath) return;
     const semis = breathLine(beat, this.stepZone);
-    const level = semis === null ? 0 : BREATH_LEVEL * sweepFade(beat);
+    const swell = breathSwell(beat);
+    const level = semis === null ? 0 : BREATH_LEVEL * sweepFade(beat) * (0.35 + 0.65 * swell);
     const g = this.breath.level.gain;
+    const cut = BREATH_CUTOFF_HZ * (0.45 + 0.75 * swell); // the air opens as it breathes in
+    if (jump) this.breath.strings.frequency.setValueAtTime(cut, time);
+    else this.breath.strings.frequency.linearRampToValueAtTime(cut, time);
     if (jump) {
       g.cancelScheduledValues(time);
       g.setValueAtTime(level, time);

@@ -123,18 +123,17 @@ export function phraseProgress(beat: number): number {
   return x / SEG_BEATS[seg];
 }
 
-/** The breath line's scale steps above the world's root, one per bar, descending; repeats every 4 bars. */
-const BREATH_STEPS = [5, 4, 2, 0];
-
 /**
- * The breath line at this beat: semitones above the world's root (held for the bar, descending one
- * pentatonic step per bar over 4 bars, then again), or null outside a breath world.
+ * The breath line at this beat: a single held note, the world's root (semitones above it), or null
+ * outside a breath world. No melody: it moves only by breathing (see breathSwell).
  */
 export function breathLine(beat: number, zone = worldZone(beat)): number | null {
-  if (entryVoice(beat, zone) !== "breath") return null;
-  const d = zone % 5;
-  const k = BREATH_STEPS[Math.floor(segAt(beat).x / 4) % BREATH_STEPS.length];
-  return zoneSemitones(d + k) - zoneSemitones(d);
+  return entryVoice(beat, zone) === "breath" ? 0 : null;
+}
+
+/** The breath's in-and-out over every 4 bars from landing, in [0, 1] (0 at landing, 1 mid-breath). */
+export function breathSwell(beat: number): number {
+  return Math.sin((Math.PI * segAt(beat).x) / 16) ** 2;
 }
 
 /** Sweep fade-in after landing, in [0, 1]. */
