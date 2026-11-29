@@ -1,0 +1,75 @@
+/** Pure audio score: what plays on each eighth and how hard the drone is driven, derived from the segment table. */
+
+import {
+  DIVE_BEATS,
+  DRONE_BUILD_CURVE,
+  DRONE_EASE_BEATS,
+  DRONE_SEMITONES,
+  DUCK_DEPTH,
+  DUCK_RELEASE,
+  LOOP_BEATS,
+  PHRASE_BEATS,
+  SEG_BEATS,
+} from "../config";
+import { ramp } from "../core/droste";
+
+export const DRONE_HZ = 440 * 2 ** (DRONE_SEMITONES / 12);
+
+export type StepKind = "kick" | "open-hat";
+
+export interface StepEvent {
+  kind: StepKind;
+  /** Kick on a landing (Bar 1 Beat 1) or a dive launch (Bar 8 Beat 4). */
+  accent: boolean;
+  /** Open hat either side of a dive launch. */
+  lift: boolean;
+}
+
+const LOOP_EIGHTHS = LOOP_BEATS * 2;
+const SEG_STARTS = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
+
+function wrap(x: number, n: number): number {
+  return ((x % n) + n) % n;
+}
+
+/** Segment index and beats since its landing for a loop beat. */
+function segAt(beat: number): { seg: number; x: number } {
+  const b = wrap(beat, LOOP_BEATS);
+  let seg = 0;
+  while (seg < SEG_BEATS.length - 1 && b >= SEG_STARTS[seg + 1]) seg++;
+  return { seg, x: b - SEG_STARTS[seg] };
+}
+
+export function stepKind(eighthIdx: number): StepKind {
+  return wrap(eighthIdx, 2) === 0 ? "kick" : "open-hat";
+}
+
+export function stepEvent(eighthIdx: number): StepEvent {
+  const s = wrap(eighthIdx, LOOP_EIGHTHS);
+  const kind = stepKind(s);
+  const { seg, x } = segAt(s / 2);
+  const launch = SEG_BEATS[seg] - DIVE_BEATS;
+  return {
+    kind,
+    accent: kind === "kick" && (x === 0 || x === launch),
+    lift: kind === "open-hat" && Math.abs(x - launch) === 0.5,
+  };
+}
+
+/**
+ * Drone drive in [0, 1]: rests through the intro, builds through the 8-bar phrase to a peak at
+ * the dive, carries that peak through the landing (no dip) and eases back over DRONE_EASE_BEATS.
+ * Continuous everywhere, including the loop seam.
+ */
+export function droneDrive(beat: number): number {
+  const { seg, x } = segAt(beat);
+  const phraseStart = SEG_BEATS[seg] - PHRASE_BEATS;
+  const build = Math.max(0, Math.min(1, (x - phraseStart) / PHRASE_BEATS)) ** DRONE_BUILD_CURVE;
+  const ease = 1 - ramp(x, 0, DRONE_EASE_BEATS);
+  return Math.max(build, ease);
+}
+
+/** Kick sidechain on the drone, `sec` after the hit (matches a Web Audio setTargetAtTime release). */
+export function duckGain(sec: number): number {
+  return 1 - DUCK_DEPTH * Math.exp(-Math.max(0, sec) / DUCK_RELEASE);
+}

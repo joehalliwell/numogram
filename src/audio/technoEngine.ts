@@ -1,14 +1,35 @@
-/** 140 BPM four-on-the-floor kick + sizzling offbeat open hi-hat Web Audio synth, phase-locked to the visual loop. */
+/**
+ * Four-on-the-floor kick, offbeat open hat and a ducked sawtooth drone, phase-locked to the visual
+ * loop. What plays when lives in `pattern.ts`; this file only voices it.
+ */
 
-import { BPM, LOOP_BEATS } from "../config";
+import {
+  BPM,
+  DRONE_CHORUS_CYCLES,
+  DRONE_CHORUS_DELAY,
+  DRONE_CHORUS_DEPTH,
+  DRONE_CUTOFF_HZ,
+  DRONE_DETUNE_CENTS,
+  DRONE_LEVEL,
+  DRONE_RESONANCE,
+  DUCK_DEPTH,
+  DUCK_RELEASE,
+  LOOP_BEATS,
+  LOOP_SECONDS,
+} from "../config";
+import { hnoise } from "../core/anim";
+import { DRONE_HZ, droneDrive, stepEvent } from "./pattern";
+
+export { stepKind, type StepKind } from "./pattern";
 
 export const BEAT_SECONDS = 60 / BPM;
 export const EIGHTH_SECONDS = BEAT_SECONDS / 2;
 
-export type StepKind = "kick" | "open-hat";
-
-export function stepKind(eighthIdx: number): StepKind {
-  return ((eighthIdx % 2) + 2) % 2 === 0 ? "kick" : "open-hat";
+/** Drone gain and lowpass cutoff for a drive in [0, 1] (cutoff swept exponentially). */
+function droneVoicing(drive: number): { level: number; cutoff: number } {
+  const [l0, l1] = DRONE_LEVEL;
+  const [c0, c1] = DRONE_CUTOFF_HZ;
+  return { level: l0 + (l1 - l0) * drive, cutoff: c0 * (c1 / c0) ** drive };
 }
 
 // Classic 808/909-inspired metallic inharmonic ratios for sizzling open hi-hat
@@ -30,6 +51,9 @@ export class TechnoEngine {
   private masterFilter: BiquadFilterNode | null = null;
   private driveNode: WaveShaperNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
+  private droneDuck: GainNode | null = null;
+  private droneLevel: GainNode | null = null;
+  private droneFilter: BiquadFilterNode | null = null;
   private timerId: number | null = null;
 
   private nextStepTime = 0;
@@ -75,18 +99,76 @@ export class TechnoEngine {
     const len = Math.floor(ctx.sampleRate * 0.6);
     const nBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const ch = nBuf.getChannelData(0);
-    let s = 0x1337c0de;
-    for (let i = 0; i < len; i++) {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-      ch[i] = (s / 4294967296) * 2 - 1;
-    }
+    for (let i = 0; i < len; i++) ch[i] = hnoise(0x1337c0de, i) * 2 - 1;
 
     this.ctx = ctx;
     this.masterFilter = filter;
     this.driveNode = drive;
     this.masterGain = master;
     this.noiseBuf = nBuf;
+    this.buildDrone(ctx, filter);
     return ctx;
+  }
+
+  /** Detuned saw stack -> stereo chorus -> resonant lowpass -> kick duck -> phrase level. */
+  private buildDrone(ctx: AudioContext, out: AudioNode): void {
+    const stack = ctx.createGain();
+    stack.gain.value = 1 / 3;
+    for (const cents of [-DRONE_DETUNE_CENTS, 0, DRONE_DETUNE_CENTS]) {
+      const o = ctx.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.value = DRONE_HZ;
+      o.detune.value = cents;
+      o.connect(stack);
+      o.start();
+    }
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.Q.value = DRONE_RESONANCE;
+    stack.connect(lp); // dry, centre
+    DRONE_CHORUS_CYCLES.forEach((cycles, side) => {
+      const delay = ctx.createDelay(DRONE_CHORUS_DELAY + DRONE_CHORUS_DEPTH + 0.01);
+      delay.delayTime.value = DRONE_CHORUS_DELAY;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = cycles / LOOP_SECONDS;
+      const depth = ctx.createGain();
+      depth.gain.value = DRONE_CHORUS_DEPTH;
+      lfo.connect(depth);
+      depth.connect(delay.delayTime);
+      lfo.start();
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = side === 0 ? -0.7 : 0.7;
+      stack.connect(delay);
+      delay.connect(pan);
+      pan.connect(lp);
+    });
+
+    const duck = ctx.createGain();
+    const level = ctx.createGain();
+    const rest = droneVoicing(0);
+    level.gain.value = rest.level;
+    lp.frequency.value = rest.cutoff;
+    lp.connect(duck);
+    duck.connect(level);
+    level.connect(out);
+
+    this.droneFilter = lp;
+    this.droneDuck = duck;
+    this.droneLevel = level;
+  }
+
+  /** Re-anchor the drone's phrase automation at the current loop position (after a resync). */
+  private resetDrone(loopSec: number): void {
+    if (!this.ctx || !this.droneLevel || !this.droneFilter) return;
+    const now = this.ctx.currentTime;
+    const v = droneVoicing(droneDrive(loopSec / BEAT_SECONDS));
+    this.droneLevel.gain.cancelScheduledValues(now);
+    this.droneLevel.gain.setValueAtTime(v.level, now);
+    this.droneFilter.frequency.cancelScheduledValues(now);
+    this.droneFilter.frequency.setValueAtTime(v.cutoff, now);
+    this.droneDuck?.gain.cancelScheduledValues(now);
+    this.droneDuck?.gain.setValueAtTime(1, now);
   }
 
   /** Aligns audio scheduler phase onto the exact 140 BPM grid position of the visual loop. */
@@ -102,6 +184,7 @@ export class TechnoEngine {
     }
     this.stepIdx = nextIdx % totalEighths;
     this.nextStepTime = this.ctx.currentTime + waitSec;
+    this.resetDrone(loopSec);
   }
 
   async start(loopSec = 0): Promise<boolean> {
@@ -196,22 +279,32 @@ export class TechnoEngine {
     const lookahead = 0.095;
     const totalEighths = LOOP_BEATS * 2;
     while (this.nextStepTime < this.ctx.currentTime + lookahead) {
-      const kind = stepKind(this.stepIdx);
-      const step = this.stepIdx; // 0..223 (112 beats = 48 + 32 + 32)
-      if (kind === "kick") {
-        // Accent macro-cycle Beat 1 landings (beats 0, 48, 80) and Bar 8 Beat 4 dive launches (beats 47, 79, 111)
-        const isAccent =
-          step === 0 || step === 96 || step === 160 || step === 94 || step === 158 || step === 222;
-        this.triggerKick(this.nextStepTime, isAccent);
+      const ev = stepEvent(this.stepIdx);
+      if (ev.kind === "kick") {
+        this.triggerKick(this.nextStepTime, ev.accent);
+        this.duckDrone(this.nextStepTime);
       } else {
-        // Lift offbeat open hi-hat on Bar 8 Beat 3.5 lock (93, 157, 221) and Beat 4.5 pre-landing (95, 159, 223)
-        const isLift =
-          step === 93 || step === 157 || step === 221 || step === 95 || step === 159 || step === 223;
-        this.triggerOpenHat(this.nextStepTime, isLift);
+        this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
+      this.driveDrone(this.nextStepTime, this.stepIdx / 2);
       this.nextStepTime += EIGHTH_SECONDS;
       this.stepIdx = (this.stepIdx + 1) % totalEighths;
     }
+  }
+
+  /** Sidechain: the drone drops under each kick and releases (mirrors `duckGain`). */
+  private duckDrone(time: number): void {
+    if (!this.droneDuck) return;
+    this.droneDuck.gain.setValueAtTime(1 - DUCK_DEPTH, time);
+    this.droneDuck.gain.setTargetAtTime(1, time, DUCK_RELEASE);
+  }
+
+  /** Ramp the drone's phrase build to its value at this eighth (sample-accurate, on the audio clock). */
+  private driveDrone(time: number, beat: number): void {
+    if (!this.droneLevel || !this.droneFilter) return;
+    const v = droneVoicing(droneDrive(beat));
+    this.droneLevel.gain.linearRampToValueAtTime(v.level, time);
+    this.droneFilter.frequency.exponentialRampToValueAtTime(v.cutoff, time);
   }
 
   private triggerKick(time: number, accent = false): void {

@@ -5,6 +5,7 @@ import {
   TechnoEngine,
   stepKind,
 } from "../src/audio/technoEngine";
+import { DRONE_HZ, droneDrive, duckGain, stepEvent } from "../src/audio/pattern";
 import {
   BPM,
   LOOP_BEATS,
@@ -13,7 +14,11 @@ import {
   SEG_BOUNDS,
   SEG_HOLDS,
   DIVE_BEATS,
+  INTRO_BEATS,
+  SEG_BEATS,
 } from "../src/config";
+
+const segStarts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
 
 describe("140 BPM 32-beat macro cycle engine & visual beat lock", () => {
   it("runs at 140 BPM over 112 beats (48s = 1440 exact frames) with 32-beat macro cycles and 1-beat dives", () => {
@@ -62,5 +67,77 @@ describe("140 BPM 32-beat macro cycle engine & visual beat lock", () => {
     const engine = new TechnoEngine();
     expect(engine.isMuted).toBe(true);
     expect(engine.isActive).toBe(false);
+  });
+});
+
+describe("8-bar phrase pattern derived from the segment table", () => {
+  it("accents the kick on every landing (Beat 1) and every dive launch (Bar 8 Beat 4)", () => {
+    const accents: number[] = [];
+    for (let s = 0; s < LOOP_BEATS * 2; s++) if (stepEvent(s).accent) accents.push(s / 2);
+    const want = SEG_BEATS.flatMap((b, i) => [segStarts[i], segStarts[i] + b - DIVE_BEATS]).sort(
+      (a, b) => a - b,
+    );
+    expect(accents).toEqual(want);
+    expect(accents).toEqual([0, 47, 48, 79, 80, 111]);
+    for (let s = 0; s < LOOP_BEATS * 2; s++) if (stepEvent(s).accent) expect(stepEvent(s).kind).toBe("kick");
+  });
+
+  it("lifts the open hat either side of each dive launch", () => {
+    const lifts: number[] = [];
+    for (let s = 0; s < LOOP_BEATS * 2; s++) if (stepEvent(s).lift) lifts.push(s);
+    expect(lifts).toEqual([93, 95, 157, 159, 221, 223]);
+    for (const s of lifts) expect(stepEvent(s).kind).toBe("open-hat");
+  });
+
+  it("wraps step indices onto the loop", () => {
+    expect(stepEvent(LOOP_BEATS * 2)).toEqual(stepEvent(0));
+    expect(stepEvent(-1)).toEqual(stepEvent(LOOP_BEATS * 2 - 1));
+  });
+});
+
+describe("G1 drone: builds through the phrase, ducked by the kick", () => {
+  it("is tuned to G1", () => {
+    expect(DRONE_HZ).toBeCloseTo(440 * 2 ** (-38 / 12), 6);
+    expect(DRONE_HZ).toBeCloseTo(49.0, 2);
+  });
+
+  it("stays in [0, 1] and builds monotonically through each 8-bar phrase to a peak at the dive", () => {
+    for (let i = 0; i < SEG_BEATS.length; i++) {
+      const phraseStart = segStarts[i + 1] - PHRASE_BEATS;
+      let prev = -1;
+      for (let b = phraseStart + 4; b < segStarts[i + 1]; b += 0.25) {
+        const d = droneDrive(b);
+        expect(d).toBeGreaterThanOrEqual(prev - 1e-12);
+        expect(d).toBeLessThanOrEqual(1);
+        prev = d;
+      }
+      expect(droneDrive(segStarts[i + 1] - 1e-6)).toBeGreaterThan(0.99);
+      expect(droneDrive(phraseStart + 4)).toBeLessThan(0.2);
+    }
+  });
+
+  it("carries the peak through the landing (no dip) and eases back, continuous across seam and segments", () => {
+    for (const b of segStarts) {
+      expect(Math.abs(droneDrive(b) - droneDrive(b - 1e-4))).toBeLessThan(1e-2);
+      expect(droneDrive(b)).toBeGreaterThan(0.99);
+    }
+    for (let b = 0; b < LOOP_BEATS; b += 1 / 64) {
+      expect(Math.abs(droneDrive(b + 1 / 64) - droneDrive(b))).toBeLessThan(0.08);
+    }
+    expect(droneDrive(LOOP_BEATS + 3.3)).toBeCloseTo(droneDrive(3.3), 12);
+  });
+
+  it("rests at its floor through the cold-boot intro once the landing has eased out", () => {
+    expect(droneDrive(INTRO_BEATS - 4)).toBeLessThan(0.02);
+  });
+
+  it("ducks hard on the kick and recovers before the next one", () => {
+    expect(duckGain(0)).toBeLessThan(0.4);
+    expect(duckGain(BEAT_SECONDS * 0.95)).toBeGreaterThan(0.95);
+    let prev = 0;
+    for (let s = 0; s < BEAT_SECONDS; s += 0.005) {
+      expect(duckGain(s)).toBeGreaterThanOrEqual(prev);
+      prev = duckGain(s);
+    }
   });
 });
