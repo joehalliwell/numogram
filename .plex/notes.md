@@ -32,7 +32,7 @@ deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
   once while the pick window is open (once the landing has unfurled, right up to the dive), otherwise
   as soon as the next one opens (`Steering`); a pick after the crisis handover hands the crisis over again. Unsteered, each world dives along its syzygy's
   current (`src/core/itinerary.ts`): the Time-Circuit loops, Warp and Plex loop on themselves.
-- Click elsewhere / device shake — mechanical isolation-chamber shock & re-lock
+- Device shake — mechanical isolation-chamber shock & re-lock (clicking off a zone does nothing)
 - URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`, `audio`, `log`,
   `insight=full|staged` (defaults in `DEFAULTS`)
 

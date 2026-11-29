@@ -505,23 +505,17 @@ async function main(): Promise<void> {
     }
   });
 
-  // Click anywhere on the canvas -> mechanical rig shock ("door slam" hitting the isolation chamber)
+  // Click a zone on the canvas -> steer there (clicking elsewhere does nothing: no chamber shock)
   gpuCanvas.addEventListener("pointerdown", (ev) => {
     if (!started) return;
     const rect = gpuCanvas.getBoundingClientRect();
-    const nx = rect.width > 0 ? (ev.clientX - rect.left) / rect.width : 0.5;
-    const ny = rect.height > 0 ? (ev.clientY - rect.top) / rect.height : 0.5;
-    // On a zone (anchors are in viewport-height units): steer there, or nothing while blocked
+    // Anchors are in viewport-height units
     const hx = rect.height > 0 ? (ev.clientX - rect.left) / rect.height : 0;
     const hy = rect.height > 0 ? (ev.clientY - rect.top) / rect.height : 0;
     const hit = lastZoneAnchors
       .filter((a) => !a.diveTarget && a.alpha > 0.05 && Math.hypot(a.x - hx, a.y - hy) <= Math.max(a.r, 0.03) * 1.2)
       .sort((a, b) => Math.hypot(a.x - hx, a.y - hy) - Math.hypot(b.x - hx, b.y - hy))[0];
-    if (hit) {
-      tryPick(hit.zone);
-      return;
-    }
-    triggerChamberShock(nx, ny);
+    if (hit) tryPick(hit.zone);
   });
 
   // Device shake (mobile accelerometer) -> same chamber shock & signal re-lock
