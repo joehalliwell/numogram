@@ -63,8 +63,15 @@ import {
   BIG_VERB_SECONDS,
   KERCHUNK_CLANG_DECAY,
   KERCHUNK_CLANG_HZ,
-  KERCHUNK_GAP,
+  KERCHUNK_CRACKS,
+  KERCHUNK_DRAG_EIGHTHS,
+  KERCHUNK_GROAN_DRIVE,
+  KERCHUNK_GROAN_HZ,
+  KERCHUNK_JUDDER,
   KERCHUNK_LEVEL,
+  KERCHUNK_RATTLE,
+  KERCHUNK_SCREECH_HZ,
+  KERCHUNK_SCREECH_Q,
   KERCHUNK_THUD_HZ,
   KERCHUNK_VERB,
   SWEEP_HZ,
@@ -166,6 +173,8 @@ export class TechnoEngine {
     env: GainNode;
   } | null = null;
   private bassLastHz = 0;
+  private kerchunks = 0; // seeds each landing's drag (deterministic, never the same twice running)
+  private groanCurve: Float32Array<ArrayBuffer> | null = null;
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
@@ -555,9 +564,10 @@ export class TechnoEngine {
       if (snareAt(this.eighthsPlayed, this.stepIdx)) this.triggerSnare(this.nextStepTime);
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
-      if (ev.land) {
-        this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
-        this.triggerKerchunk(this.nextStepTime);
+      if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
+      // The ker-chunk starts dragging KERCHUNK_DRAG_EIGHTHS before a landing and seats on it
+      if (stepEvent(this.stepIdx + KERCHUNK_DRAG_EIGHTHS).land) {
+        this.triggerKerchunk(this.nextStepTime, this.nextStepTime + KERCHUNK_DRAG_EIGHTHS * EIGHTH_SECONDS);
       }
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveHum(this.nextStepTime, this.stepIdx / 2, ev.land);
@@ -923,79 +933,168 @@ export class TechnoEngine {
   }
 
   /**
-   * Landing ker-chunk: giant machinery shifting the new world into place. 'Ker': a scrape of
-   * band-passed noise over a falling knock; 'chunk', a beat later: a sub thud, an inharmonic metal
-   * clang and a dull transient. Dry through the world's air (muffled underwater), and always into
+   * Landing ker-chunk: giant machinery dragging the new world into place, almost breaking.
+   * Drag (from `start`, through the dive): a distorted falling groan and a sagging metal screech,
+   * juddering stick-slip, with cracks. Chunk (at `land`): a sub thud, a long inharmonic clang, a
+   * slam, then debris rattling. Dry through the world's air (muffled underwater), and always into
    * the big machine reverb.
    */
-  private triggerKerchunk(time: number): void {
+  private triggerKerchunk(start: number, land: number): void {
     if (!this.ctx || !this.space || !this.noiseBuf) return;
     const ctx = this.ctx;
+    const seed = ++this.kerchunks;
+    const rnd = (k: number, i: number) => hnoise(0xc4a7, seed, k, i);
+    const L = KERCHUNK_LEVEL;
+    const drag = land - start;
     const out = ctx.createGain();
     out.connect(this.space.mixIn);
     const verb = ctx.createGain();
     verb.gain.value = KERCHUNK_VERB;
     out.connect(verb);
     verb.connect(this.space.bigVerb);
-    const L = KERCHUNK_LEVEL;
 
-    const noise = (at: number, dur: number, type: BiquadFilterType, hz: number, q: number, peak: number) => {
+    const noiseSrc = (at: number, dur: number, offset: number) => {
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuf;
-      const f = ctx.createBiquadFilter();
-      f.type = type;
-      f.frequency.value = hz;
-      f.Q.value = q;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, at);
-      g.gain.linearRampToValueAtTime(peak, at + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-      src.connect(f);
-      f.connect(g);
-      g.connect(out);
-      src.start(at, 0.31);
+      src.loop = true;
+      src.start(at, offset);
       src.stop(at + dur + 0.02);
+      return src;
     };
-    const tone = (at: number, type: OscillatorType, f0: number, f1: number, fall: number, dur: number, peak: number) => {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.frequency.setValueAtTime(f0, at);
-      o.frequency.exponentialRampToValueAtTime(f1, at + fall);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, at);
-      g.gain.linearRampToValueAtTime(peak, at + 0.003);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-      o.connect(g);
-      g.connect(out);
-      o.start(at);
-      o.stop(at + dur + 0.02);
+    /** Stick-slip: an envelope of irregular jerks between `a` and `b`, peaking at `peak`. */
+    const judder = (g: AudioParam, a: number, b: number, peak: number, k: number) => {
+      g.setValueAtTime(0.0001, a);
+      const slot = (b - a) / KERCHUNK_JUDDER; // jitter < 0.6 slot, release 0.3 slot: events stay ordered
+      for (let i = 0; i < KERCHUNK_JUDDER; i++) {
+        const t = a + (i + rnd(k, i) * 0.6) * slot;
+        const grip = peak * (0.35 + 0.65 * rnd(k + 1, i)) * (0.5 + (0.5 * (t - a)) / (b - a));
+        g.linearRampToValueAtTime(grip, t);
+        g.linearRampToValueAtTime(grip * (0.15 + 0.3 * rnd(k + 2, i)), t + 0.3 * slot);
+      }
+      g.linearRampToValueAtTime(peak, b);
+      g.exponentialRampToValueAtTime(0.0001, b + 0.08);
     };
 
-    // Ker: the scrape and the knock of the mechanism catching
-    noise(time, 0.05, "bandpass", 1400, 2.5, L * 0.5);
-    tone(time, "triangle", 160, 80, 0.03, 0.05, L * 0.4);
-    // Chunk: the seat
-    const at = time + KERCHUNK_GAP;
-    tone(at, "sine", KERCHUNK_THUD_HZ[0], KERCHUNK_THUD_HZ[1], 0.25, 0.45, L);
-    noise(at, 0.09, "lowpass", 500, 0.7, L * 0.6);
+    // Drag: the groan (two detuned saws, falling, distorted, through a closing resonant low-pass)
+    const groan = ctx.createGain();
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = (this.groanCurve ??= makeDriveCurve(KERCHUNK_GROAN_DRIVE));
+    const groanLp = ctx.createBiquadFilter();
+    groanLp.type = "lowpass";
+    groanLp.Q.value = 7;
+    groanLp.frequency.setValueAtTime(900, start);
+    groanLp.frequency.exponentialRampToValueAtTime(160, land);
+    const groanEnv = ctx.createGain();
+    for (const cents of [-35, 35]) {
+      const o = ctx.createOscillator();
+      o.type = "sawtooth";
+      o.detune.value = cents;
+      o.frequency.setValueAtTime(KERCHUNK_GROAN_HZ[0], start);
+      o.frequency.exponentialRampToValueAtTime(KERCHUNK_GROAN_HZ[1], land);
+      o.connect(groan);
+      o.start(start);
+      o.stop(land + 0.12);
+    }
+    groan.gain.value = 0.6;
+    groan.connect(shaper);
+    shaper.connect(groanLp);
+    groanLp.connect(groanEnv);
+    groanEnv.connect(out);
+    judder(groanEnv.gain, start, land, L * 0.55, 1);
+
+    // Drag: the screech (noise through narrow resonances that sag as the metal gives)
+    const screech = noiseSrc(start, drag + 0.1, 0.11);
+    const screechEnv = ctx.createGain();
+    KERCHUNK_SCREECH_HZ.forEach((hz, i) => {
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.Q.value = KERCHUNK_SCREECH_Q;
+      bp.frequency.setValueAtTime(hz, start);
+      bp.frequency.exponentialRampToValueAtTime(hz * (0.78 + 0.08 * rnd(7, i)), land);
+      const g = ctx.createGain();
+      g.gain.value = 6 / (1 + i);
+      screech.connect(bp);
+      bp.connect(g);
+      g.connect(screechEnv);
+    });
+    screechEnv.connect(out);
+    judder(screechEnv.gain, start, land, L * 0.35, 4);
+
+    // Drag: cracks and snaps (the structure almost failing)
+    for (let i = 0; i < KERCHUNK_CRACKS; i++) {
+      const at = start + (0.15 + 0.8 * rnd(10, i)) * drag;
+      const src = noiseSrc(at, 0.03, 0.2 + 0.3 * rnd(11, i));
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 2000 + 3000 * rnd(12, i);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(L * (0.4 + 0.5 * rnd(13, i)), at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.025);
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(out);
+    }
+
+    // Chunk: the seat - sub thud, slam, long clang
+    const tone = (type: OscillatorType, f0: number, f1: number, fall: number, dur: number, peak: number) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, land);
+      o.frequency.exponentialRampToValueAtTime(f1, land + fall);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, land);
+      g.gain.linearRampToValueAtTime(peak, land + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, land + dur);
+      o.connect(g);
+      g.connect(out);
+      o.start(land);
+      o.stop(land + dur + 0.02);
+    };
+    tone("sine", KERCHUNK_THUD_HZ[0], KERCHUNK_THUD_HZ[1], 0.35, 0.7, L);
+    tone("triangle", KERCHUNK_THUD_HZ[0] * 2, KERCHUNK_THUD_HZ[1] * 2, 0.2, 0.3, L * 0.5);
+    const slam = noiseSrc(land, 0.15, 0.31);
+    const slamLp = ctx.createBiquadFilter();
+    slamLp.type = "lowpass";
+    slamLp.frequency.value = 700;
+    const slamG = ctx.createGain();
+    slamG.gain.setValueAtTime(L * 0.9, land);
+    slamG.gain.exponentialRampToValueAtTime(0.0001, land + 0.15);
+    slam.connect(slamLp);
+    slamLp.connect(slamG);
+    slamG.connect(out);
     const clang = ctx.createBiquadFilter();
     clang.type = "lowpass";
-    clang.frequency.value = 1800;
+    clang.frequency.value = 2200;
     clang.connect(out);
     KERCHUNK_CLANG_HZ.forEach((hz, i) => {
       const o = ctx.createOscillator();
       o.type = i % 2 === 0 ? "square" : "sine";
       o.frequency.value = hz;
       const g = ctx.createGain();
-      const peak = (L * 0.18) / (1 + i * 0.4);
-      g.gain.setValueAtTime(0.0001, at);
-      g.gain.linearRampToValueAtTime(peak, at + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + KERCHUNK_CLANG_DECAY / (1 + i * 0.3));
+      g.gain.setValueAtTime(0.0001, land);
+      g.gain.linearRampToValueAtTime((L * 0.22) / (1 + i * 0.35), land + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, land + KERCHUNK_CLANG_DECAY / (1 + i * 0.25));
       o.connect(g);
       g.connect(clang);
-      o.start(at);
-      o.stop(at + KERCHUNK_CLANG_DECAY + 0.02);
+      o.start(land);
+      o.stop(land + KERCHUNK_CLANG_DECAY + 0.02);
     });
+
+    // Rattle: debris settling after the seat
+    for (let i = 0; i < 9; i++) {
+      const at = land + 0.05 + KERCHUNK_RATTLE * (i / 9) * (0.7 + 0.6 * rnd(20, i));
+      const src = noiseSrc(at, 0.02, 0.4 * rnd(21, i));
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 800 + 2400 * rnd(22, i);
+      bp.Q.value = 4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(L * 0.3 * (1 - i / 10), at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.02);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+    }
   }
 
   /** Snappy snare: a high-passed noise crack over a short pitch-dropping tone body. */
