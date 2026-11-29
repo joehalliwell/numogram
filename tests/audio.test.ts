@@ -492,3 +492,38 @@ describe("Reese rhythm: ducked against the bass", () => {
     });
   }
 });
+
+describe("sparing non-pentatonic color", () => {
+  const PENTATONIC = new Set([0, 3, 5, 7, 10]);
+  const isPentatonic = (semis: number) => PENTATONIC.has(((semis % 12) + 12) % 12);
+  const segSixteenths = SEG_BEATS[0] * 4;
+
+  it("bass stays almost entirely root/octave with one Phrygian b2 turnaround per phrase", () => {
+    const hits = Array.from({ length: segSixteenths }, (_, s) => bassNote(s, 1)).filter(
+      (n): n is NonNullable<typeof n> => n !== null,
+    );
+    const outside = hits.filter((n) => !isPentatonic(n.semis));
+    expect(hits.length).toBeGreaterThan(20);
+    expect(outside.length).toBe(1);
+    expect(outside[0].semis).toBe(1);
+  });
+
+  it("Zone 5 electro arp stays overwhelmingly pentatonic with one flat-6 inflection per 4-bar cycle", () => {
+    const hits = Array.from({ length: segSixteenths }, (_, s) => arpNote(s, 5)).filter(
+      (n): n is NonNullable<typeof n> => n !== null,
+    );
+    const outside = hits.filter((n) => !isPentatonic(n.semis));
+    expect(hits.length).toBeGreaterThan(40);
+    expect(outside.length).toBe(1);
+    expect(outside[0].semis).toBe(8);
+  });
+
+  it("dark dub chord shifts one voice out of pentatonic (b6) only on the second half of the phrase", () => {
+    const hits = Array.from({ length: segSixteenths }, (_, s) => dubChordAt(200, s, 1)).filter(
+      (c): c is NonNullable<typeof c> => c !== null,
+    );
+    expect(hits.length).toBe(2);
+    expect(hits[0].semis.every(isPentatonic)).toBe(true);
+    expect(hits[1].semis.filter((n) => !isPentatonic(n))).toEqual([8]);
+  });
+});

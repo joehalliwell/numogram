@@ -857,7 +857,7 @@ export class TechnoEngine {
         const mp = microPercAt(played, s, this.stepZone);
         if (mp) this.triggerMicroPerc(t16, s, mp.kind, mp.semis, mp.vel, mp.pan, mp.echoThrow);
         const chord = dubChordAt(played, s, this.stepZone);
-        if (chord) this.triggerDubChord(t16, s, chord.vel);
+        if (chord) this.triggerDubChord(t16, s, chord.vel, chord.semis);
         const arp = arpNote(s, this.stepZone);
         if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
         const bubble = bubbleAt(s, this.stepZone);
@@ -1369,12 +1369,17 @@ export class TechnoEngine {
   }
 
   /** Ghostly cold dark dub chord stab: low-passed minor/fifth cluster routed into the score dub echo. */
-  private triggerDubChord(time: number, s: number, vel: number): void {
+  private triggerDubChord(
+    time: number,
+    s: number,
+    vel: number,
+    voicing: readonly number[] = [0, 3, 7],
+  ): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
     const root = droneHz(s / 4, this.stepZone) * 4;
     const sum = ctx.createGain();
-    sum.gain.value = 1 / 3;
+    sum.gain.value = 1 / voicing.length;
     const lp = ctx.createBiquadFilter();
     lp.type = "lowpass";
     lp.Q.value = 2.8;
@@ -1385,12 +1390,12 @@ export class TechnoEngine {
     env.gain.linearRampToValueAtTime(CHORD_LEVEL * vel, time + 0.004);
     env.gain.exponentialRampToValueAtTime(0.0001, time + CHORD_DECAY + 0.06);
 
-    for (const semis of [0, 3, 7] as const) {
+    for (const semis of voicing) {
       const hz = root * 2 ** (semis / 12);
       const o = ctx.createOscillator();
       o.type = semis === 3 ? "triangle" : "sawtooth";
       o.frequency.value = hz;
-      o.detune.value = semis === 0 ? -5 : semis === 7 ? 5 : 0;
+      o.detune.value = semis === 0 ? -5 : semis >= 7 ? 5 : 0;
       o.connect(sum);
       o.start(time);
       o.stop(time + CHORD_DECAY + 0.09);
