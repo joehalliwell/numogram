@@ -24,7 +24,6 @@ import {
   ACQUIRE_BEATS,
   CRISIS_HANDOVER_FRAC,
   ACTIVE_FOLLOW_LEVEL,
-  ROLL_SERVO_STRENGTH,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
   CAMERA_WANDER,
@@ -748,7 +747,7 @@ describe("bloom garden and scene", () => {
     expect(checkedMesh).toBe(true);
   });
 
-  it("varies resting numogram orientation across dives with a slight continuous twist and zero clipping", () => {
+  it("keeps every zone inside the viewport at rest and the loop seam seamless", () => {
     const scene = new BloomScene(0);
     const totalFrames = LOOP_SECONDS * 30;
     const angles: number[] = [];
@@ -773,12 +772,6 @@ describe("bloom garden and scene", () => {
       }
     }
 
-    // All 3 resting segments have genuinely distinct orientations (> 0.3 rad apart mod 2pi)
-    const angDiff = (a: number, b: number) =>
-      Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-    expect(angDiff(angles[0], angles[1])).toBeGreaterThan(0.1); // still distinct after the camera squares up 60%
-    expect(angDiff(angles[1], angles[2])).toBeGreaterThan(0.1); // still distinct after the camera squares up 60%
-    expect(angDiff(angles[2], angles[0])).toBeGreaterThan(0.1); // still distinct after the camera squares up 60%
 
     // Exact loop seam: t = 0 is the t = 1 - eps world (same canonical orientation & layout) collapsed
     // uniformly into the singularity by EXPAND_FROM, ready to bloom out.
@@ -1562,8 +1555,6 @@ describe("bloom garden and scene", () => {
     const scene = new BloomScene(0);
     const N = LOOP_FRAMES;
     const bpf = LOOP_BEATS / N;
-    expect(ROLL_SERVO_STRENGTH).toBeGreaterThan(0.4);
-    expect(ROLL_SERVO_STRENGTH).toBeLessThan(0.8);
     for (let seg = 0; seg < 3; seg++) {
       const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
       const at = (b: number) => scene.cameraAlign(SEG_BOUNDS[seg] + b / LOOP_BEATS);
@@ -1584,8 +1575,8 @@ describe("bloom garden and scene", () => {
         expect(sp).toBeLessThanOrEqual(prevSpeed + 1e-9);
         prevSpeed = sp;
       }
-      // The late servo has squared the camera up to this world (mod 2 pi) before the next dive
-      expect(Math.abs(wrapPi(at(launch - 0.3) - scene.alignTarget(seg)))).toBeLessThan(0.01);
+      // The late servo has squared the camera to this world's stage (mod 2 pi) before the next dive
+      expect(Math.abs(wrapPi(at(launch - 0.3) - scene.alignTarget()))).toBeLessThan(0.01);
     }
     // (Torque is continuous by construction: sin-shaped dive torque, smoothstep servo engage/release.
     //  How hard the kick is, is a tuning choice, so it is deliberately not pinned here.)

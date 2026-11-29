@@ -144,8 +144,7 @@ describe("the roll servo is exposed on every frame", () => {
       expect(f.roll.angle).toBeCloseTo(scene.cameraAlign(t), 9);
       expect(f.roll.servo).toBeGreaterThanOrEqual(0);
       expect(f.roll.servo).toBeLessThanOrEqual(1);
-      const seg = SEG_BOUNDS.findIndex((b, i) => i > 0 && t < b) - 1;
-      expect(f.roll.target).toBeCloseTo(servoTarget(f.roll.angle, scene.alignTarget(seg)), 9);
+      expect(f.roll.target).toBeCloseTo(servoTarget(f.roll.angle, scene.alignTarget()), 9);
     }
   });
   it("servo is engaged mid-segment and released through every dive", () => {

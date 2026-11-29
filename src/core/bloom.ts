@@ -49,7 +49,6 @@ import {
   CRISIS_HANDOVER_FRAC,
   ACTIVE_FOLLOW_LEVEL,
   ROLL_SERVO_OMEGA,
-  ROLL_SERVO_STRENGTH,
   ROLL_SERVO_ZETA,
   BOOT_SECONDS,
   BPM,
@@ -88,7 +87,7 @@ import {
   SPROUT_SLOT_CYCLES,
   LANDING_SPRING_OMEGA,
   LANDING_SPRING_ZETA,
-  STAGE_ANGLES,
+  ZONE_STAGE_ANGLES,
   DIVE_BEATS,
   TEXT_MEDIUM,
   ACQUIRE_FLOOR,
@@ -793,7 +792,7 @@ export class BloomScene implements Scene {
   /** Dive target of absolute world `w` (loopCount * segments + seg). */
   /** Zone segment `seg` lands in this frame: steered (current world, or the next one it dives to) or the lore's. */
   private worldZoneOfSeg(seg: number): number {
-    const n = STAGE_ANGLES.length;
+    const n = SEG_BEATS.length;
     const here = this.live.get(seg);
     if (here) return here.from;
     const prev = this.live.get((seg + n - 1) % n);
@@ -808,7 +807,7 @@ export class BloomScene implements Scene {
   private remergeZone(seg: number): number {
     const steered = this.live.get(seg);
     if (steered) return steered.from;
-    const n = STAGE_ANGLES.length;
+    const n = SEG_BEATS.length;
     return ROUTE[((seg + n - 1) % n) % ROUTE.length];
   }
 
@@ -1080,9 +1079,8 @@ export class BloomScene implements Scene {
     seg: number,
     g: number,
   ): { theta: number; scale: number; xf: Xf } {
-    const n = STAGE_ANGLES.length;
-    const theta0 = STAGE_ANGLES[seg % n];
-    const theta1 = STAGE_ANGLES[(seg + 1) % n];
+    const theta0 = this.stageOf(seg);
+    const theta1 = this.stageOf(seg + 1);
     const s0 = this.stageFitScale(theta0);
     if (g <= 0.0) {
       return { theta: theta0, scale: s0, xf: this.stageTransform(theta0, s0) };
@@ -1097,10 +1095,18 @@ export class BloomScene implements Scene {
     return { theta, scale, xf: this.stageTransform(theta, scale) };
   }
 
-  /** The roll that squares the camera ROLL_SERVO_STRENGTH of the way up to a world (toward a multiple of pi). */
-  alignTarget(seg: number): number {
-    const th = STAGE_ANGLES[seg % STAGE_ANGLES.length];
-    return ROLL_SERVO_STRENGTH * (Math.round(th / Math.PI) * Math.PI - th);
+  /**
+   * The roll the servo squares the camera to: none. Each world's stage cant (its zone's) is its
+   * horizontal, so the servo only takes out the spin the dive put in (mod 2 pi, see servoTarget).
+   */
+  alignTarget(): number {
+    return 0;
+  }
+
+  /** Stage cant of segment `seg`: its world's zone's (steered live, the lore's otherwise). */
+  private stageOf(seg: number): number {
+    const n = SEG_BEATS.length;
+    return ZONE_STAGE_ANGLES[this.worldZoneOfSeg(((seg % n) + n) % n)];
   }
 
   /**
@@ -1112,16 +1118,15 @@ export class BloomScene implements Scene {
   private buildAlignTrack(): void {
     const N = Math.round(LOOP_SECONDS * 30);
     const dtB = LOOP_BEATS / N;
-    const n = STAGE_ANGLES.length;
     const twistSign = (seg: number) => {
       const tw =
-        STAGE_ANGLES[(seg + 1) % n] -
-        STAGE_ANGLES[seg % n] -
+        this.stageOf(seg + 1) -
+        this.stageOf(seg) -
         this.zoom.zoneAngle(ROUTE[seg % ROUTE.length]);
       return tw >= 0 ? 1 : -1;
     };
     const cServo = 2 * ROLL_SERVO_ZETA * ROLL_SERVO_OMEGA;
-    let a = this.alignTarget(0);
+    let a = this.alignTarget();
     let v = 0;
     const out: number[] = new Array(N);
     const servoOut: number[] = new Array(N);
@@ -1148,7 +1153,7 @@ export class BloomScene implements Scene {
               Math.sin(Math.PI * Math.min(1.0, (b - launchB) / DIVE_BEATS))
             : 0.0;
         const acc =
-          k * (servoTarget(a, this.alignTarget(d.seg)) - a) - c * v + tau;
+          k * (servoTarget(a, this.alignTarget()) - a) - c * v + tau;
         v += acc * dtB;
         a += v * dtB;
         if (lap === 3) {
@@ -1175,7 +1180,7 @@ export class BloomScene implements Scene {
   }
 
   /** Roll servo state at t: the physical roll, its square-up goal, and how engaged the servo is. */
-  rollState(t: number, seg: number): RollState {
+  rollState(t: number): RollState {
     const angle = this.cameraAlign(t);
     const N = this.servoTrack.length;
     let servo = 0;
@@ -1185,7 +1190,7 @@ export class BloomScene implements Scene {
       const f = u - Math.floor(u);
       servo = this.servoTrack[i0] + (this.servoTrack[(i0 + 1) % N] - this.servoTrack[i0]) * f;
     }
-    return { angle, target: servoTarget(angle, this.alignTarget(seg)), servo };
+    return { angle, target: servoTarget(angle, this.alignTarget()), servo };
   }
 
   cameraAngle(t: number): number {
@@ -1235,17 +1240,17 @@ export class BloomScene implements Scene {
     const beatsSinceLand = u * SEG_BEATS[seg];
     const bounce =
       allowBounce && g <= 0.0 ? landingBounce(beatsSinceLand) : 0.0;
-    const nStage = STAGE_ANGLES.length;
+    const nStage = SEG_BEATS.length;
     const prevSeg = (seg + nStage - 1) % nStage;
     const prevTarget = this.remergeZone(seg); // the zone the previous dive passed through
     const prevTwist =
-      STAGE_ANGLES[seg % nStage] -
-      STAGE_ANGLES[prevSeg] -
+      this.stageOf(seg) -
+      this.stageOf(prevSeg) -
       this.zoom.zoneAngle(prevTarget);
     const prevSign = prevTwist >= 0 ? 1 : -1;
     const nextTwist =
-      STAGE_ANGLES[(seg + 1) % nStage] -
-      STAGE_ANGLES[seg % nStage] -
+      this.stageOf(seg + 1) -
+      this.stageOf(seg) -
       this.zoom.zoneAngle(target);
     const nextSign = nextTwist >= 0 ? 1 : -1;
 
@@ -2292,7 +2297,7 @@ export class BloomScene implements Scene {
       bootReveal,
       turbulence,
       regime,
-      roll: this.rollState(t, seg),
+      roll: this.rollState(t),
       insight,
       inBoot,
       targetPull,

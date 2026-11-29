@@ -17,15 +17,22 @@ export const DIVE_BEATS = 1; // length of the wormhole dive that ends each segme
 export const BOOT_SECONDS = 4.5; // length of the cold-boot / shock re-lock envelope
 
 // ── Segments: the loop's slots, one 8-bar world each ─────────────────────────────────────────
-// beats: one 8-bar phrase each; stageAngle: the world's resting orientation (radians); insight:
-// what the analysis has worked out (0 = detect, 1 = + topology with one wrong chord, 2 = + lore;
-// used when insight is staged, see DEFAULTS.insightFull). What a world is made of and sounds like
-// comes from the zone it lands in (ZONES), not from its slot.
+// beats: one 8-bar phrase each; insight: what the analysis has worked out (0 = detect, 1 = +
+// topology with one wrong chord, 2 = + lore; used when insight is staged, see DEFAULTS.insightFull).
+// What a world is made of, sounds like and how it is canted comes from the zone it lands in, not
+// from its slot.
 export const SEGMENTS: readonly Segment[] = [
-  { beats: PHRASE_BEATS, stageAngle: 0.0, insight: 0 },
-  { beats: PHRASE_BEATS, stageAngle: 2.72, insight: 1 },
-  { beats: PHRASE_BEATS, stageAngle: -0.4, insight: 2 },
+  { beats: PHRASE_BEATS, insight: 0 },
+  { beats: PHRASE_BEATS, insight: 1 },
+  { beats: PHRASE_BEATS, insight: 2 },
 ];
+
+/**
+ * Each zone's stage cant (radians): the world entered through it rests at this orientation, and
+ * the roll servo treats it as that world's horizontal (it squares the camera to the stage, not to
+ * the screen). One per zone, all different.
+ */
+export const ZONE_STAGE_ANGLES: readonly number[] = [1.15, 0.0, -1.05, 0.6, -1.7, -0.4, 1.85, 2.72, -2.3, 2.95];
 
 // ── Zone environments: the world entered through each zone (lore in .plex/lore/) ─────────────
 // regime: the swarm's material (whorl: flight curl multiplier, sign = handedness; speed: flight
@@ -78,7 +85,6 @@ export const SEG_BOUNDS: readonly number[] = SEG_BEATS.reduce<number[]>(
 ).map((beats) => beats / LOOP_BEATS); // integer beats / LOOP_BEATS: exact, and the last is exactly 1
 /** Fraction of each segment spent resting before its dive launches. */
 export const SEG_HOLDS: readonly number[] = SEG_BEATS.map((b) => (b - DIVE_BEATS) / b);
-export const STAGE_ANGLES: readonly number[] = SEGMENTS.map((s) => s.stageAngle);
 export const INSIGHT_STAGES: readonly (0 | 1 | 2)[] = SEGMENTS.map((s) => s.insight);
 export const REGIME_SETTLE_BEATS = 2.0; // how long after landing the crossfade to the new regime ends
 // Confident wrong chords the topology insight stage may draw: pairs summing to ten, not nine.
@@ -130,7 +136,6 @@ export const CAMERA_WANDER = 0.025; // idle drift amplitude layered on the track
 export const CAMERA_FOCUS_BEATS = 2.5; // how long the focus-pull zoom takes to engage after emergence
 
 // ── Camera roll ──────────────────────────────────────────────────────────────────────────────
-export const ROLL_SERVO_STRENGTH = 0.6; // fraction of each world's cant the servo squares away
 export const ROLL_SERVO_FRAC = 0.05; // fraction of a segment after which the servo engages (until the dive)
 export const ROLL_SERVO_OMEGA = 0.9; // servo spring (rad/beat)...
 export const ROLL_SERVO_ZETA = 0.5; // ...and its damping ratio while engaged

@@ -65,8 +65,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   grows there and the swarm, camera and reticle follow as usual. Offline tables, export and tests
   follow the lore's `ROUTE`; only live frames read the itinerary.
 - **Zone environments:** what a world is made of (`regime`), sounds like (`acoustic`) and its entry
-  voice come from `ZONES` (`config.ts`) by the zone it lands in, `ZONE_DEFAULT` otherwise; the
-  segment slot keeps only geometry (`stageAngle`) and `insight`.
+  voice come from `ZONES` (`config.ts`) by the zone it lands in, `ZONE_DEFAULT` otherwise, and its
+  stage cant from `ZONE_STAGE_ANGLES`; the roll servo treats that cant as the world's horizontal
+  (`alignTarget` is 0). The segment slot keeps only `beats` and `insight`.
 - **The one deliberate exception — observation:** the overlay's drawn reticles (`renderOverlay`'s
   return, one frame late, `observationWeights` → anchor `.w`) collapse the swarm's superposition. It
   touches only where particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or

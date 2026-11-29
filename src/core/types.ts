@@ -161,8 +161,6 @@ export interface RollState {
 export interface Segment {
   /** Length in beats, ending in its dive. */
   readonly beats: number;
-  /** Resting orientation of the world's stage (radians). */
-  readonly stageAngle: number;
   /** What the analysis has worked out: 0 detect, 1 + topology, 2 + lore. */
   readonly insight: 0 | 1 | 2;
 }
