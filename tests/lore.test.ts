@@ -3,6 +3,7 @@ import { BloomScene } from "../src/core/bloom";
 import { DEMONS, GATES, ZONES, region } from "../src/core/model";
 import { parse, tx } from "../src/core/tx";
 import type { SceneFrame } from "../src/core/types";
+import { LOOP_BEATS } from "../src/config";
 
 const FRAMES = 1440;
 const sweep = (scene: BloomScene, step = 3): SceneFrame[] => {
@@ -86,20 +87,24 @@ describe("lore on screen (lore stage)", () => {
   });
 });
 
-describe("frame counter in Tic Xenotation", () => {
-  it("counts loop frames from 1 in TX, bottom-left, in every insight stage", () => {
+describe("beat counter in Tic Xenotation", () => {
+  it("counts loop beats from 1 in TX, bottom-left, in every insight stage", () => {
     const scene = new BloomScene(0);
     let seen = 0;
     for (const f of sweep(scene, 5)) {
       const op = f.texts.find((o) => o.role === "counter");
       if (!op) continue;
       seen++;
-      expect(op.text).toBe(tx(f.frameIdx + 1));
-      if (op.text) expect(parse(op.text)).toBe(f.frameIdx + 1);
+      const beat = Math.floor(f.t * LOOP_BEATS) + 1;
+      expect(op.text).toBe(tx(beat));
+      if (op.text) expect(parse(op.text)).toBe(beat);
       expect(op.anchor).toBe("left");
       expect(op.x).toBeLessThan(0.1);
       expect(op.y).toBeGreaterThan(0.9);
     }
     expect(seen).toBeGreaterThan(200);
+    // it ticks once per beat: one distinct value per beat across the loop
+    const values = new Set(sweep(scene, 1).map((f) => f.texts.find((o) => o.role === "counter")?.text));
+    expect(values.size).toBeLessThanOrEqual(LOOP_BEATS + 1);
   });
 });

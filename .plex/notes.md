@@ -54,7 +54,7 @@ crisp analysis superimposed.** Two layers, never confused:
 - What stays is lore and measurement: zone numerals, gates by cumulation (`Gt-36`), region names
   (`WARP`, `PLEX`, `TIME-CIRCUIT`), demon names in lower case (`djynxx`), mesh crossings with their
   demon (`MESH-30 8::2 nammamad`), portal-driven timeloop logs (`7 > 5 > [1]`), and the instrument's
-  frame counter in Tic Xenotation.
+  beat counter in Tic Xenotation.
 - The detector's mistakes are numogrammatic: a low-confidence zone is misread as its syzygetic
   twin (`z_3` shows up as `z_6`), and portal entries classify through `[_]` / twin / `[z]`.
 

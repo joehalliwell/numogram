@@ -89,7 +89,6 @@ import {
   SPRING_ZETA,
   STAGE_ANGLES,
   SWOOP_BEATS,
-  TARGET_FPS,
   TEXT_MEDIUM,
   TRACK_FLOOR,
   TRACK_RAMP_BEATS,
@@ -2213,9 +2212,8 @@ export class BloomScene implements Scene {
     }
 
     const timeloopText = rawTimeloop && textGate >= 0.5 ? rawTimeloop : null;
-    // The instrument's frame counter, in Tic Xenotation (frame 1 is the empty product)
-    const loopFrames = Math.round(LOOP_SECONDS * TARGET_FPS);
-    pushText(tx((((frameIdx % loopFrames) + loopFrames) % loopFrames) + 1), 0.04, 0.945, 0.016, AMBER, 1.0, "left", true, "counter");
+    // The instrument's beat counter, in Tic Xenotation (beat 1 is the empty product)
+    pushText(tx(Math.floor(t * LOOP_BEATS) + 1), 0.04, 0.945, 0.016, AMBER, 1.0, "left", true, "counter");
     if (rawTimeloop) {
       pushText(
         rawTimeloop,
