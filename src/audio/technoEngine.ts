@@ -58,6 +58,7 @@ import {
   WHALE_VIBRATO,
   REESE_BASS_DUCK,
   REESE_DUCK_RELEASE,
+  REESE_GLIDE,
   REESE_LEVEL,
   REESE_LFO_CYCLES,
   REESE_OCTAVES,
@@ -179,6 +180,7 @@ import {
   kickAt,
   microPercAt,
   reeseLevel,
+  reeseSemis,
   sonarAt,
   eyeFall,
   tchAt,
@@ -1146,7 +1148,7 @@ export class TechnoEngine {
     return { oscs, filter, duck, bassDuck, level, sources: [...oscs, lfo] };
   }
 
-  /** Ramp the single-note Reese's level and filter creep each eighth; jump/dismiss on landing. */
+  /** Ramp the Reese's level, filter creep and halfway pitch drop each eighth; jump/dismiss on landing. */
   private driveReese(time: number, beat: number, jump: boolean): void {
     const fade = reeseLevel(beat, this.stepZone);
     const fresh = !this.reese && fade !== null;
@@ -1156,18 +1158,25 @@ export class TechnoEngine {
     const [c0, c1] = REESE_CUTOFF_HZ;
     const cut = c0 * (c1 / c0) ** (0.2 + 0.8 * phraseProgress(beat));
     const { oscs, filter, level } = this.reese;
+    const semis = reeseSemis(beat, this.stepZone);
+    const hz = semis === null ? null : droneHz(beat, this.stepZone) * 2 ** (REESE_OCTAVES + semis / 12);
     if (jump) {
       level.gain.cancelScheduledValues(time);
       filter.frequency.cancelScheduledValues(time);
       level.gain.setValueAtTime(lvl, time);
       filter.frequency.setValueAtTime(cut, time);
-      if (fade !== null) {
-        const hz = droneHz(beat, this.stepZone) * 2 ** REESE_OCTAVES;
-        for (const o of oscs) o.frequency.setValueAtTime(hz, time);
+      if (hz !== null) {
+        for (const o of oscs) {
+          o.frequency.cancelScheduledValues(time);
+          o.frequency.setValueAtTime(hz, time);
+        }
       }
     } else {
       level.gain.linearRampToValueAtTime(lvl, time);
       filter.frequency.exponentialRampToValueAtTime(cut, time);
+      if (hz !== null) {
+        for (const o of oscs) o.frequency.setTargetAtTime(hz, time, REESE_GLIDE);
+      }
     }
     if (fade === null && jump) this.reese = this.dismiss(this.reese, time);
   }

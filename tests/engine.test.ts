@@ -6,7 +6,7 @@ import { deathLevel } from "../src/core/death";
 
 const STRAIGHT = zoneWhere((e) => e.straight === true);
 const SNOW = zoneWhere((e) => e.regime.snow > 0);
-import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, DEEP_SONAR_VIBRATO, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS, WHALE_BIG_VERB, WHALE_LEVEL, WHALE_OCTAVES, WHALE_SECONDS } from "../src/config";
+import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, DEEP_SONAR_VIBRATO, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, REESE_DROP_SEMIS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS, WHALE_BIG_VERB, WHALE_LEVEL, WHALE_OCTAVES, WHALE_SECONDS } from "../src/config";
 
 const EIGHTH = 30 / BPM;
 
@@ -517,6 +517,48 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     expect(dropAt - 1.0).toBeLessThan(WHALE_SECONDS * 0.45);
     // Feeds into the big reverb for a cavernous tail independent of Zone 7's tight box
     expect(createdGains.some((gn) => gn.outs.includes(bigVerb) && Math.abs(gn.gain.value - WHALE_BIG_VERB) < 1e-6)).toBe(true);
+
+    engine.dispose();
+  });
+
+  it("drops the Zone 4 Reese pitch by REESE_DROP_SEMIS at the halfway mark of the phrase", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    engine.setMuted(false);
+    expect(await engine.start(0)).toBe(true);
+
+    const eng = engine as unknown as {
+      stepZone: number | undefined;
+      driveReese: (t: number, beat: number, jump: boolean) => void;
+      reese: { oscs: Osc[] } | null;
+    };
+    eng.stepZone = 4;
+    eng.driveReese(1.0, 0, true);
+    expect(eng.reese).not.toBeNull();
+    const osc = eng.reese!.oscs[0];
+    // First half (beat 4): stays at root
+    eng.driveReese(2.0, 4, false);
+    const firstHalfHz = osc.frequency.lastTarget;
+    // Halfway mark (beat 16): drops by REESE_DROP_SEMIS
+    eng.driveReese(3.0, 16, false);
+    const secondHalfHz = osc.frequency.lastTarget;
+    expect(firstHalfHz).not.toBeNull();
+    expect(secondHalfHz).not.toBeNull();
+    expect(secondHalfHz! / firstHalfHz!).toBeCloseTo(2 ** (-REESE_DROP_SEMIS / 12), 6);
 
     engine.dispose();
   });

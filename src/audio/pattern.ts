@@ -30,6 +30,7 @@ import {
   BASS_ENV_DECAY,
   BASS_GATE,
   BPM,
+  REESE_DROP_SEMIS,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -189,10 +190,16 @@ export function breathSwell(beat: number): number {
   return Math.sin((Math.PI * segAt(beat).x) / 16) ** 2;
 }
 
-/** Single-note beating Reese fade-in in [0, 1] across a reese world, or null outside one. */
+/** Beating Reese fade-in in [0, 1] across a reese world, or null outside one. */
 export function reeseLevel(beat: number, zone = worldZone(beat)): number | null {
   if (entryVoice(beat, zone) !== "reese") return null;
   return sweepFade(beat);
+}
+
+/** Reese pitch offset (semitones from its world root): holds root through the first half, drops by REESE_DROP_SEMIS at the halfway mark. */
+export function reeseSemis(beat: number, zone = worldZone(beat)): number | null {
+  if (entryVoice(beat, zone) !== "reese") return null;
+  return phraseProgress(beat) >= 0.5 ? -REESE_DROP_SEMIS : 0;
 }
 
 /** Hydrophone sonar ping on loop sixteenth `s` in a deep world: pitch ratio, or null (never on dive). */

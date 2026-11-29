@@ -466,7 +466,9 @@ export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 
 export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
 export const ARP_RESONANCE = 10; // arp filter Q
 
-export const REESE_OCTAVES = 1; // single-note Reese root above the drone's world root (octaves)
+export const REESE_OCTAVES = 1; // Reese root above the drone's world root (octaves)
+export const REESE_DROP_SEMIS = 1; // semitones the Reese drops at the halfway mark (even when discordant against the bass)
+export const REESE_GLIDE = 0.035; // pitch-bend time constant on the Reese drop (s)
 export const REESE_LEVEL = 0.2; // Reese peak gain at full fade-in (ducked by kick)
 export const REESE_DETUNE_CENTS = [-26, -9, 9, 26] as const; // detuned sawtooth spread for slow phase-beating
 export const REESE_CUTOFF_HZ = [240, 1250] as const; // low-pass floor at rest and peak heat-haze creep (Hz)

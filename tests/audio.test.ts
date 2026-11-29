@@ -12,6 +12,7 @@ import {
   bassHz,
   bassNote,
   reeseLevel,
+  reeseSemis,
   stabMotif,
   zoneSemitones,
   entryVoice,
@@ -48,6 +49,7 @@ import {
   CHH_ENTRY_BARS,
   HAT_ENTRY_BARS,
   MICRO_ENTRY_BARS,
+  REESE_DROP_SEMIS,
   SCORE_SWARM_CUTOFF_HZ,
   SNARE_ENTRY_BARS,
 } from "../src/config";
@@ -491,6 +493,16 @@ describe("Reese rhythm: ducked against the bass", () => {
       expect(reeseDuckAt(LOOP_BEATS * 4 + 6, zone)).toBe(reeseDuckAt(6, zone));
     });
   }
+
+  it("holds root through the first half of a Reese world and drops by REESE_DROP_SEMIS at the halfway mark", () => {
+    const half = SEG_BEATS[0] / 2;
+    expect(reeseSemis(0, 4)).toBe(0);
+    expect(reeseSemis(half - 0.5, 4)).toBe(0);
+    expect(reeseSemis(half, 4)).toBe(-REESE_DROP_SEMIS);
+    expect(reeseSemis(SEG_BEATS[0] - 0.5, 4)).toBe(-REESE_DROP_SEMIS);
+    expect(reeseSemis(LOOP_BEATS + half, 4)).toBe(-REESE_DROP_SEMIS);
+    expect(reeseSemis(half, 1)).toBeNull();
+  });
 });
 
 describe("sparing non-pentatonic color", () => {
