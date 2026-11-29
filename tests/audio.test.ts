@@ -5,7 +5,18 @@ import {
   TechnoEngine,
   stepKind,
 } from "../src/audio/technoEngine";
-import { DRONE_HZ, droneDrive, duckGain, stepEvent } from "../src/audio/pattern";
+import {
+  DRONE_HZ,
+  MINOR_PENTATONIC,
+  droneDrive,
+  droneHz,
+  duckGain,
+  stepEvent,
+  worldZone,
+  zoneSemitones,
+} from "../src/audio/pattern";
+import { ROUTE } from "../src/core/droste";
+import { SYZYGIES, current } from "../src/core/model";
 import {
   BPM,
   LOOP_BEATS,
@@ -158,6 +169,46 @@ describe("G1 drone: builds through the phrase, ducked by the kick", () => {
     for (let s = 0; s < BEAT_SECONDS; s += 0.005) {
       expect(duckGain(s)).toBeGreaterThanOrEqual(prev);
       prev = duckGain(s);
+    }
+  });
+});
+
+describe("zones in G minor pentatonic: two octaves, one degree per zone", () => {
+  it("maps zones 0-9 onto two ascending octaves of the minor pentatonic", () => {
+    expect([...MINOR_PENTATONIC]).toEqual([0, 3, 5, 7, 10]);
+    const semis = Array.from({ length: 10 }, (_, z) => zoneSemitones(z));
+    expect(semis).toEqual([0, 3, 5, 7, 10, 12, 15, 17, 19, 22]);
+  });
+
+  it("spans each syzygy by as many scale degrees as its current", () => {
+    const degree = (z: number) => z; // one degree per zone
+    for (const syz of SYZYGIES) {
+      const [a, b] = syz;
+      expect(Math.abs(degree(a) - degree(b))).toBe(current(syz));
+    }
+  });
+
+  it("gives each world the zone the previous dive passed through, seam included", () => {
+    for (let i = 0; i < SEG_BEATS.length; i++) {
+      const want = ROUTE[(i + SEG_BEATS.length - 1) % SEG_BEATS.length];
+      expect(worldZone(segStarts[i])).toBe(want);
+      expect(worldZone(segStarts[i + 1] - 1e-6)).toBe(want);
+    }
+    expect(worldZone(LOOP_BEATS)).toBe(worldZone(0));
+  });
+
+  it("retunes the drone to its world's pitch class in the drone octave, only on landings", () => {
+    for (let i = 0; i < SEG_BEATS.length; i++) {
+      const z = worldZone(segStarts[i]);
+      const hz = DRONE_HZ * 2 ** (MINOR_PENTATONIC[z % 5] / 12);
+      expect(droneHz(segStarts[i] + 3)).toBeCloseTo(hz, 9);
+      expect(droneHz(segStarts[i] + 3)).toBeGreaterThanOrEqual(DRONE_HZ);
+      expect(droneHz(segStarts[i] + 3)).toBeLessThan(DRONE_HZ * 2);
+    }
+    for (let i = 0; i < SEG_BEATS.length; i++) {
+      for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.5) {
+        expect(droneHz(b)).toBe(droneHz(segStarts[i]));
+      }
     }
   });
 });

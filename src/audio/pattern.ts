@@ -10,8 +10,20 @@ import {
   PHRASE_BEATS,
   SEG_BEATS,
 } from "../config";
+import { ROUTE } from "../core/droste";
 
 export const DRONE_HZ = 440 * 2 ** (DRONE_SEMITONES / 12);
+
+/** Minor pentatonic, semitones above the root. */
+export const MINOR_PENTATONIC = [0, 3, 5, 7, 10] as const;
+
+/**
+ * Zone z is scale degree z: the ten zones fill exactly two octaves, so syzygy partners mirror
+ * about the middle and each pair spans as many degrees as its current.
+ */
+export function zoneSemitones(zone: number): number {
+  return 12 * Math.floor(zone / 5) + MINOR_PENTATONIC[zone % 5];
+}
 
 export type StepKind = "kick" | "open-hat";
 
@@ -55,6 +67,17 @@ export function stepEvent(eighthIdx: number): StepEvent {
     lift: kind === "open-hat" && Math.abs(x - launch) === 0.5,
     land: kind === "kick" && x === 0,
   };
+}
+
+/** The zone each world remerges on: the one the previous dive passed through (as the scene has it). */
+export function worldZone(beat: number): number {
+  const n = SEG_BEATS.length;
+  return ROUTE[(segAt(beat).seg + n - 1) % n];
+}
+
+/** Drone pitch: the world's zone as a pitch class in the drone octave; it retunes only on landings. */
+export function droneHz(beat: number): number {
+  return DRONE_HZ * 2 ** (MINOR_PENTATONIC[worldZone(beat) % 5] / 12);
 }
 
 /**

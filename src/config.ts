@@ -161,6 +161,15 @@ export const DRONE_RESONANCE = 3.0; // drone lowpass Q: higher = more vocal swee
 export const DUCK_DEPTH = 0.8; // fraction of the drone the kick sidechain removes at the hit
 export const DUCK_RELEASE = 0.07; // sidechain recovery time constant (s); must recover well inside a beat
 
+// ── Audio stab (the active zone's note: zone z is degree z of two octaves of minor pentatonic) ─
+export const STAB_SEMITONES = -14; // Zone 0's stab pitch, semitones from A4 (same pitch class as the drone)
+export const STAB_LEVEL = 0.22; // stab peak gain
+export const STAB_DECAY = 0.32; // stab amplitude and filter decay (s)
+export const STAB_CUTOFF_HZ = [380, 3200] as const; // stab lowpass after the pluck and at the hit
+export const STAB_ECHO_BEATS = 0.75; // dub echo time (beats)
+export const STAB_ECHO_FEEDBACK = 0.48; // echo regeneration: higher = longer tail (< 1)
+export const STAB_ECHO_TONE_HZ = 1600; // lowpass inside the echo loop: each repeat darker
+
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
   seed: 0,

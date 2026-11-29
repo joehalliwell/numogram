@@ -597,6 +597,7 @@ async function main(): Promise<void> {
       paused,
       lastFrame.signalGain,
       lastFrame.turbulence,
+      lastFrame.zoneAnchors.find((a) => a.active)?.zone ?? null,
     );
     if (aboutLink) {
       const txt = overlayLocked(lastFrame) ? lastFrame.timeloopText : null;

@@ -16,9 +16,16 @@ import {
   DUCK_RELEASE,
   LOOP_BEATS,
   LOOP_SECONDS,
+  STAB_CUTOFF_HZ,
+  STAB_DECAY,
+  STAB_ECHO_BEATS,
+  STAB_ECHO_FEEDBACK,
+  STAB_ECHO_TONE_HZ,
+  STAB_LEVEL,
+  STAB_SEMITONES,
 } from "../config";
 import { hnoise } from "../core/anim";
-import { DRONE_HZ, droneDrive, stepEvent } from "./pattern";
+import { DRONE_HZ, droneDrive, droneHz, stepEvent, zoneSemitones } from "./pattern";
 
 export { stepKind, type StepKind } from "./pattern";
 
@@ -54,6 +61,9 @@ export class TechnoEngine {
   private droneDuck: GainNode | null = null;
   private droneLevel: GainNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
+  private droneOscs: OscillatorNode[] = [];
+  private stabIn: GainNode | null = null;
+  private lastActiveZone: number | null = null;
   private timerId: number | null = null;
 
   private nextStepTime = 0;
@@ -107,6 +117,7 @@ export class TechnoEngine {
     this.masterGain = master;
     this.noiseBuf = nBuf;
     this.buildDrone(ctx, filter);
+    this.buildStabBus(ctx, filter);
     return ctx;
   }
 
@@ -121,6 +132,7 @@ export class TechnoEngine {
       o.detune.value = cents;
       o.connect(stack);
       o.start();
+      this.droneOscs.push(o);
     }
 
     const lp = ctx.createBiquadFilter();
@@ -158,6 +170,25 @@ export class TechnoEngine {
     this.droneLevel = level;
   }
 
+  /** Stab input -> dry + dub echo (feedback delay with a darkening lowpass in the loop). */
+  private buildStabBus(ctx: AudioContext, out: AudioNode): void {
+    const input = ctx.createGain();
+    input.connect(out);
+    const delay = ctx.createDelay(2);
+    delay.delayTime.value = STAB_ECHO_BEATS * BEAT_SECONDS;
+    const tone = ctx.createBiquadFilter();
+    tone.type = "lowpass";
+    tone.frequency.value = STAB_ECHO_TONE_HZ;
+    const fb = ctx.createGain();
+    fb.gain.value = STAB_ECHO_FEEDBACK;
+    input.connect(delay);
+    delay.connect(tone);
+    tone.connect(fb);
+    fb.connect(delay);
+    tone.connect(out);
+    this.stabIn = input;
+  }
+
   /** Re-anchor the drone's phrase automation at the current loop position (after a resync). */
   private resetDrone(loopSec: number): void {
     if (!this.ctx || !this.droneLevel || !this.droneFilter) return;
@@ -167,6 +198,11 @@ export class TechnoEngine {
     this.droneLevel.gain.setValueAtTime(v.level, now);
     this.droneFilter.frequency.cancelScheduledValues(now);
     this.droneFilter.frequency.setValueAtTime(v.cutoff, now);
+    const hz = droneHz(loopSec / BEAT_SECONDS);
+    for (const o of this.droneOscs) {
+      o.frequency.cancelScheduledValues(now);
+      o.frequency.setValueAtTime(hz, now);
+    }
     this.droneDuck?.gain.cancelScheduledValues(now);
     this.droneDuck?.gain.setValueAtTime(1, now);
   }
@@ -240,8 +276,16 @@ export class TechnoEngine {
     paused: boolean,
     signalGain: number,
     turbulence: number,
+    activeZone: number | null = null,
   ): void {
     this.currentTurbulence = turbulence;
+    if (activeZone !== this.lastActiveZone) {
+      this.lastActiveZone = activeZone;
+      if (activeZone !== null && this.ctx && this.isActive && !paused) {
+        // Quantised onto the next unscheduled eighth of the audio clock
+        this.triggerStab(Math.max(this.nextStepTime, this.ctx.currentTime + 0.005), activeZone);
+      }
+    }
     if (paused !== this.paused) {
       this.paused = paused;
       this.syncGain();
@@ -312,10 +356,43 @@ export class TechnoEngine {
       this.droneFilter.frequency.exponentialRampToValueAtTime(peak.cutoff, time);
       this.droneLevel.gain.setValueAtTime(v.level, time);
       this.droneFilter.frequency.setValueAtTime(v.cutoff, time);
+      for (const o of this.droneOscs) o.frequency.setValueAtTime(droneHz(beat), time); // new world, new key
       return;
     }
     this.droneLevel.gain.linearRampToValueAtTime(v.level, time);
     this.droneFilter.frequency.exponentialRampToValueAtTime(v.cutoff, time);
+  }
+
+  /** The active zone's note: a plucked saw pair with a sub, into the dub echo. */
+  private triggerStab(time: number, zone: number): void {
+    if (!this.ctx || !this.stabIn) return;
+    const ctx = this.ctx;
+    const hz = 440 * 2 ** ((STAB_SEMITONES + zoneSemitones(zone)) / 12);
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.Q.value = 4;
+    lp.frequency.setValueAtTime(STAB_CUTOFF_HZ[1], time);
+    lp.frequency.exponentialRampToValueAtTime(STAB_CUTOFF_HZ[0], time + STAB_DECAY);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(STAB_LEVEL, time + 0.004);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + STAB_DECAY);
+    const voices: [OscillatorType, number, number][] = [
+      ["sawtooth", hz, -7],
+      ["sawtooth", hz, 7],
+      ["sine", hz / 2, 0],
+    ];
+    for (const [type, f, cents] of voices) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = f;
+      o.detune.value = cents;
+      o.connect(lp);
+      o.start(time);
+      o.stop(time + STAB_DECAY + 0.02);
+    }
+    lp.connect(env);
+    env.connect(this.stabIn);
   }
 
   private triggerKick(time: number, accent = false): void {
