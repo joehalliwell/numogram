@@ -45,9 +45,9 @@ describe("teletype events: what changed between two frames", () => {
     expect(kinds(at(d.start - 1e-4), at(d.start + 1e-4))).toContain("rxLost");
     expect(kinds(at(d.end - 1e-4), at(d.end + 1e-4))).toContain("rx");
   });
-  it("mesh discarded, with its number and pair, as its label goes", () => {
+  it("mesh lost, with its number and pair, as its label goes", () => {
     const mesh = { text: "MESH-30  8::2 nammamad", x: 0, y: 0, size: 0.01, alpha: 1, anchor: "middle", halo: true, role: "mesh" } as SceneFrame["texts"][number];
-    const ev = frameEvents({ ...base, texts: [mesh] }, base, 0).find((e) => e.kind === "meshDiscarded");
+    const ev = frameEvents({ ...base, texts: [mesh] }, base, 0).find((e) => e.kind === "meshLost");
     expect(ev).toBeDefined();
     expect(ev!.fields.mesh).toBe("mesh_30 8::2");
   });

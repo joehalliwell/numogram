@@ -272,7 +272,7 @@ export const TELETYPE_TEXT = {
   refocus: "+++refocusing",
   rxLost: "+++rx lost",
   rx: "+++rx",
-  meshDiscarded: "{mesh} discarded",
+  meshLost: "{mesh} lost",
 } as const;
 export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport heights); the teletype stacks above it
 export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)

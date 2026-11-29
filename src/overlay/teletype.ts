@@ -48,7 +48,7 @@ export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number
   if (!lostBefore && lostNow) ev("rxLost");
   if (lostBefore && !lostNow) ev("rx");
   const now = meshes(f);
-  for (const m of meshes(prev)) if (!now.has(m)) ev("meshDiscarded", { mesh: m });
+  for (const m of meshes(prev)) if (!now.has(m)) ev("meshLost", { mesh: m });
   return out;
 }
 

@@ -289,7 +289,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   servo) is constant: drawn every frame at full strength, before and regardless of the lock below.
   The beat count and teletype are behind `LOG` (default on); the crosshair is always on.
 - **Teletype** (`teletype.ts`, behind `LOG`): the instrument's log, read off consecutive frames (dive,
-  landing, tracking lost/back, refocusing, rx lost/back, mesh discarded), worded by `TELETYPE_TEXT`,
+  landing, tracking lost/back, refocusing, rx lost/back, mesh lost), worded by `TELETYPE_TEXT`,
   typed out `TELETYPE_CHARS_PER_FRAME` at a time, the last `TELETYPE_LINES` stacked above the counter,
   in the log's own size and line pitch, shared with the beat counter (`LOG_SIZE`, `LOG_LINE_SPACING`):
   the one exception to the two text sizes.
