@@ -10,7 +10,6 @@ import {
   droneHz,
   bassHz,
   bassNote,
-  bassSwing,
   stabMotif,
   zoneSemitones,
   entryVoice,
@@ -199,22 +198,11 @@ describe("bass voice contract", () => {
   const notes = Array.from({ length: LOOP_SIXTEENTHS }, (_, s) => bassNote(s));
   const played = notes.flatMap((n, s) => (n ? [s] : []));
 
-  it("only slides from a note on the sixteenth before (the engine ties them)", () => {
-    for (const s of played) if (notes[s]!.slide) expect(notes[s - 1]).not.toBeNull();
-  });
-
   it("keeps velocities in (0, 1] and pitches finite and positive", () => {
     for (const s of played) {
       expect(notes[s]!.vel).toBeGreaterThan(0);
       expect(notes[s]!.vel).toBeLessThanOrEqual(1);
       expect(bassHz(s, notes[s]!.semis)).toBeGreaterThan(0);
-    }
-  });
-
-  it("never swings a sixteenth past the next one, so automation events stay in order", () => {
-    for (let s = 0; s < 16; s++) {
-      expect(bassSwing(s)).toBeGreaterThanOrEqual(0);
-      expect(bassSwing(s)).toBeLessThan(BEAT_SECONDS / 8);
     }
   });
 });

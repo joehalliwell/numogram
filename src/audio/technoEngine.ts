@@ -22,7 +22,6 @@ import {
   BASS_GATE,
   BASS_LEVEL,
   BASS_RESONANCE,
-  BASS_SLIDE,
   BASS_SUB,
   STAB_DECAY,
   ECHO_SENDS,
@@ -135,7 +134,6 @@ import {
   zoneSemitones,
   bassHz,
   bassNote,
-  bassSwing,
   segmentOf,
   arpNote,
   phraseProgress,
@@ -239,7 +237,6 @@ export class TechnoEngine {
     filter: BiquadFilterNode;
     env: GainNode;
   } | null = null;
-  private bassLastHz = 0;
   private kerchunks = 0; // seeds each landing's drag (deterministic, never the same twice running)
   private groanCurve: Float32Array<ArrayBuffer> | null = null;
   private hooverCurve: Float32Array<ArrayBuffer> | null = null;
@@ -706,7 +703,7 @@ export class TechnoEngine {
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
         const t16 = this.nextStepTime + (j * EIGHTH_SECONDS) / 2;
-        this.playBass(t16 + bassSwing(s), s);
+        this.playBass(t16, s);
         const arp = arpNote(s, this.stepZone);
         if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
         const bubble = bubbleAt(s, this.stepZone);
@@ -981,11 +978,16 @@ export class TechnoEngine {
       saw.frequency.setValueAtTime(f * 2 ** (HOOVER_FROM / 12), time + HOOVER_DECAY * HOOVER_HOLD);
       saw.frequency.exponentialRampToValueAtTime(f * 2 ** (HOOVER_TO / 12), end);
       // Pulse = saw - saw delayed by the width; the width (in s, set at the held pitch) swept by the LFO
-      const period = 1 / (f * 2 ** (HOOVER_FROM / 12));
-      const width = ctx.createDelay(0.1);
-      width.delayTime.value = 0.5 * period;
+      // The width follows the pitch sweep, so the pulse stays centred on a square all the way down
+      const p0 = 1 / (f * 2 ** (HOOVER_FROM / 12));
+      const p1 = 1 / (f * 2 ** (HOOVER_TO / 12));
+      const width = ctx.createDelay(1);
       const sweep = ctx.createGain();
-      sweep.gain.value = HOOVER_PWM_DEPTH * period;
+      for (const [param, k] of [[width.delayTime, 0.5], [sweep.gain, HOOVER_PWM_DEPTH]] as const) {
+        param.setValueAtTime(k * p0, time);
+        param.setValueAtTime(k * p0, time + HOOVER_DECAY * HOOVER_HOLD);
+        param.exponentialRampToValueAtTime(k * p1, end);
+      }
       pwm.connect(sweep);
       sweep.connect(width.delayTime);
       const inv = ctx.createGain();
@@ -1364,38 +1366,20 @@ export class TechnoEngine {
     this.bass = { saw, sub, filter, env };
   }
 
-  /**
-   * Play loop sixteenth `s` at `time`: slides glide in and stay tied (no amp or filter retrigger),
-   * a note followed by a slide holds through to it, everything else is gated short.
-   */
+  /** Play loop sixteenth `s` at `time`: a short gated pluck with a filter snap. */
   private playBass(time: number, s: number): void {
     const note = bassNote(s);
     if (!this.bass || !note) return;
     const { saw, sub, filter, env } = this.bass;
     const hz = bassHz(s, note.semis, this.stepZone);
-    if (note.slide && this.bassLastHz > 0) {
-      saw.frequency.setValueAtTime(this.bassLastHz, time);
-      saw.frequency.exponentialRampToValueAtTime(hz, time + BASS_SLIDE);
-      sub.frequency.setValueAtTime(this.bassLastHz / 2, time);
-      sub.frequency.exponentialRampToValueAtTime(hz / 2, time + BASS_SLIDE);
-    } else {
-      saw.frequency.setValueAtTime(hz, time);
-      sub.frequency.setValueAtTime(hz / 2, time);
-    }
-    this.bassLastHz = hz;
-
-    const peak = BASS_LEVEL * note.vel;
+    saw.frequency.setValueAtTime(hz, time);
+    sub.frequency.setValueAtTime(hz / 2, time);
     const [c0, c1] = BASS_CUTOFF_HZ;
     const floor = c0 * (c1 / c0) ** droneDrive(s / 4);
-    if (note.slide) {
-      env.gain.setTargetAtTime(peak, time, 0.01);
-    } else {
-      env.gain.setTargetAtTime(peak, time, 0.002);
-      filter.frequency.setValueAtTime(Math.min(18000, floor * 2 ** (BASS_ENV_OCTAVES * note.vel)), time);
-      filter.frequency.setTargetAtTime(floor, time, BASS_ENV_DECAY);
-    }
-    const sixteenth = EIGHTH_SECONDS / 2;
-    if (!bassNote(s + 1)?.slide) env.gain.setTargetAtTime(0, time + BASS_GATE * sixteenth, 0.012);
+    env.gain.setTargetAtTime(BASS_LEVEL * note.vel, time, 0.002);
+    filter.frequency.setValueAtTime(Math.min(18000, floor * 2 ** (BASS_ENV_OCTAVES * note.vel)), time);
+    filter.frequency.setTargetAtTime(floor, time, BASS_ENV_DECAY);
+    env.gain.setTargetAtTime(0, time + BASS_GATE * (EIGHTH_SECONDS / 2), 0.012);
   }
 
   /**

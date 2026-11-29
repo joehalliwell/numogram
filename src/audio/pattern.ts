@@ -1,8 +1,6 @@
 /** Pure audio score: what plays on each eighth and how hard the drone is driven, derived from the segment table. */
 
 import {
-  BASS_SWING,
-  BPM,
   DIVE_BEATS,
   DRONE_BUILD_CURVE,
   DRONE_SEMITONES,
@@ -30,7 +28,7 @@ import type { Acoustic, EntryVoice } from "../core/types";
 export const DRONE_HZ = 440 * 2 ** (DRONE_SEMITONES / 12);
 
 /** Minor pentatonic, semitones above the root. */
-export const MINOR_PENTATONIC = [0, 3, 5, 7, 10] as const;
+const MINOR_PENTATONIC = [0, 3, 5, 7, 10] as const;
 
 /**
  * Zone z is scale degree z: the ten zones fill exactly two octaves, so syzygy partners mirror
@@ -273,16 +271,15 @@ export function stabMotif(zone: number): { degree: number; at: number; vel: numb
 }
 
 // ── Bass score ───────────────────────────────────────────────────────────────────────────────
-/** One bass hit: semitones from the world's bass root, velocity, and whether it glides in (tied). */
+/** One bass hit: semitones from the world's bass root, and velocity. */
 export interface BassNote {
   readonly semis: number;
   readonly vel: number;
-  readonly slide: boolean;
 }
 
 const A = 1.0; // accent
 const N = 0.8; // plain hit (no ghosts: a machine, not a player)
-const n = (semis: number, vel = N, slide = false): BassNote => ({ semis, vel, slide });
+const n = (semis: number, vel = N): BassNote => ({ semis, vel });
 type Bar = readonly (BassNote | null)[];
 const _ = null;
 
@@ -310,11 +307,6 @@ export function bassNote(s: number): BassNote | null {
 /** Bass pitch: the world's root an octave above the drone, `semis` up from it. */
 export function bassHz(s: number, semis: number, zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4)): number {
   return droneHz(wrap(s, LOOP_BEATS * 4) / 4, zone) * 2 * 2 ** (semis / 12);
-}
-
-/** How late sixteenth `s` lands (s): the off-sixteenths drag, MPC-style. */
-export function bassSwing(s: number): number {
-  return wrap(s, 2) === 1 ? (BASS_SWING * 15) / BPM : 0; // a sixteenth is 15/BPM s
 }
 
 /** How the zone of the world playing at this beat colours the non-diegetic rhythm track. */

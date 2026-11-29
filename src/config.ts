@@ -255,8 +255,6 @@ export const STAB_MOTIF_STEP = 0.25; // spacing of the chime's notes (beats)
 export const BASS_LEVEL = 0.34; // bass peak gain (accented note)
 export const BASS_SUB = 0.45; // level of the square an octave below, relative to the saw
 export const BASS_GATE = 0.5; // note length as a fraction of a sixteenth (ties hold to the next)
-export const BASS_SLIDE = 0.045; // glide time into a slid note (s)
-export const BASS_SWING = 0; // how late the off-sixteenths land (fraction of a sixteenth); zero = machine-straight
 export const BASS_CUTOFF_HZ = [200, 700] as const; // filter floor at rest and at the phrase peak (follows the drone build)
 export const BASS_ENV_OCTAVES = 1.6; // filter envelope sweep above the floor on an accent (octaves)
 export const BASS_ENV_DECAY = 0.07; // filter envelope time constant (s): lower = snappier pluck
