@@ -48,6 +48,7 @@ import {
   KLAXON_LEVEL,
   KLAXON_OCTAVES,
   KLAXON_SECONDS,
+  KLAXON_SUB,
   KLAXON_VERB_DAMP,
   KLAXON_VERB_LOW_CUT_HZ,
   KLAXON_VERB_MIX,
@@ -634,6 +635,20 @@ export class TechnoEngine {
     presence.connect(env);
     this.route(env, "klaxon");
     env.connect(this.space.klaxonVerb);
+
+    // Sub: a clean sine an octave down, bypassing the drive and the low cut (dry only, no verb)
+    const sub = ctx.createOscillator();
+    sub.frequency.setValueAtTime((hz / 2) * 2 ** (-KLAXON_BEND / 12), time);
+    sub.frequency.exponentialRampToValueAtTime(hz / 2, time + KLAXON_SECONDS * 0.3);
+    const subEnv = ctx.createGain();
+    subEnv.gain.setValueAtTime(0.0001, time);
+    subEnv.gain.linearRampToValueAtTime(KLAXON_SUB, time + 0.01);
+    subEnv.gain.setValueAtTime(KLAXON_SUB, time + KLAXON_SECONDS * 0.8);
+    subEnv.gain.exponentialRampToValueAtTime(0.0001, time + KLAXON_SECONDS);
+    sub.connect(subEnv);
+    subEnv.connect(this.space.mixIn);
+    sub.start(time);
+    sub.stop(time + KLAXON_SECONDS + 0.02);
   }
 
   /** Crystalline arp note: sine + octave + twelfth partials, with a breath of band-passed noise. */
