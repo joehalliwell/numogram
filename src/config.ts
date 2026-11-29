@@ -416,12 +416,13 @@ export const SWEEP_HZ = [180, 7000] as const; // noise band-pass centre at landi
 export const SWEEP_Q = 4; // noise band-pass resonance: higher = more whistling
 export const SWEEP_LEVEL = 0.22; // noise level at full fade-in
 export const SWEEP_FADE_BEATS = 4; // fade-in after landing
-export const WHALE_SECONDS = 3.2; // one whale call, swell to fade (s)
-export const WHALE_OCTAVES = 2; // its pitch above the drone's world root (octaves)
-export const WHALE_LEVEL = 0.32; // its peak gain into the vowel formant (higher = cuts further through the groove)
+export const WHALE_SECONDS = 5.2; // one whale call, swell to fade (s)
+export const WHALE_OCTAVES = 1; // its pitch above the drone's world root (octaves)
+export const WHALE_LEVEL = 0.36; // its peak gain into the vowel formant (higher = cuts further through the groove)
 export const WHALE_GLIDE_SEMIS = 5; // how far the moan rises above its pitch, and half that it sags below at the end
 export const WHALE_VIBRATO = [4.5, 22] as const; // its slow vibrato: rate (Hz) and depth (cents)
-export const WHALE_FORMANT_HZ = [380, 1450] as const; // the vowel band it opens through ("ooo" to "aaa" and back)
+export const WHALE_FORMANT_HZ = [260, 880] as const; // the vowel band it opens through ("ooo" to "aaa" and back)
+export const WHALE_BIG_VERB = 0.85; // the whale's send into the big reverb (BIG_VERB_SECONDS): higher = more cavernous
 export const BIG_VERB_SECONDS = 7; // the big reverb (landing ker-chunk, the smash; whatever the world's room): decay to -60 dB (s)...
 export const BIG_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
 export const BIG_VERB_MIX = 0.9; // ...send level...
@@ -532,8 +533,8 @@ export const VOICE_BUS = {
   sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone", smash: "zone", whale: "zone",
   kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05, smash: 0.8, whale: 0.6 } as const; // zone voices' room sends, scaled by the world's roomMix
-export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3, smash: 0.6, whale: 0.35 } as const; // zone voices' sends into the world's dub echo
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05, smash: 0.8, whale: 1.0 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3, smash: 0.6, whale: 0.5 } as const; // zone voices' sends into the world's dub echo
 export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND } as const; // rhythm track's sends into its own dub echo
 export const SCORE_SWARM_CUTOFF_HZ = [180, 18500] as const; // music (score) bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)

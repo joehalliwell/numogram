@@ -49,6 +49,7 @@ import {
   REESE_CUTOFF_HZ,
   REESE_DETUNE_CENTS,
   REESE_DRIVE,
+  WHALE_BIG_VERB,
   WHALE_FORMANT_HZ,
   WHALE_GLIDE_SEMIS,
   WHALE_LEVEL,
@@ -1683,29 +1684,29 @@ export class TechnoEngine {
     vib.frequency.value = WHALE_VIBRATO[0];
     const vibDepth = ctx.createGain();
     vibDepth.gain.setValueAtTime(0, time);
-    vibDepth.gain.linearRampToValueAtTime(WHALE_VIBRATO[1], time + 0.5 * T); // the vibrato blooms
+    vibDepth.gain.linearRampToValueAtTime(WHALE_VIBRATO[1], time + 0.35 * T); // the vibrato blooms
     vib.connect(vibDepth);
     const formant = ctx.createBiquadFilter();
     formant.type = "bandpass";
-    formant.Q.value = 1.8;
+    formant.Q.value = 1.6;
     formant.frequency.setValueAtTime(WHALE_FORMANT_HZ[0], time);
-    formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[1], time + 0.4 * T);
+    formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[1], time + 0.24 * T);
     formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[0], time + T);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(WHALE_LEVEL, time + 0.22 * T);
-    env.gain.setValueAtTime(WHALE_LEVEL, time + 0.62 * T);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + T);
+    env.gain.linearRampToValueAtTime(WHALE_LEVEL, time + 0.14 * T);
+    env.gain.exponentialRampToValueAtTime(WHALE_LEVEL * 0.25, time + 0.34 * T); // tuck into the mix early
+    env.gain.exponentialRampToValueAtTime(0.0001, time + T); // then tail out slowly
     for (const [type, mult, cents, lvl] of [
-      ["sawtooth", 1, -7, 0.9],
-      ["sawtooth", 1, 7, 0.9],
+      ["sawtooth", 1, -7, 1.0],
+      ["sawtooth", 1, 7, 1.0],
       ["sine", 2, 0, 0.7],
     ] as [OscillatorType, number, number, number][]) {
       const o = ctx.createOscillator();
       o.type = type;
       o.detune.value = cents;
       o.frequency.setValueAtTime(bend(-2) * mult, time);
-      o.frequency.exponentialRampToValueAtTime(bend(g) * mult, time + 0.4 * T);
+      o.frequency.exponentialRampToValueAtTime(bend(g) * mult, time + 0.24 * T);
       o.frequency.exponentialRampToValueAtTime(bend(-g / 2) * mult, time + T);
       vibDepth.connect(o.detune);
       const og = ctx.createGain();
@@ -1717,6 +1718,11 @@ export class TechnoEngine {
     }
     formant.connect(env);
     this.route(env, "whale");
+    // Feed the big cavern reverb too so the whale blooms beyond Zone 7's tight box
+    const big = ctx.createGain();
+    big.gain.value = WHALE_BIG_VERB;
+    env.connect(big);
+    big.connect(this.space.bigVerb);
     vib.start(time);
     vib.stop(time + T + 0.05);
   }
