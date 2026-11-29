@@ -214,8 +214,8 @@ export const SNARE_BODY = 0.55; // body level relative to the crack
 // ── Audio stab (the active zone's note: zone z is degree z of two octaves of minor pentatonic) ─
 export const STAB_SEMITONES = 10; // Zone 0's motif pitch, semitones from A4 (same pitch class as the drone, high up)
 export const STAB_LEVEL = 0.05; // motif chime peak gain (a piezo square: loud for its level)
-export const STAB_DECAY = 0.16; // each chime note's length (s): a flat gate, like a piezo beeper
-export const STAB_MOTIF_STEP = 0.5; // spacing of the chime's notes (beats)
+export const STAB_DECAY = 0.08; // each chime note's length (s): a flat gate, like a piezo beeper
+export const STAB_MOTIF_STEP = 0.25; // spacing of the chime's notes (beats)
 // ── Audio bass (mono saw + square sub, resonant lowpass; the score lives in audio/pattern.ts) ─
 export const BASS_LEVEL = 0.34; // bass peak gain (accented note)
 export const BASS_SUB = 0.45; // level of the square an octave below, relative to the saw
