@@ -46,6 +46,18 @@ export const REGIMES: readonly Regime[] = [
 ];
 export const REGIME_SETTLE_BEATS = 2.0;
 
+// ── Analysis insight (what the AI has worked out by each segment; resets at the seam) ────────────
+// 0 = detect (reticles + readouts), 1 = + topology (syzygies, currents, one wrong chord), 2 = + lore
+// (gates, demons, mesh crossings; the wrong chord withdrawn). [2, 2, 2] restores the full overlay.
+export const INSIGHT_STAGES = [0, 1, 2] as const;
+// Confident wrong chords the topology stage may draw: pairs summing to ten, not nine.
+export const WRONG_CHORDS = [
+  [1, 9],
+  [2, 8],
+  [3, 7],
+  [4, 6],
+] as const;
+
 // ── Landing, emergence & acquisition ─────────────────────────────────────────────────────────
 export const EXPAND_START = 0.5; // unfurl begins as the black quench lifts...
 export const EXPAND_BEATS = 2.5; // ...and the forms are fully open by mid Bar 1

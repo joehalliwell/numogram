@@ -66,6 +66,7 @@ import {
   FOCUS_ENGAGE_BEATS,
   FORM_LAG,
   HANDOVER_BEATS,
+  INSIGHT_STAGES,
   LANDING_KICK,
   LOOP_BEATS,
   LOOP_SECONDS,
@@ -90,6 +91,7 @@ import {
   TRACK_FLOOR,
   TRACK_RAMP_BEATS,
   TRACK_RAMP_START,
+  WRONG_CHORDS,
 } from "../config";
 
 // Peripheral outer vertices of the stamp for clean, non-overlapping recursive tree branching
@@ -683,6 +685,8 @@ export class BloomScene implements Scene {
   public gainFlicker: boolean;
   /** Photosensitivity gate for every 1-frame white flash (boot, shock relock, dive landing); default off. */
   public whiteFlash: boolean;
+  /** Analysis insight stage per segment (INSIGHT_STAGES; [2, 2, 2] = full overlay throughout). */
+  public insightStages: readonly number[] = INSIGHT_STAGES;
 
   private cachedAspect = -1;
   private lay!: Layout;
@@ -1421,6 +1425,7 @@ export class BloomScene implements Scene {
     const crossingProg = rawProg * rawProg * (3 - 2 * rawProg);
     const stage = this.stagePose(seg, g);
     const allowBounce = !(coldBoot && loopCount === 0 && seg === 0);
+    const insight = this.insightStages[seg] ?? 2;
     // Independent camera transform: post-swarm cam keeps scale = 1.0 (constant particle size!),
     // while sceneZoom magnifies the chamber-space geometry around zoomPivot (higher real resolution on zoom-in!).
     const { cam, sceneZoom, zoomPivot } = this.camera(
@@ -1618,6 +1623,7 @@ export class BloomScene implements Scene {
         alpha: finalAlpha,
         anchor,
         halo,
+        role,
       });
     };
 
@@ -1709,7 +1715,7 @@ export class BloomScene implements Scene {
         zoneScreenR,
       });
 
-      if (detail > 0) {
+      if (detail > 0 && insight >= 2) {
         for (const [n, path] of this.lay.gates) {
           const [bx, by] = TScreen.pt(path.at(0.5));
           const br = this.lay.r * 0.42 * sigma;
@@ -1727,7 +1733,7 @@ export class BloomScene implements Scene {
         }
       }
 
-      if (detail > 0 && crossingEnv > 0) {
+      if (detail > 0 && crossingEnv > 0 && insight >= 2) {
         const path = this.demonPaths[phaseK];
         const [mx, my] = TScreen.pt(path.at(0.5));
         if (crossing.syzygetic && crossing.name) {
@@ -1850,11 +1856,10 @@ export class BloomScene implements Scene {
         }
       }
 
-      if (depth === 0 && sigma > 0.35 && alpha > 0.45 && textGate > 0.01) {
+      if (depth === 0 && sigma > 0.35 && alpha > 0.45 && textGate > 0.01 && insight >= 1) {
         const edgeAlpha = alpha * textGate;
         const trim = this.lay.r * 1.08;
-        for (const s of SYZYGIES) {
-          const [a, b] = s;
+        const chord = (a: number, b: number): Vec2[] => {
           const pa = this.lay.pos[a];
           const pb = this.lay.pos[b];
           const dx = pb[0] - pa[0];
@@ -1863,10 +1868,26 @@ export class BloomScene implements Scene {
           const tTrim = Math.min(0.42, trim / dist);
           const p0: Vec2 = [pa[0] + dx * tTrim, pa[1] + dy * tTrim];
           const p1: Vec2 = [pb[0] - dx * tTrim, pb[1] - dy * tTrim];
+          return [TScreen.pt(p0), TScreen.pt(p1)];
+        };
+        if (insight === 1) {
+          // The topology stage is confidently wrong once: it pairs to ten, not nine
+          const wi = Math.floor(hnoise(this.seed, 913) * WRONG_CHORDS.length) % WRONG_CHORDS.length;
+          const [wa, wb] = WRONG_CHORDS[wi];
+          graphEdges.push({
+            kind: "syzygy",
+            zones: [wa, wb],
+            pts: chord(wa, wb),
+            alpha: edgeAlpha,
+            hypothesis: true,
+          });
+        }
+        for (const s of SYZYGIES) {
+          const [a, b] = s;
           graphEdges.push({
             kind: "syzygy",
             zones: [a, b],
-            pts: [TScreen.pt(p0), TScreen.pt(p1)],
+            pts: chord(a, b),
             alpha: edgeAlpha,
           });
 
@@ -2191,6 +2212,7 @@ export class BloomScene implements Scene {
       bootReveal,
       turbulence,
       regime,
+      insight,
       inBoot,
       targetPull,
       wormhole,

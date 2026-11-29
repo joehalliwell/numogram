@@ -19,6 +19,7 @@ import {
   CAMERA_R_MEAS,
   CHAMBER_OVERSCAN,
   DEFAULTS,
+  INSIGHT_STAGES,
   LOOP_SECONDS,
   TARGET_FPS,
 } from "./config";
@@ -97,6 +98,7 @@ async function main(): Promise<void> {
   );
   const initialFlicker = params.get("flicker") === "1" || params.get("flicker") === "true";
   const initialFlash = params.get("flash") === "1" || params.get("flash") === "true";
+  const initialInsightFull = params.get("insight") === "full";
 
   const config: SwarmConfig = {
     seed: initialSeed,
@@ -113,7 +115,13 @@ async function main(): Promise<void> {
   let loopCount = 0;
   let relockSec: number | undefined = undefined;
   let relockNonce = 0;
-  let scene = new BloomScene(config.seed, gainFlicker, whiteFlash);
+  let insightFull = initialInsightFull;
+  const makeScene = (seed: number): BloomScene => {
+    const sc = new BloomScene(seed, gainFlicker, whiteFlash);
+    if (insightFull) sc.insightStages = [2, 2, 2];
+    return sc;
+  };
+  let scene = makeScene(config.seed);
   let sceneRenderer!: WebGpuSceneRenderer;
   let swarm!: WebGpuSwarmEngine;
   let block = 2;
@@ -212,6 +220,7 @@ async function main(): Promise<void> {
       densityScale,
       gainFlicker,
       whiteFlash,
+      insightFull,
       exportRes: "viewport",
     },
     {
@@ -224,6 +233,11 @@ async function main(): Promise<void> {
         gainFlicker = !gainFlicker;
         scene.gainFlicker = gainFlicker;
         return gainFlicker;
+      },
+      onToggleInsight: () => {
+        insightFull = !insightFull;
+        scene.insightStages = insightFull ? [2, 2, 2] : INSIGHT_STAGES;
+        return insightFull;
       },
       onToggleWhiteFlash: () => {
         whiteFlash = !whiteFlash;
@@ -239,7 +253,7 @@ async function main(): Promise<void> {
         let needsReset = false;
         if (partial.seed !== undefined && partial.seed !== config.seed) {
           config.seed = partial.seed;
-          scene = new BloomScene(config.seed, gainFlicker, whiteFlash);
+          scene = makeScene(config.seed);
           loopCount = 0;
           needsRebuild = true;
         }
@@ -331,7 +345,7 @@ async function main(): Promise<void> {
     },
     setSeed(seed: number) {
       config.seed = seed;
-      scene = new BloomScene(seed, gainFlicker, whiteFlash);
+      scene = makeScene(seed);
       rebuildPipeline();
     },
     setTransport(transport: TransportKind) {

@@ -35,6 +35,7 @@ export interface TextOp {
   readonly alpha: number;
   readonly anchor: TextAnchor;
   readonly halo: boolean;
+  readonly role?: TextRole;
 }
 
 export interface ZoneAnchor {
@@ -115,6 +116,8 @@ export interface GraphEdgeOverlay {
   readonly zones: readonly number[];
   readonly pts: readonly Vec2[];
   readonly alpha: number;
+  /** A confident wrong hypothesis the analysis draws (and later withdraws). */
+  readonly hypothesis?: boolean;
 }
 
 export interface TargetPull {
@@ -156,6 +159,8 @@ export interface SceneFrame {
   readonly bootReveal: number;
   readonly turbulence: number;
   readonly regime: Regime;
+  /** Analysis insight stage (INSIGHT_STAGES): 0 detect, 1 topology, 2 lore. */
+  readonly insight: number;
   readonly inBoot: boolean;
   readonly targetPull: TargetPull | null;
   readonly wormhole: WormholeFlow | null;

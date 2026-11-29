@@ -360,6 +360,7 @@ describe("bloom garden and scene", () => {
 
   it("drives timeloop construction from portal crossings ([?] before first dive, closes on return)", () => {
     const scene = new BloomScene(1);
+    scene.insightStages = [2, 2, 2]; // lore & topology throughout (staging: insight.test.ts)
     const getHud = (t: number, k: number, loopCount = 0, coldBoot = false) =>
       scene
         .buildFrame(t, k, 16 / 9, loopCount, coldBoot)
@@ -493,6 +494,7 @@ describe("bloom garden and scene", () => {
     }
 
     const scene = new BloomScene(0, true);
+    scene.insightStages = [2, 2, 2]; // topology & lore gating by boot (staging: insight.test.ts)
     // Pure black display at frame 0 during cold boot (signalGain=0, bootReveal=0, no overlay),
     // while underlying scene priority stays alive so pre-settled particles stay structured.
     expect(bootGain(0, 0)).toBe(0);
@@ -611,7 +613,8 @@ describe("bloom garden and scene", () => {
           const f = scene.buildFrame(t, step + 10, aspect, 1, false);
           // Must stay strictly within GPU MAX_ANCHORS (32) — only depth-0 wholes emit anchors/edges
           expect(f.zoneAnchors.length).toBeLessThanOrEqual(20);
-          expect(f.graphEdges.length).toBeLessThanOrEqual(20);
+          expect(f.graphEdges.filter((e) => !e.hypothesis).length).toBeLessThanOrEqual(20);
+          expect(f.graphEdges.filter((e) => e.hypothesis).length).toBeLessThanOrEqual(2);
           // Simulate ideal lock (high resolved, zero flying) to verify geometric handoff has zero gap
           const telemetryZones = f.zoneAnchors.slice(0, 32).map((anchor) => ({
             anchor,
@@ -699,6 +702,7 @@ describe("bloom garden and scene", () => {
 
   it("emits complete demon and MESH labels immediately without typing-out prefixes", () => {
     const scene = new BloomScene(0);
+    scene.insightStages = [2, 2, 2];
     let checkedDemon = false;
     let checkedMesh = false;
     const phases = scene.schedule.crossings.length;
