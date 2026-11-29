@@ -373,12 +373,13 @@ export const BIG_VERB_LOW_CUT_HZ = 110; // ...and the high-pass on its return (k
 export const KERCHUNK_LEVEL = 0.6; // overall peak gain
 // ── Smash: an explosion bringing a new universe into being, on a landing out of a snow world ──
 // (scaled by its snow): a sub boom, a blast of noise rolling away, and a cymbal shimmer swelling out of it
-export const SMASH_LEVEL = 0.3; // overall peak gain
+export const SMASH_LEVEL = 0.45; // overall peak gain
 export const SMASH_SECONDS = 3.5; // shimmer ring-out to silence (s): longer = a slower-forming universe
 export const SMASH_PITCH = 0.85; // shimmer metal pitch as a multiple of the hi-hat's: lower = bigger
-export const SMASH_BOOM_HZ = [110, 28] as const; // the boom's pitch drop, start and end (Hz)
-export const SMASH_BOOM_SECONDS = 2.2; // the boom's decay (s)
-export const SMASH_BLAST_HZ = [9000, 250] as const; // the blast's low-pass sweep as the shockwave rolls away (Hz)
+export const SMASH_BOOM_HZ = [85, 22] as const; // the boom's pitch drop, start and end (Hz); it punches in from above the start
+export const SMASH_BOOM_SECONDS = 3.2; // the boom's decay (s)
+export const SMASH_BOOM_LEVEL = 2.2; // the boom against the blast and shimmer: higher = bassier
+export const SMASH_BLAST_HZ = [9000, 160] as const; // the blast's low-pass sweep as the shockwave rolls away (Hz)
 export const SMASH_BLAST_SECONDS = 1.6; // the blast's decay (s)
 export const KERCHUNK_DRAG_EIGHTHS = 2; // the strain starts this many eighths before landing (through the dive)
 export const KERCHUNK_KER_EIGHTHS = 1; // the 'ker' (the mechanism catching) this many eighths before landing (<= KERCHUNK_DRAG_EIGHTHS)

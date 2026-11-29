@@ -131,6 +131,7 @@ import {
   SMASH_BLAST_HZ,
   SMASH_BLAST_SECONDS,
   SMASH_BOOM_HZ,
+  SMASH_BOOM_LEVEL,
   SMASH_BOOM_SECONDS,
   SMASH_LEVEL,
   SMASH_PITCH,
@@ -291,6 +292,7 @@ export class TechnoEngine {
   private openHatEnv: GainNode | null = null; // ringing open hat, choked by closed hi-hat hits
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private smashCurve: Float32Array<ArrayBuffer> | null = null;
+  private smashBlastCurve: Float32Array<ArrayBuffer> | null = null;
   // Zone voices: built when their world starts, stopped and dropped on the landing out of it
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private reese: {
@@ -2211,13 +2213,15 @@ export class TechnoEngine {
     const boomT = SMASH_BOOM_SECONDS;
     const boom = ctx.createOscillator();
     boom.type = "sine";
-    boom.frequency.setValueAtTime(SMASH_BOOM_HZ[0], time);
+    // a kick-like punch (a fast drop from well above) into the long sub fall
+    boom.frequency.setValueAtTime(SMASH_BOOM_HZ[0] * 3, time);
+    boom.frequency.exponentialRampToValueAtTime(SMASH_BOOM_HZ[0], time + 0.045);
     boom.frequency.exponentialRampToValueAtTime(SMASH_BOOM_HZ[1], time + 0.6 * boomT);
     const boomDrive = ctx.createWaveShaper();
     boomDrive.curve = (this.smashCurve ??= makeDriveCurve(6));
     const boomEnv = ctx.createGain();
     boomEnv.gain.setValueAtTime(0.0001, time);
-    boomEnv.gain.linearRampToValueAtTime(1.4, time + 0.006);
+    boomEnv.gain.linearRampToValueAtTime(SMASH_BOOM_LEVEL, time + 0.004);
     boomEnv.gain.exponentialRampToValueAtTime(0.0001, time + boomT);
     boom.connect(boomDrive);
     boomDrive.connect(boomEnv);
@@ -2240,8 +2244,11 @@ export class TechnoEngine {
     blastEnv.gain.linearRampToValueAtTime(1.0, time + 0.004);
     blastEnv.gain.exponentialRampToValueAtTime(0.25, time + 0.3 * blastT);
     blastEnv.gain.exponentialRampToValueAtTime(0.0001, time + blastT);
+    const blastDrive = ctx.createWaveShaper();
+    blastDrive.curve = (this.smashBlastCurve ??= makeDriveCurve(5));
     blast.connect(blastLp);
-    blastLp.connect(blastEnv);
+    blastLp.connect(blastDrive);
+    blastDrive.connect(blastEnv);
     blastEnv.connect(out);
     blast.start(time);
     blast.stop(time + blastT + 0.05);
