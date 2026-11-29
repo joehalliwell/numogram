@@ -324,13 +324,18 @@ describe("per-zone kick, skittering closed HH, micro-percussion and dub chords",
   const inDive = (beat: number) =>
     segStarts.some((s, i) => i > 0 && beat >= s - DIVE_BEATS && beat < s);
 
-  it("kickAt always accents landings and dive launches across all ten zones, and wraps cleanly", () => {
+  it("kickAt stays strictly 4-on-the-floor whenever present, always accents landings and launches, and wraps cleanly", () => {
     for (let z = 0; z < 10; z++) {
       for (let i = 0; i < SEG_BEATS.length; i++) {
         const landS = segStarts[i] * 4;
         const launchS = (segStarts[i] + SEG_BEATS[i] - DIVE_BEATS) * 4;
         expect(kickAt(landS, z)?.accent).toBe(true);
         expect(kickAt(launchS, z)?.accent).toBe(true);
+      }
+      for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
+        if (s % 4 !== 0) {
+          expect(kickAt(s, z)).toBeNull();
+        }
       }
       for (const s of [0, 7, 33, 95]) {
         expect(kickAt(LOOP_SIXTEENTHS + s, z)).toEqual(kickAt(s, z));

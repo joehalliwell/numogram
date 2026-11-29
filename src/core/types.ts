@@ -173,8 +173,8 @@ export interface Segment {
 
 /** Per-zone rhythmic subtraction profile (see ZONES in config.ts). */
 export interface GrooveProfile {
-  /** Kick pattern mode: straight 4/4, broken 808 electro, syncopated pickup, half-time, sparse heartbeat, or signal dropouts. */
-  readonly kick: "four" | "electro" | "pickup" | "half" | "sparse" | "dropout";
+  /** Kick presence: straight 4-on-the-floor, dropped out mid-world (none), or 4/4 signal dropouts. */
+  readonly kick: "four" | "none" | "dropout";
   /** Bass pattern mode: rolling electro, staccato syncopated, deep sustained sub, half-time sub, or sparse dropouts. */
   readonly bass: "roll" | "staccato" | "sub" | "half" | "dropout";
   /** Whether the sparse skittering closed hi-hat plays in this zone. */
@@ -231,6 +231,8 @@ export interface SceneFrame {
   readonly aspect: number;
   readonly flicker: number;
   readonly signalGain: number;
+  /** Kick-locked swarm perturbation impulse on kick onset frames (0 outside kick frames or with flicker off). */
+  readonly kickImpulse: number;
   readonly bootReveal: number;
   readonly turbulence: number;
   readonly regime: Regime;

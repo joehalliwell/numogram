@@ -111,43 +111,25 @@ export function droneHz(beat: number, zone = worldZone(beat)): number {
 }
 
 /**
- * Per-zone kick hit on loop sixteenth `s`: always accents landings (Bar 1 Beat 1) and dive launches
- * (Bar 8 Beat 4) across every zone so drops stay locked; shapes the body of the phrase by zone.
+ * Per-zone kick hit on loop sixteenth `s`: strictly 4-on-the-floor whenever present, and always
+ * accents landings (Bar 1 Beat 1) and dive launches (Bar 8 Beat 4) across every zone.
  */
 export function kickAt(
   s: number,
   zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
 ): { accent: boolean; vel: number } | null {
   const i = wrap(s, LOOP_SIXTEENTHS);
+  if (i % 4 !== 0) return null;
   const { seg, x } = segAt(i / 4);
   const launch = SEG_BEATS[seg] - DIVE_BEATS;
   if (x === 0 || x === launch) return { accent: true, vel: 1 };
-  const step = Math.round(x * 4);
-  const inBar = step % 16;
-  const bar = Math.floor(step / 16);
   switch (envOf(zone).groove.kick) {
     case "four":
-      return inBar % 4 === 0 ? { accent: false, vel: 1 } : null;
-    case "electro":
-      if (inBar === 0) return { accent: false, vel: 1 };
-      if (inBar === 6) return { accent: false, vel: 0.92 };
-      if (inBar === 12) return { accent: false, vel: 0.95 };
-      if (inBar === 14 && bar % 2 === 1) return { accent: false, vel: 0.74 };
-      return null;
-    case "pickup":
-      if (inBar % 4 === 0) return { accent: false, vel: 1 };
-      if (inBar === 14 && bar % 2 === 1) return { accent: false, vel: 0.72 };
-      return null;
-    case "half":
-      if (inBar === 0) return { accent: false, vel: 0.88 };
-      if (inBar === 10) return { accent: false, vel: 0.72 };
-      return null;
-    case "sparse":
-      if (inBar === 0) return { accent: false, vel: 0.85 };
-      if (inBar === 3 && bar % 2 === 1) return { accent: false, vel: 0.52 };
+      return { accent: false, vel: 1 };
+    case "none":
       return null;
     case "dropout":
-      return inBar % 4 === 0 && hnoise(0x001d, i) > 0.42 ? { accent: false, vel: 0.72 } : null;
+      return hnoise(0x001d, i) > 0.42 ? { accent: false, vel: 0.72 } : null;
   }
 }
 

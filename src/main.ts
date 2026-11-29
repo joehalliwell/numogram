@@ -626,6 +626,7 @@ async function main(): Promise<void> {
         // Tighten particle lock as crisis intensifies so recursive branches crystallize sharply instead of blowing into noise
         loseRateScale: 0.42 * (1.0 - 0.72 * Math.min(1.0, lastFrame.turbulence)),
         signalGain: lastFrame.signalGain,
+        kickImpulse: lastFrame.kickImpulse,
         bootReveal: lastFrame.bootReveal,
         targetPull: lastFrame.targetPull,
         wormhole: lastFrame.wormhole,

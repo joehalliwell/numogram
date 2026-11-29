@@ -421,30 +421,52 @@ export function shockGain(
 }
 
 /**
- * Non-random visual gain pump locked to the zone's kick pattern, modulated by a slow cosine LFO
- * of KICK_PUMP_BARS bars starting at exact zero on Beat 1 (globalBeats = 0).
+ * Elapsed beats and velocity of the most recent kick hit at `loopBeat` in `zone`, looking back up
+ * to one bar on the 16th grid (null if no kick fired in the last bar).
  */
-export function kickPump(globalBeats: number, loopBeat: number, zone: number): number {
-  const periodBeats = KICK_PUMP_BARS * 4;
-  const lfo = 0.5 * (1 - Math.cos((2 * Math.PI * Math.max(0, globalBeats)) / periodBeats));
-  if (lfo <= 1e-9) return 1.0;
+function recentKick(loopBeat: number, zone: number): { dtBeats: number; vel: number } | null {
   const loopSixteenths = LOOP_BEATS * 4;
   const pos16 = (((loopBeat * 4) % loopSixteenths) + loopSixteenths) % loopSixteenths;
   const curStep = Math.floor(pos16);
   const fracStep = pos16 - curStep;
-  let dtBeats = Infinity;
-  let vel = 1;
   for (let back = 0; back < 16; back++) {
     const hit = kickAt(curStep - back, zone);
     if (hit) {
-      dtBeats = (back + fracStep) / 4;
-      vel = hit.vel;
-      break;
+      return { dtBeats: (back + fracStep) / 4, vel: hit.vel };
     }
   }
-  const dtSec = dtBeats * (60 / BPM);
-  const env = Number.isFinite(dtSec) ? Math.exp(-dtSec / KICK_PUMP_DECAY) * vel : 0;
+  return null;
+}
+
+/** Slow cosine LFO of KICK_PUMP_BARS bars starting at exact zero on Beat 1 (globalBeats = 0). */
+function kickPumpLfo(globalBeats: number): number {
+  const periodBeats = KICK_PUMP_BARS * 4;
+  return 0.5 * (1 - Math.cos((2 * Math.PI * Math.max(0, globalBeats)) / periodBeats));
+}
+
+/**
+ * Non-random visual gain pump locked to the zone's kick pattern, modulated by a slow cosine LFO
+ * of KICK_PUMP_BARS bars starting at exact zero on Beat 1 (globalBeats = 0).
+ */
+export function kickPump(globalBeats: number, loopBeat: number, zone: number): number {
+  const lfo = kickPumpLfo(globalBeats);
+  if (lfo <= 1e-9) return 1.0;
+  const hit = recentKick(loopBeat, zone);
+  const env = hit ? Math.exp((-hit.dtBeats * (60 / BPM)) / KICK_PUMP_DECAY) * hit.vel : 0;
   return 1 + lfo * (KICK_PUMP_BOOST * env - KICK_PUMP_DIP * (1 - env));
+}
+
+/**
+ * Kick onset impulse in [0, 1] for perturbing the particle swarm on the exact frame a kick hits,
+ * scaled by the same KICK_PUMP_BARS LFO (0 at globalBeats = 0 and between kicks).
+ */
+export function kickImpulse(globalBeats: number, loopBeat: number, zone: number): number {
+  const lfo = kickPumpLfo(globalBeats);
+  if (lfo <= 1e-9) return 0;
+  const hit = recentKick(loopBeat, zone);
+  if (!hit) return 0;
+  const frameBeats = (BPM / 60) / FPS;
+  return hit.dtBeats < frameBeats ? lfo * hit.vel : 0;
 }
 
 export interface Sprout {
@@ -2310,9 +2332,14 @@ export class BloomScene implements Scene {
     const crisis = g > 0.0 ? 1.0 + 0.35 * g : pre;
     const turbulence = crisis * crisis * (1.45 + 0.15 * (seg % ROUTE.length));
     const globalBeats = Math.max(0, loopCount) * LOOP_BEATS + t * LOOP_BEATS;
+    const worldZ = this.worldZoneOfSeg(seg);
     const pump = this.gainFlicker
-      ? kickPump(globalBeats, t * LOOP_BEATS, this.worldZoneOfSeg(seg))
+      ? kickPump(globalBeats, t * LOOP_BEATS, worldZ)
       : 1.0;
+    const kickImp =
+      this.gainFlicker && !inBoot && g <= 0.0
+        ? kickImpulse(globalBeats, t * LOOP_BEATS, worldZ)
+        : 0.0;
     const climaxG = climaxGain(
       beatsToLaunch,
       u * SEG_BEATS[seg],
@@ -2341,6 +2368,7 @@ export class BloomScene implements Scene {
       aspect,
       flicker,
       signalGain,
+      kickImpulse: kickImp,
       bootReveal,
       turbulence,
       regime,

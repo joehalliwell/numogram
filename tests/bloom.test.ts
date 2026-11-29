@@ -9,6 +9,7 @@ import {
   bootGain,
   climaxGain,
   diveCurve,
+  kickImpulse,
   kickPump,
   landingBounce,
   precursorEnv,
@@ -608,6 +609,24 @@ describe("bloom garden and scene", () => {
     expect(midBeat).toBeLessThan(onKick);
     expect(lateBeat).toBeLessThan(midBeat);
     expect(lateBeat).toBeLessThan(1.0);
+  });
+
+  it("kickImpulse fires only on kick onset frames, tracks the 32-bar LFO, and is gated by gainFlicker", () => {
+    const periodBeats = KICK_PUMP_BARS * 4;
+    expect(kickImpulse(0, 0, 1)).toBe(0);
+    expect(kickImpulse(periodBeats, 0, 1)).toBe(0);
+    const half = periodBeats / 2;
+    expect(kickImpulse(half, 8, 1)).toBeGreaterThan(0.9);
+    expect(kickImpulse(half + 0.5, 8.5, 1)).toBe(0);
+    expect(kickImpulse(half, 8, 6)).toBe(0); // Zone 6 drops out mid-world kicks
+
+    const calm = new BloomScene(0, false);
+    const flk = new BloomScene(0, true);
+    const tKick = half / LOOP_BEATS;
+    const fCalm = calm.buildFrame(tKick, Math.round(tKick * LOOP_FRAMES), 16 / 9, 0, false);
+    const fFlk = flk.buildFrame(tKick, Math.round(tKick * LOOP_FRAMES), 16 / 9, 0, false);
+    expect(fCalm.kickImpulse).toBe(0);
+    expect(fFlk.kickImpulse).toBeGreaterThan(0.5);
   });
 
   it("keeps whole and sprout counts within GPU staging caps across all dive phases", () => {

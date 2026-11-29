@@ -30,7 +30,7 @@ import {
 } from "./shaders/swarmRadixShaders";
 import stepWgsl from "./shaders/swarm_step.wgsl?raw";
 import displayWgsl from "./shaders/swarm_display.wgsl?raw";
-import { CHAMBER_OVERSCAN, QUANTUM_SMEAR_CELLS, QUANTUM_SHOT_PHOTONS, VISIBLE } from "../config";
+import { CHAMBER_OVERSCAN, KICK_SWARM_CELLS, QUANTUM_SMEAR_CELLS, QUANTUM_SHOT_PHOTONS, VISIBLE } from "../config";
 
 const TELEMETRY_U32 = 80;
 const TELEMETRY_BYTES = TELEMETRY_U32 * 4;
@@ -542,6 +542,8 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       quantum?: boolean;
       /** Per-anchor observation weight (aligned with `anchors`): 1 where a reticle was drawn. */
       observation?: readonly number[];
+      /** Kick-locked swarm perturbation impulse on kick onset frames (0..1). */
+      kickImpulse?: number;
     },
   ): void {
     const allowLose = options?.allowLose ?? true;
@@ -724,6 +726,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     f32[36] = fountain ? toGridX(fountain[0]) : 0.0;
     f32[37] = options?.regime?.speed ?? 1.0;
     f32[38] = options?.quantum ? QUANTUM_SMEAR_CELLS * (options?.regime?.smear ?? 1.0) : 0;
+    f32[39] = (options?.kickImpulse ?? 0) * KICK_SWARM_CELLS * (this.gridHeight / 720);
     this.device.queue.writeBuffer(this.stepUniBuf, 0, stepAb);
 
     const wgCells = Math.ceil(this.cells / 256);

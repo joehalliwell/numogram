@@ -54,7 +54,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   7: {
     regime: { whorl: -2.0, speed: 2.0, pull: 0.6, spread: 0.7, smear: 0.4, shot: 1.5, sprouts: 0.9 },
     acoustic: { roomSeconds: 0.6, roomDamp: 0.15, roomMix: 0.14, echoBeats: 0.25, echoFeedback: 0.35, echoToneHz: 3600, lowCutHz: 70, highCutHz: 17000, wobble: 0 },
-    groove: { kick: "pickup", bass: "staccato", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: false },
+    groove: { kick: "four", bass: "staccato", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: false },
     voice: "klaxon",
   },
   // 5: near-ballistic, slow, sprawling crown; a vast open hall, long wide echo; crystalline arp
@@ -66,30 +66,30 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   },
   // 2: air: mist, vaporization and hazing (the hydrocycle's cloud-building), winged totems, Venus's
   // atmosphere. A light drifting hazy swarm; thin bright air, high ceiling, no floor weight, faint
-  // drift; a breathy string top breathing in and out over a floating half-time groove
+  // drift; a breathy string top breathing in and out over a spacious groove
   2: {
     regime: { whorl: 0.6, speed: 1.25, pull: 0.55, spread: 1.25, smear: 2.2, shot: 0.65, sprouts: 1.1 },
     acoustic: { roomSeconds: 3.5, roomDamp: 0.2, roomMix: 0.3, echoBeats: 0.75, echoFeedback: 0.45, echoToneHz: 4500, lowCutHz: 120, highCutHz: 18000, wobble: 0.15 },
-    groove: { kick: "half", bass: "half", chh: true, snare: false, micro: null, chord: true },
+    groove: { kick: "four", bass: "half", chh: true, snare: false, micro: null, chord: true },
     voice: "breath",
   },
   // 3: the Warp, first zone: swirling nebulae, alien pattern, xenosignal; 'zx', the "buzz-cutter",
   // a "swarming insectoid reversion within mammalian vocality". A fast, tight-curling swarm; a dark
-  // swirling room with a feeding-back dub echo; broken electro kick, odd-cycle metallic rims, buzz
+  // swirling room with a feeding-back dub echo; odd-cycle metallic rims, staccato bass and buzz
   3: {
     regime: { whorl: 2.6, speed: 2.1, pull: 0.8, spread: 0.9, smear: 0.55, shot: 1.3, sprouts: 0.85 },
     acoustic: { roomSeconds: 2.8, roomDamp: 0.6, roomMix: 0.25, echoBeats: 0.5, echoFeedback: 0.6, echoToneHz: 1400, lowCutHz: 40, highCutHz: 7000, wobble: 0.35 },
-    groove: { kick: "electro", bass: "staccato", chh: true, snare: true, micro: { cycle: 7, kind: "clave" }, chord: false },
+    groove: { kick: "four", bass: "staccato", chh: true, snare: true, micro: { cycle: 7, kind: "clave" }, chord: false },
     voice: "buzz",
   },
   // 6: the Warp's other zone: "the dead eye of the cyclone", turbular erosion, "gnostic death",
   // event horizon, shocking disappearances; 'tch'. A near-still grainy swarm; hushed, bone-dry air;
-  // sparse heartbeat beat pulled behind the horizon (its own score acoustic); sinking sub and 'tch'
+  // kick dropped out behind the horizon (its own score acoustic); sinking sub and 'tch'
   6: {
     regime: { whorl: 0.08, speed: 0.16, pull: 0.3, spread: 0.8, smear: 1.5, shot: 0.4, sprouts: 0.3 },
     acoustic: { roomSeconds: 0.4, roomDamp: 0.9, roomMix: 0.05, echoBeats: 2.0, echoFeedback: 0.3, echoToneHz: 800, lowCutHz: 30, highCutHz: 3000, wobble: 0 },
     score: { roomSeconds: 4.5, roomDamp: 0.8, roomMix: 0.45, echoBeats: 1.5, echoFeedback: 0.35, echoToneHz: 700, lowCutHz: 110, highCutHz: 900, wobble: 0.1 },
-    groove: { kick: "sparse", bass: "half", chh: false, snare: false, micro: null, chord: false },
+    groove: { kick: "none", bass: "half", chh: false, snare: false, micro: null, chord: false },
     voice: "eye",
   },
   // 4: Mars and the volcanic jungles of the Tak Nma; riverine flow, delta-phase terminal deliria,
@@ -275,6 +275,7 @@ export const KICK_PUMP_BARS = 32; // LFO period modulating visual kick-pump inte
 export const KICK_PUMP_BOOST = 0.42; // peak visual gain lift on a kick hit at full LFO depth
 export const KICK_PUMP_DIP = 0.22; // trough visual gain dip between kicks at full LFO depth
 export const KICK_PUMP_DECAY = 0.14; // exponential decay time constant of each visual kick pulse (s)
+export const KICK_SWARM_CELLS = 4.2; // peak swarm velocity impulse on a kick hit at full LFO depth (cells/frame at reference height)
 
 // ── Audio percussion entries (enter after a run of bars of music, whatever the scene) ──────────
 export const CHH_ENTRY_BARS = 4; // bars of music played before the sparse skittering closed hat enters
