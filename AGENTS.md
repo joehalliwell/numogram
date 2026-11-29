@@ -34,6 +34,14 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - **Photosensitivity:** `FLASH` (`BloomScene.whiteFlash`) gates every 1-frame white frame (cold boot,
   shock relock, dive landing). With it off, `signalGain` must never reach the `2.0` white rail, even
   with `FLICKER` on; a test sweeps the whole loop to enforce it. Keep any new bright effect under it.
+- **Regimes:** each segment has its own swarm material (`REGIMES`: whorl incl. handedness, speed,
+  crisis pull, branch spread), crossfaded only across the dive by `regimeAt(t)` (periodic). Keep
+  `pull <= 1` (`TRACK_R` ceiling); the Bar 8 coil always restores full suction.
+- **Insight:** the overlay's model grows per segment (`INSIGHT_STAGES`: detect → topology with one
+  wrong `hypothesis` chord summing to 10 → lore). Tests about lore or edges themselves set
+  `scene.insightStages = [2, 2, 2]`; staging is tested in `insight.test.ts`.
+- **Tracker internals:** the overlay draws the Kalman estimate (±2σ crosshair, lead, trail) with
+  axis-aligned 1px `fillRect`s only. Clear the trail on every `kalmanReset` or tracker reset.
 - `MESH-nn` numbering uses `mesh = a(a−1)/2 + b`; it matches two remembered anchors but is
   unverified. Check a CCRU source before treating it as lore.
 
@@ -63,7 +71,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Keep chamber-space geometry (`WholeDraw.ops`) free of camera jitter; apply camera pan, zoom,
   twist, judder, and landing bounce post-swarm via `cameraInv` in `swarm_display.wgsl`.
 - Every invariant has a test in `tests/` (`bloom.test.ts`, `zoom.test.ts`, `layout.test.ts`,
-  `swarm.test.ts`, `audio.test.ts`, `wgsl.test.ts`, `model.test.ts`, `tx.test.ts`, `anim.test.ts`).
+  `swarm.test.ts`, `audio.test.ts`, `wgsl.test.ts`, `model.test.ts`, `tx.test.ts`, `anim.test.ts`, `config.test.ts`, `regime.test.ts`,
+  `insight.test.ts`, `tracker.test.ts`).
   Write the failing test first.
 
 ## Gotchas
