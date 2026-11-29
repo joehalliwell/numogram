@@ -264,8 +264,8 @@ export function sweepFade(beat: number): number {
   return Math.min(1, segAt(beat).x / SWEEP_FADE_BEATS);
 }
 
-/** Whale calls, in beats after landing. */
-const WHALE_CALLS = [0];
+/** Whale calls, in beats after landing (Bar 3 Beat 1). */
+const WHALE_CALLS = [8];
 
 /** Whether a whale call starts on loop eighth `e`. */
 export function whaleAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): boolean {

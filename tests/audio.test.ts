@@ -295,6 +295,13 @@ describe("zone entry voices: dispatch", () => {
       }
     }
   });
+
+  it("triggers Zone 7's whale call on Bar 3 Beat 1 (beat 8 after landing), not on landing", () => {
+    expect(whaleAt(0, 7)).toBe(false);
+    expect(whaleAt(16, 7)).toBe(true);
+    const hits = Array.from({ length: SEG_BEATS[0] * 2 }, (_, e) => e).filter((e) => whaleAt(e, 7));
+    expect(hits).toEqual([16]);
+  });
 });
 
 describe("open hat: gated by HAT_ENTRY_BARS on the running bar count", () => {
