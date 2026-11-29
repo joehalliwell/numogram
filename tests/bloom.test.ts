@@ -436,7 +436,7 @@ describe("bloom garden and scene", () => {
     const sizes = new Set<number>();
     for (const f of [frameHold, frameDive]) {
       for (const op of f.texts) {
-        if (["10", "15", "21", "28", "36", "45"].includes(op.text)) {
+        if (["Gt-10", "Gt-15", "Gt-21", "Gt-28", "Gt-36", "Gt-45"].includes(op.text)) {
           sizes.add(op.size);
         }
       }
@@ -727,7 +727,7 @@ describe("bloom garden and scene", () => {
         );
         expect(partial).toBeUndefined();
       } else {
-        const expected = `MESH-${String(c.mesh).padStart(2, "0")}  ${c.pair[0]}::${c.pair[1]}`;
+        const expected = `MESH-${String(c.mesh).padStart(2, "0")}  ${c.pair[0]}::${c.pair[1]} ${c.name.toLowerCase()}`;
         const hit = f.texts.find((op) => op.text === expected);
         if (hit) checkedMesh = true;
         const partial = f.texts.find(

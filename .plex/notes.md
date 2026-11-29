@@ -51,9 +51,10 @@ crisp analysis superimposed.** Two layers, never confused:
 
 ### Hyperstition: allude, never explain
 - No text explains what you are seeing. Titles, taglines and didactic labels (`x+y=9`) were cut.
-- What stays is lore and measurement: zone numerals, gate cumulations (1 3 6 10 15 21 28 36 45),
-  demon names in lower case (`djynxx`), mesh crossings (`MESH-30 8::2`), and portal-driven
-  timeloop logs (`7 > 5 > [1]`).
+- What stays is lore and measurement: zone numerals, gates by cumulation (`Gt-36`), region names
+  (`WARP`, `PLEX`, `TIME-CIRCUIT`), demon names in lower case (`djynxx`), mesh crossings with their
+  demon (`MESH-30 8::2 nammamad`), portal-driven timeloop logs (`7 > 5 > [1]`), and the instrument's
+  frame counter in Tic Xenotation.
 - The detector's mistakes are numogrammatic: a low-confidence zone is misread as its syzygetic
   twin (`z_3` shows up as `z_6`), and portal entries classify through `[_]` / twin / `[z]`.
 
@@ -107,9 +108,11 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Syzygies** `(9−z, z)`; **current** = difference; **current cycle** by following currents
   (Time-Circuit `7 → 5 → 1`, Warp `3 → 3`, Plex `9 → 9`).
 - **Gates**: `Gt(n) = reduce(n(n+1)/2)`.
-- **Pandemonium**: 45 demons, one per pair `a > b`, numbered `mesh = a(a−1)/2 + b`. Only the five
-  syzygetic demons are named. *The mesh formula matches Mesh-00 (1::0) and Mesh-36 (9::0) but is
-  otherwise unverified against a CCRU source.*
+- **Pandemonium**: 45 demons, one per pair `a > b`, numbered `mesh = a(a−1)/2 + b` (it reproduces the
+  Mesh grid row by row and all five syzygetic Mesh numbers). Every demon is named (`PANDEMONIUM` in
+  `model.ts`) and classed by region: chronodemons inside the Time-Circuit, xenodemons inside Warp and
+  Plex, amphidemons crossing between. *Names come from two secondary sources that agree on every
+  overlap; they are not yet checked against the primary text (Ccru: Writings 1997–2003).*
 - **Tic Xenotation** (Barker): `2 = ':'`, the k-th prime is `'(' tx(k) ')'`, products concatenate;
   a parser inverts it (round-trip tested).
 

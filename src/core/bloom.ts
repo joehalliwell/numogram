@@ -19,7 +19,8 @@ import {
 } from "./droste";
 import { Layout, type Path } from "./layout";
 import { regimeAt } from "./regime";
-import { SYZYGIES, ZONES, current, syzygy, syzygyKey } from "./model";
+import { type Region, SYZYGIES, ZONES, current, region, syzygy, syzygyKey } from "./model";
+import { tx } from "./tx";
 import type {
   AffineOp,
   DustDot,
@@ -88,6 +89,7 @@ import {
   SPRING_ZETA,
   STAGE_ANGLES,
   SWOOP_BEATS,
+  TARGET_FPS,
   TEXT_MEDIUM,
   TRACK_FLOOR,
   TRACK_RAMP_BEATS,
@@ -1760,7 +1762,7 @@ export class BloomScene implements Scene {
           const [bx, by] = TScreen.pt(path.at(0.5));
           const br = this.lay.r * 0.42 * sigma;
           pushText(
-            String((n * (n + 1)) / 2),
+            `Gt-${(n * (n + 1)) / 2}`,
             bx,
             by,
             br * 0.95,
@@ -1770,6 +1772,25 @@ export class BloomScene implements Scene {
             false,
             "gate",
           );
+        }
+      }
+
+      if (depth === 0 && detail > 0 && insight >= 2) {
+        // Region names, at each region's zone centroid (Warp and Plex nudged outward from the centre)
+        const [ccx, ccy] = this.lay.centre;
+        for (const rg of ["WARP", "PLEX", "TIME-CIRCUIT"] as const satisfies readonly Region[]) {
+          const zs = ZONES.filter((z) => region(z) === rg);
+          let rx = zs.reduce((acc, z) => acc + this.lay.pos[z][0], 0) / zs.length;
+          let ry = zs.reduce((acc, z) => acc + this.lay.pos[z][1], 0) / zs.length;
+          const dx = rx - ccx;
+          const dy = ry - ccy;
+          const dn = Math.hypot(dx, dy);
+          if (dn > 1e-6) {
+            rx += (dx / dn) * this.lay.r * 1.6;
+            ry += (dy / dn) * this.lay.r * 1.6;
+          }
+          const [sx, sy] = TScreen.pt([rx, ry]);
+          pushText(rg, sx, sy, 0.03 * sigma, PALE, alpha * detail, "centre", true, "region");
         }
       }
 
@@ -1805,7 +1826,7 @@ export class BloomScene implements Scene {
             "demon",
           );
         } else {
-          const lab = `MESH-${String(crossing.mesh).padStart(2, "0")}  ${crossing.pair[0]}::${crossing.pair[1]}`;
+          const lab = `MESH-${String(crossing.mesh).padStart(2, "0")}  ${crossing.pair[0]}::${crossing.pair[1]} ${crossing.name.toLowerCase()}`;
           pushText(
             lab,
             mx,
@@ -2192,6 +2213,9 @@ export class BloomScene implements Scene {
     }
 
     const timeloopText = rawTimeloop && textGate >= 0.5 ? rawTimeloop : null;
+    // The instrument's frame counter, in Tic Xenotation (frame 1 is the empty product)
+    const loopFrames = Math.round(LOOP_SECONDS * TARGET_FPS);
+    pushText(tx((((frameIdx % loopFrames) + loopFrames) % loopFrames) + 1), 0.04, 0.945, 0.016, AMBER, 1.0, "left", true, "counter");
     if (rawTimeloop) {
       pushText(
         rawTimeloop,
