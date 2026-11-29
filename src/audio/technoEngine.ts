@@ -1772,21 +1772,21 @@ export class TechnoEngine {
   }
 
   /** The active zone's note: a plucked saw pair with a sub, into the dub echo. */
-  /** The metronome: a short, very quiet sine blip, higher on the bar's downbeat; the lab's, no FX. */
+  /** The metronome: a short, quiet piezo-square click, higher on the bar's downbeat; the lab's, no FX. */
   private triggerMetronome(time: number, tick: boolean): void {
     if (!this.ctx) return;
     const ctx = this.ctx;
     const o = ctx.createOscillator();
-    o.type = "sine";
+    o.type = "square";
     o.frequency.setValueAtTime(tick ? METRONOME_HZ[0] : METRONOME_HZ[1], time);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
     env.gain.linearRampToValueAtTime(METRONOME_LEVEL, time + 0.001);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.03);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
     o.connect(env);
     this.route(env, "metronome");
     o.start(time);
-    o.stop(time + 0.04);
+    o.stop(time + 0.06);
   }
 
   private triggerStab(time: number, zone: number): void {
