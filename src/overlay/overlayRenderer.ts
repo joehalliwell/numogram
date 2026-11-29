@@ -8,6 +8,7 @@ import type {
   SwarmTelemetry,
   TextAnchor,
   TextOp,
+  ZoneAnchor,
   ZoneMeasurement,
 } from "../core/types";
 import {
@@ -357,7 +358,9 @@ export function renderOverlay(
   clear = true,
   tracker: TrackerGeometry | null = null,
   log = false,
-): void {
+): ZoneAnchor[] {
+  // The anchors whose reticles get drawn: what the detector is observing this frame
+  const observed: ZoneAnchor[] = [];
   if (clear) {
     ctx.clearRect(0, 0, width, height);
   }
@@ -384,9 +387,10 @@ export function renderOverlay(
         false,
       )) {
         drawReticle(ctx, h, item, false);
+        observed.push(item.anchor);
       }
     }
-    return;
+    return observed;
   }
 
   if (telemetry) {
@@ -421,6 +425,7 @@ export function renderOverlay(
       frame.signalGain,
     )) {
       drawReticle(ctx, h, item, true);
+      observed.push(item.anchor);
     }
 
     // Spurious sprout detections
@@ -459,4 +464,5 @@ export function renderOverlay(
       op.halo,
     );
   }
+  return observed;
 }

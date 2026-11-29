@@ -49,6 +49,16 @@ crisp analysis superimposed.** Two layers, never confused:
 | Resolution | crisp coarse grid of constant viewport cell count, inside an overscanned chamber | pixel-snapped, extremely crisp |
 | Behaviour | flows, whorls, locks tightly on crisis, loses tracking on shock | jitters, drops out, misclassifies |
 
+### Quantum
+- **Observation collapses the swarm.** Unobserved particles are drawn in superposition, flickering
+  between `QUANTUM_STATES` candidate cells within `QUANTUM_SMEAR_CELLS`; inside a reticle the detector
+  drew they collapse to their true cell. The always-watched active zone is the crispest thing on screen
+  (Zeno); lost lock dissolves the rest into probability.
+- **Shot noise.** The display counts photons: each cell's density is a Poisson draw of `SHOT_PHOTONS`
+  per unit density, so dim regions are grainy and dense structure stays smooth.
+- Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the
+  true positions. `Tab` → `QUANTUM` (or `?quantum=0`) draws the swarm classically.
+
 ### Hyperstition: allude, never explain
 - No text explains what you are seeing. Titles, taglines and didactic labels (`x+y=9`) were cut.
 - What stays is lore and measurement: zone numerals, gates by cumulation (`Gt-36`), region names

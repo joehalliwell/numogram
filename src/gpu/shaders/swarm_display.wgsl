@@ -8,7 +8,43 @@ struct DisplayUniforms {
   gain: f32,        // rig signal lock gain (0 during quench/blackout, stutters 0..1 on boot & shock re-lock)
   camInv0: vec4<f32>, // m00, m01, tx, aspect
   camInv1: vec4<f32>, // m10, m11, ty, overscan
+  shot: vec4<f32>,    // x = photons per unit density (0 = no shot noise), y = frame key (bitcast u32)
 };
+
+fn hashD(a: u32, b: u32, c: u32) -> f32 {
+  var h: u32 = 2166136261u;
+  h = (h ^ a) * 16777619u;
+  h = (h ^ b) * 16777619u;
+  h = (h ^ c) * 16777619u;
+  h = h ^ (h >> 15u);
+  h = h * 2246822519u;
+  h = h ^ (h >> 13u);
+  return f32(h) / 4294967296.0;
+}
+
+// Photon counting: a Poisson count of mean density * photons, per cell and frame.
+fn shotNoise(density: f32, photons: f32, cell: u32, frameKey: u32) -> f32 {
+  let lam = density * photons;
+  if (lam <= 0.0) { return 0.0; }
+  var n: f32 = 0.0;
+  if (lam < 16.0) {
+    // inverse-CDF Poisson
+    let r = hashD(cell, frameKey, 41u);
+    var p = exp(-lam);
+    var cdf = p;
+    for (var k: u32 = 1u; k < 48u; k = k + 1u) {
+      if (r <= cdf) { break; }
+      p = p * lam / f32(k);
+      cdf = cdf + p;
+      n = f32(k);
+    }
+  } else {
+    // Gaussian limit (Irwin-Hall of three uniforms, unit variance)
+    let z = (hashD(cell, frameKey, 43u) + hashD(cell, frameKey, 47u) + hashD(cell, frameKey, 53u) - 1.5) * 2.0;
+    n = max(0.0, round(lam + sqrt(lam) * z));
+  }
+  return n / photons;
+}
 
 @group(0) @binding(0) var<uniform> u: DisplayUniforms;
 @group(0) @binding(1) var<storage, read> displayGrid: array<u32>;
@@ -49,7 +85,10 @@ fn fs_display(in: VsOut) -> @location(0) vec4<f32> {
     let cy = u32(gy);
     let raw = displayGrid[cy * u.w + cx];
     if (u.displayMode == 1u) {
-      let density = f32(raw) / 1000.0;
+      var density = f32(raw) / 1000.0;
+      if (u.shot.x > 0.0) {
+        density = shotNoise(density, u.shot.x, cy * u.w + cx, bitcast<u32>(u.shot.y));
+      }
       // Crisp optical-depth density: settled/tracked particles hit bright silver-white (up to 0.88),
       // while flying trails remain delicately translucent and orange overlay still pops cleanly on top.
       lvl = 0.88 * (1.0 - exp(-2.05 * density));
