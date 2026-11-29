@@ -238,6 +238,8 @@ export const BIG_VERB_LOW_CUT_HZ = 110; // ...and the high-pass on its return (k
 // ── Audio landing ker-chunk (giant machinery dragging the new world into place) ──────────────
 export const KERCHUNK_LEVEL = 0.6; // overall peak gain
 export const KERCHUNK_DRAG_EIGHTHS = 2; // the strain starts this many eighths before landing (through the dive)
+export const KERCHUNK_KER_EIGHTHS = 1; // the 'ker' (the mechanism catching) this many eighths before landing (<= KERCHUNK_DRAG_EIGHTHS)
+export const KERCHUNK_CLICK = 0.7; // the latch-and-bolt click on the seat (things locking in), relative level
 export const KERCHUNK_GROAN_HZ = [52, 27] as const; // the groan's pitch as the drag starts and as it seats
 export const KERCHUNK_GROAN_DRIVE = 60; // hardness of the groan's distortion
 export const KERCHUNK_SCREECH_HZ = [1130, 1710, 2870] as const; // metal-on-metal resonances (sag as it drags)

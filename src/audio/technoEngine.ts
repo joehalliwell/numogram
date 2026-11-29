@@ -66,6 +66,8 @@ import {
   KERCHUNK_CRACKS,
   KERCHUNK_DRAG_EIGHTHS,
   KERCHUNK_GROAN_DRIVE,
+  KERCHUNK_KER_EIGHTHS,
+  KERCHUNK_CLICK,
   KERCHUNK_GROAN_HZ,
   KERCHUNK_JUDDER,
   KERCHUNK_LEVEL,
@@ -1035,7 +1037,57 @@ export class TechnoEngine {
       g.connect(out);
     }
 
-    // Chunk: the seat - sub thud, slam, long clang
+    // Ker: the mechanism catching (a scrape over a falling knock), on the off-beat before the seat
+    const ker = land - KERCHUNK_KER_EIGHTHS * EIGHTH_SECONDS;
+    const scrape = noiseSrc(ker, 0.07, 0.05);
+    const scrapeBp = ctx.createBiquadFilter();
+    scrapeBp.type = "bandpass";
+    scrapeBp.frequency.value = 1400;
+    scrapeBp.Q.value = 2.5;
+    const scrapeG = ctx.createGain();
+    scrapeG.gain.setValueAtTime(0.0001, ker);
+    scrapeG.gain.linearRampToValueAtTime(L * 0.6, ker + 0.002);
+    scrapeG.gain.exponentialRampToValueAtTime(0.0001, ker + 0.07);
+    scrape.connect(scrapeBp);
+    scrapeBp.connect(scrapeG);
+    scrapeG.connect(out);
+    const knock = ctx.createOscillator();
+    knock.type = "triangle";
+    knock.frequency.setValueAtTime(170, ker);
+    knock.frequency.exponentialRampToValueAtTime(70, ker + 0.04);
+    const knockG = ctx.createGain();
+    knockG.gain.setValueAtTime(0.0001, ker);
+    knockG.gain.linearRampToValueAtTime(L * 0.55, ker + 0.002);
+    knockG.gain.exponentialRampToValueAtTime(0.0001, ker + 0.08);
+    knock.connect(knockG);
+    knockG.connect(out);
+    knock.start(ker);
+    knock.stop(ker + 0.1);
+
+    // Chunk: the seat - latch-and-bolt click, sub thud, slam, long clang
+    for (const [dt, hz, lvl] of [[0, 3600, 1], [0.018, 2400, 0.8]] as const) {
+      const at = land + dt;
+      const tick = noiseSrc(at, 0.006, 0.17 + dt);
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = hz;
+      const tg = ctx.createGain();
+      tg.gain.setValueAtTime(L * KERCHUNK_CLICK * lvl, at);
+      tg.gain.exponentialRampToValueAtTime(0.0001, at + 0.006);
+      tick.connect(hp);
+      hp.connect(tg);
+      tg.connect(out);
+      const ping = ctx.createOscillator();
+      ping.type = "square";
+      ping.frequency.value = hz * 0.9;
+      const pg = ctx.createGain();
+      pg.gain.setValueAtTime(L * KERCHUNK_CLICK * lvl * 0.4, at);
+      pg.gain.exponentialRampToValueAtTime(0.0001, at + 0.012);
+      ping.connect(pg);
+      pg.connect(out);
+      ping.start(at);
+      ping.stop(at + 0.015);
+    }
     const tone = (type: OscillatorType, f0: number, f1: number, fall: number, dur: number, peak: number) => {
       const o = ctx.createOscillator();
       o.type = type;
