@@ -55,6 +55,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   and the roll servo (`frame.roll`: horizon + square-up target) with 1px `fillRect`s/dots only. The
   `kf` readout is `residual` (observed innovation RMS), never `sigma`: the covariance converges to a
   data-independent constant. Clear the trail on every `kalmanReset` or tracker reset.
+- **Rites:** `model.ts` `RITES` (verbatim). Every rite runs between its demon's zones and every hop is a
+  syzygy, current or gate (`hopKind`); `rites.test.ts` enforces both, so a mistyped rite fails.
 - **Pandemonium:** `mesh = a(a−1)/2 + b` and all 45 names/pairs in `model.ts` are verified against
   *Ccru: Writings 1997–2003*. Never add lore from memory: check the primary text and cite it.
 

@@ -56,7 +56,7 @@ describe("Pandemonium: all 45 demons are named", () => {
     const count = (k: string) => DEMONS.filter((d) => d.kind === k).length;
     expect([count("chrono"), count("amphi"), count("xeno")]).toEqual([15, 24, 6]);
     for (const d of DEMONS) {
-      const tc = d.pair.map((z) => region(z) === "TIME-CIRCUIT");
+      const tc = d.pair.map((z) => region(z) === "TORQUE");
       expect(d.kind).toBe(tc[0] && tc[1] ? "chrono" : !tc[0] && !tc[1] ? "xeno" : "amphi");
     }
     const syz = Object.fromEntries(DEMONS.filter((d) => d.syzygetic).map((d) => [d.name, d.kind]));
@@ -116,7 +116,7 @@ describe("lore on screen (lore stage)", () => {
 
   it("names the three regions", () => {
     const names = new Set(frames.flatMap((f) => f.texts.filter((op) => op.role === "region").map((op) => op.text)));
-    expect(names).toEqual(new Set(["WARP", "PLEX", "TIME-CIRCUIT"]));
+    expect(names).toEqual(new Set(["WARP", "PLEX", "TORQUE"]));
   });
 
   it("keeps region names to the lore stage", () => {

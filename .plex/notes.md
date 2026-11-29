@@ -64,7 +64,7 @@ crisp analysis superimposed.** Two layers, never confused:
 ### Hyperstition: allude, never explain
 - No text explains what you are seeing. Titles, taglines and didactic labels (`x+y=9`) were cut.
 - What stays is lore and measurement: zone numerals, gates by cumulation (`Gt-36`), region names
-  (`WARP`, `PLEX`, `TIME-CIRCUIT`), demon names in lower case (`djynxx`), mesh crossings with their
+  (`WARP`, `PLEX`, `TORQUE`), demon names in lower case (`djynxx`), mesh crossings with their
   demon and its epithet (`MESH-30 8::2 nammamad` / `mirroracle`), portal-driven timeloop logs (`7 > 5 > [1]`), and the instrument's
   beat counter in Tic Xenotation.
 - The detector's mistakes are numogrammatic: a low-confidence zone is misread as its syzygetic
@@ -73,9 +73,13 @@ crisp analysis superimposed.** Two layers, never confused:
 ### Not Hollywood
 - Plain 1px computer-vision detections rather than glossy HUD furniture.
 - A little messiness in the labels is good for verité; overlaps are allowed.
+- **Rite paths.** In the lore stage a crossing demon performs one of its rites: the route (verbatim
+  from the Pandemonium Matrix) traced in 1px dots along the diagram's own edges (syzygy chords, current
+  and gate curves), with a small box at its head, over the crossing window. No label: the path is the
+  lore.
 - **One case:** everything the overlay writes is lower case; fields are separated by spaces and each
   field is one underscore-joined segment (`mesh_30 8::2 nammamad`, `keeper_of_old_terrors`,
-  `time_circuit`, `gt_36`). `overlayCase` lower-cases and turns word hyphens into `_` at draw time;
+  `torque`, `gt_36`). `overlayCase` lower-cases and turns word hyphens into `_` at draw time;
   a multi-word field is joined with `segment` where the label is built.
 - **Labels live in the 2D screen plane.** They follow their element's position but never scale
   with the zoom: one fixed size per kind. Text never rotates; rotation acts on points, not on the

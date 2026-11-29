@@ -53,7 +53,7 @@ describe("model arithmetic", () => {
     expect(region(6)).toBe("WARP");
     expect(region(3)).toBe("WARP");
     for (const z of [1, 2, 4, 5, 7, 8]) {
-      expect(region(z)).toBe("TIME-CIRCUIT");
+      expect(region(z)).toBe("TORQUE");
     }
   });
 

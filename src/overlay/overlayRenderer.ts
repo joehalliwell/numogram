@@ -8,6 +8,7 @@ import type {
   SwarmTelemetry,
   TextAnchor,
   TextOp,
+  Vec2,
   ZoneAnchor,
   ZoneMeasurement,
 } from "../core/types";
@@ -24,6 +25,7 @@ import {
   ACCENT,
   TEXT_MEDIUM,
   TEXT_STROKE_PX,
+  RITE_DOT_PX,
   TRACKER_TRAIL_STRIDE,
 } from "../config";
 
@@ -190,6 +192,54 @@ function drawGraphEdge(
   }
 
   ctx.setLineDash([]);
+}
+
+/** Pixel dots every RITE_DOT_PX along a screen-space polyline, up to `progress` of its length. */
+export function riteDots(pts: readonly Vec2[], progress: number, h: number): Vec2[] {
+  const px = pts.map(([x, y]) => [x * h, y * h] as Vec2);
+  let total = 0;
+  for (let i = 1; i < px.length; i++) total += Math.hypot(px[i][0] - px[i - 1][0], px[i][1] - px[i - 1][1]);
+  const upto = Math.max(0, Math.min(1, progress)) * total;
+  const out: Vec2[] = [];
+  let next = 0;
+  let acc = 0;
+  for (let i = 1; i < px.length && next <= upto; i++) {
+    const [ax, ay] = px[i - 1];
+    const [bx, by] = px[i];
+    const seg = Math.hypot(bx - ax, by - ay);
+    while (next <= acc + seg && next <= upto) {
+      const f = seg > 0 ? (next - acc) / seg : 0;
+      out.push([ax + (bx - ax) * f, ay + (by - ay) * f]);
+      next += RITE_DOT_PX;
+    }
+    acc += seg;
+  }
+  return out;
+}
+
+/** The point `progress` of the way along a polyline (same space as `pts`): the rite's head. */
+export function riteHead(pts: readonly Vec2[], progress: number): Vec2 {
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  let left = Math.max(0, Math.min(1, progress)) * total;
+  for (let i = 1; i < pts.length; i++) {
+    const seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (left <= seg && seg > 0) {
+      const f = left / seg;
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f];
+    }
+    left -= seg;
+  }
+  return pts[pts.length - 1];
+}
+
+/** A rite being performed: 1px dots along its path so far, and a small box at its head. */
+function drawRite(ctx: CanvasRenderingContext2D, h: number, rite: NonNullable<SceneFrame["rite"]>): void {
+  ctx.fillStyle = ACCENT;
+  for (const [x, y] of riteDots(rite.pts, rite.progress, h)) ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+  const [hx, hy] = riteHead(rite.pts, rite.progress);
+  const q = 2 / h;
+  drawBox(ctx, h, hx - q, hy - q, hx + q, hy + q);
 }
 
 function dot(ctx: CanvasRenderingContext2D, h: number, x: number, y: number): void {
@@ -449,6 +499,8 @@ export function renderOverlay(
       }
     }
   }
+
+  if (frame.rite) drawRite(ctx, h, frame.rite);
 
   for (const op of frame.texts as readonly TextOp[]) {
     if (isHud(op)) continue;

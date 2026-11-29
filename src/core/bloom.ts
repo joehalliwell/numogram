@@ -19,8 +19,9 @@ import {
 } from "./droste";
 import { Layout, type Path } from "./layout";
 import { regimeAt } from "./regime";
+import { ritePolyline } from "./rites";
 import { segment } from "./text";
-import { type Region, SYZYGIES, ZONES, current, region, syzygy, syzygyKey } from "./model";
+import { DEMONS, type Region, SYZYGIES, ZONES, current, region, syzygy, syzygyKey } from "./model";
 import { tx } from "./tx";
 import type {
   AffineOp,
@@ -1602,6 +1603,7 @@ export class BloomScene implements Scene {
     const sproutAnchors: SproutAnchor[] = [];
     const graphEdges: GraphEdgeOverlay[] = [];
     const texts: TextOp[] = [];
+    let rite: SceneFrame["rite"] = null;
     // Early-onset monotonic peripheral tracking loss & inward suction into the active capsule:
     // 0 in Bar 1 -> already active on the furthest periphery in Bar 3 -> strong across Bars 5-7 -> 1.0 in Bar 8.
     const beatsToLaunch = (SEG_HOLDS[seg] - u) * SEG_BEATS[seg];
@@ -1780,7 +1782,7 @@ export class BloomScene implements Scene {
       if (depth === 0 && detail > 0 && insight >= 2) {
         // Region names, at each region's zone centroid (Warp and Plex nudged outward from the centre)
         const [ccx, ccy] = this.lay.centre;
-        for (const rg of ["WARP", "PLEX", "TIME-CIRCUIT"] as const satisfies readonly Region[]) {
+        for (const rg of ["WARP", "PLEX", "TORQUE"] as const satisfies readonly Region[]) {
           const zs = ZONES.filter((z) => region(z) === rg);
           let rx = zs.reduce((acc, z) => acc + this.lay.pos[z][0], 0) / zs.length;
           let ry = zs.reduce((acc, z) => acc + this.lay.pos[z][1], 0) / zs.length;
@@ -1793,6 +1795,15 @@ export class BloomScene implements Scene {
           }
           const [sx, sy] = TScreen.pt([rx, ry]);
           pushText(rg, sx, sy, 0.03 * sigma, alpha * detail, "centre", true, "region");
+        }
+      }
+
+      if (depth === 0 && insight >= 2 && detail > 0.5 && crossingEnv >= 0.5) {
+        // The crossing demon's rite, performed over its window (one of its rites per crossing)
+        const rites = DEMONS[crossing.mesh].rites;
+        if (rites.length > 0) {
+          const zones = rites[phaseK % rites.length];
+          rite = { pts: ritePolyline(this.lay, zones).map((p) => TScreen.pt(p)), progress: crossingProg };
         }
       }
 
@@ -2272,6 +2283,7 @@ export class BloomScene implements Scene {
       sproutAnchors,
       graphEdges,
       timeloopText,
+      rite,
       texts,
     };
   }

@@ -50,13 +50,13 @@ export function currentCycle(start: number): number[] {
   return seen;
 }
 
-export type Region = "PLEX" | "WARP" | "TIME-CIRCUIT";
+export type Region = "PLEX" | "WARP" | "TORQUE"; // "Torque-region": the six zones of the Time-Circuit
 
 export function region(zone: number): Region {
   const [a, b] = syzygy(zone);
   if (a === 9 && b === 0) return "PLEX";
   if (a === 6 && b === 3) return "WARP";
-  return "TIME-CIRCUIT";
+  return "TORQUE";
 }
 
 export const GATES: readonly number[] = ZONES.map((n) =>
@@ -92,6 +92,23 @@ const EPITHETS: readonly string[] = [
   "Ultimate Inconsequence",
 ];
 
+/**
+ * Each demon's rites, by mesh number: zone paths verbatim from the same Pandemonium Matrix extracts
+ * ("Rt-n:[zones]"). Every rite runs between the demon's two zones, and every hop is one of the
+ * numogram's edges (syzygy, current or gate); rites.test.ts checks both.
+ */
+const RITES: readonly (readonly string[])[] = [
+  ["1890"], ["271890", "27541890"], ["1872", "271", "27541"], [], ["18723", "1872563"],
+  ["23", "27563"], ["41890"], ["187254", "41"], ["2754", "41872", "451872"], ["418723", "4518723", "4563"],
+  ["541890"], ["18725", "541"], ["275", "541872"], ["5418723", "563"], ["418725"],
+  [], ["187236", "187256"], ["236", "256"], [], ["4187236", "45187236", "456"],
+  ["54187236", "56"], ["71890", "72541890"], ["187", "71", "72541"], [], ["723", "72563"],
+  ["4187", "45187", "7254"], ["54187", "725"], ["7236", "7256"], ["890"], [],
+  ["2718", "275418", "8172"], ["81723", "8172563"], ["418", "4518", "817254"], ["5418", "81725"], ["817236", "817256"],
+  ["718", "725418", "817"], [], ["189"], ["27189", "2754189"], [],
+  ["4189", "45189"], ["54189"], [], ["7189", "7254189"], ["89"],
+];
+
 /** chrono: both zones on the Time-Circuit; xeno: neither (Warp/Plex); amphi: one of each. */
 export type DemonKind = "chrono" | "amphi" | "xeno";
 
@@ -100,6 +117,8 @@ export interface Demon {
   readonly mesh: number;
   readonly name: string;
   readonly epithet: string;
+  /** Rite paths (zone sequences), possibly none. */
+  readonly rites: readonly (readonly number[])[];
   readonly kind: DemonKind;
   readonly syzygetic: boolean;
   readonly label: string;
@@ -115,14 +134,15 @@ export const DEMONS: readonly Demon[] = (() => {
     for (let b = 0; b < a; b++) {
       const mesh = meshNumber(a, b);
       const name = PANDEMONIUM[mesh];
-      const tcA = region(a) === "TIME-CIRCUIT";
-      const tcB = region(b) === "TIME-CIRCUIT";
+      const tcA = region(a) === "TORQUE";
+      const tcB = region(b) === "TORQUE";
       const padded = String(mesh).padStart(2, "0");
       list.push({
         pair: [a, b],
         mesh,
         name,
         epithet: EPITHETS[mesh],
+        rites: RITES[mesh].map((r) => [...r].map(Number)),
         kind: tcA && tcB ? "chrono" : !tcA && !tcB ? "xeno" : "amphi",
         syzygetic: a + b === 9,
         label: `MESH-${padded} ${a}::${b} ${name}`,
