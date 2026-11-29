@@ -156,6 +156,18 @@ export interface RollState {
   readonly servo: number;
 }
 
+/** One world of the loop: a dive of the Time-Circuit route (see SEGMENTS in config.ts). */
+export interface Segment {
+  /** Length in beats, ending in its dive. */
+  readonly beats: number;
+  /** Resting orientation of the world's stage (radians). */
+  readonly stageAngle: number;
+  /** The material the world is made of. */
+  readonly regime: Regime;
+  /** What the analysis has worked out: 0 detect, 1 + topology, 2 + lore. */
+  readonly insight: 0 | 1 | 2;
+}
+
 export interface SceneFrame {
   readonly t: number;
   readonly frameIdx: number;

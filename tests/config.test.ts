@@ -2,11 +2,18 @@ import { describe, expect, it } from "vitest";
 import {
   BPM,
   DEFAULTS,
+  INSIGHT_STAGES,
+  INTRO_BEATS,
   LOOP_BEATS,
   LOOP_SECONDS,
+  PHRASE_BEATS,
+  REGIMES,
+  SEGMENTS,
   SEG_BEATS,
   SEG_BOUNDS,
+  SEG_HOLDS,
   STAGE_ANGLES,
+  SWOOP_BEATS,
   TARGET_FPS,
 } from "../src/config";
 
@@ -14,6 +21,20 @@ describe("config: app defaults", () => {
   it("shows the full insight overlay and the white flash by default", () => {
     expect(DEFAULTS.insightFull).toBe(true);
     expect(DEFAULTS.flash).toBe(true);
+  });
+});
+
+describe("config: one SEGMENTS table drives everything per segment", () => {
+  it("derives beats, bounds, holds, stage angles, regimes and insight from SEGMENTS", () => {
+    expect(SEG_BEATS).toEqual(SEGMENTS.map((s) => s.beats));
+    expect(STAGE_ANGLES).toEqual(SEGMENTS.map((s) => s.stageAngle));
+    expect(REGIMES).toEqual(SEGMENTS.map((s) => s.regime));
+    expect(INSIGHT_STAGES).toEqual(SEGMENTS.map((s) => s.insight));
+    SEGMENTS.forEach((s, i) => {
+      expect(s.beats).toBe(PHRASE_BEATS + (i === 0 ? INTRO_BEATS : 0)); // the first carries the intro
+      expect(SEG_HOLDS[i]).toBeCloseTo((s.beats - SWOOP_BEATS) / s.beats, 12);
+    });
+    expect(LOOP_BEATS).toBe(SEGMENTS.reduce((a, s) => a + s.beats, 0));
   });
 });
 
@@ -30,6 +51,5 @@ describe("config: loop & pacing agree with each other", () => {
       acc += b;
     });
     expect(SEG_BOUNDS[SEG_BEATS.length]).toBe(1.0);
-    expect(STAGE_ANGLES.length).toBe(SEG_BEATS.length);
   });
 });

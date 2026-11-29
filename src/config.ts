@@ -6,30 +6,47 @@
  * WGSL cannot import this: `CHAMBER_OVERSCAN` is mirrored in `scene.wgsl` (guarded by wgsl.test.ts).
  */
 
-import type { Regime, TextRole } from "./core/types";
+import type { Regime, Segment, TextRole } from "./core/types";
 
 // ── Loop & pacing ────────────────────────────────────────────────────────────────────────────
 export const BPM = 140; // tempo shared by the visual clock and the audio synth
 export const TARGET_FPS = 30; // simulation and export frame rate
-export const LOOP_BEATS = 112; // loop length in beats; must equal the sum of SEG_BEATS
-export const LOOP_SECONDS = 48; // loop length in seconds; must equal LOOP_BEATS at BPM
 export const PHASES = 9; // number of demon/mesh crossing windows per loop
 export const PHRASE_BEATS = 32; // length of the 8-bar macro cycle each dive closes
+export const INTRO_BEATS = 16; // cold-boot / recognition intro carried by the first segment
 export const SWOOP_BEATS = 1; // length of the wormhole dive that ends each segment
-// Beats per segment, one per dive of the Time-Circuit route; the first carries the cold-boot intro.
-export const SEG_BEATS = [48, 32, 32] as const;
-export const SEG_BOUNDS = [0.0, 48 / LOOP_BEATS, 80 / LOOP_BEATS, 1.0] as const; // segment starts as loop phase
-// Fraction of each segment spent resting before the dive launches.
-export const SEG_HOLDS = [
-  (48 - SWOOP_BEATS) / 48,
-  (32 - SWOOP_BEATS) / 32,
-  (32 - SWOOP_BEATS) / 32,
-] as const;
 export const BOOT_SECONDS = 4.5; // length of the cold-boot / shock re-lock envelope
 
+// ── Segments: one world per dive of the Time-Circuit route ───────────────────────────────────
+// beats: the first segment also carries the intro; stageAngle: the world's resting orientation
+// (radians); regime: its material (whorl: flight curl multiplier, sign = handedness; speed: flight
+// stride multiplier; pull: Bars 2-7 crisis suction multiplier, <= 1 as TRACK_R is the ceiling;
+// spread: crisis branch length); insight: what the analysis has worked out (0 = detect, 1 = + topology
+// with one wrong chord, 2 = + lore; used when insight is staged, see DEFAULTS.insightFull).
+export const SEGMENTS: readonly Segment[] = [
+  // -> 7: viscous, heavy curl
+  { beats: PHRASE_BEATS + INTRO_BEATS, stageAngle: 0.0, insight: 0, regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 } },
+  // -> 5: counter-handed, frantic, tight crown
+  { beats: PHRASE_BEATS, stageAngle: 2.72, insight: 1, regime: { whorl: -1.7, speed: 1.9, pull: 0.6, spread: 0.75 } },
+  // -> 1: near-ballistic, slow, sprawling crown
+  { beats: PHRASE_BEATS, stageAngle: -0.4, insight: 2, regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.3 } },
+];
+// Derived from SEGMENTS (never edit these directly)
+export const SEG_BEATS: readonly number[] = SEGMENTS.map((s) => s.beats);
+export const LOOP_BEATS = SEG_BEATS.reduce((a, b) => a + b, 0);
+export const LOOP_SECONDS = (LOOP_BEATS * 60) / BPM;
+/** Segment starts as loop phase, plus a closing 1. */
+export const SEG_BOUNDS: readonly number[] = SEG_BEATS.reduce<number[]>(
+  (acc, b) => [...acc, acc[acc.length - 1] + b],
+  [0],
+).map((beats) => beats / LOOP_BEATS); // integer beats / LOOP_BEATS: exact, and the last is exactly 1
+/** Fraction of each segment spent resting before its dive launches. */
+export const SEG_HOLDS: readonly number[] = SEG_BEATS.map((b) => (b - SWOOP_BEATS) / b);
+export const STAGE_ANGLES: readonly number[] = SEGMENTS.map((s) => s.stageAngle);
+export const REGIMES: readonly Regime[] = SEGMENTS.map((s) => s.regime);
+export const INSIGHT_STAGES: readonly (0 | 1 | 2)[] = SEGMENTS.map((s) => s.insight);
+
 // ── Stage & sprouting cadences (whole cycles per loop, so the loop closes) ───────────────────
-// Resting stage orientation (radians) of each segment's world.
-export const STAGE_ANGLES = [0.0, 2.72, -0.4] as const;
 export const SLOT_CYCLES = [3, 4, 5] as const; // sprout slot lifecycles per loop
 export const BUD_CYCLES = [5, 7] as const; // secondary bud lifecycles per loop
 // Crisis recursion cadences per generation: long-lived, so the crown never strobes.
@@ -38,20 +55,10 @@ export const CRISIS_GEN2_CYCLES = [5, 7] as const;
 export const CRISIS_GEN3_CYCLES = [5, 7] as const;
 export const CRISIS_GEN4_CYCLES = [7] as const;
 
-// ── Per-segment regimes: the material each world is made of ──────────────────────────────────
-// whorl: flight curl multiplier, sign = handedness; speed: flight stride multiplier;
-// pull: Bars 2-7 crisis suction multiplier (<= 1, TRACK_R is the ceiling); spread: crisis branch length.
-export const REGIMES: readonly Regime[] = [
-  { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 }, // -> 7: viscous, heavy curl
-  { whorl: -1.7, speed: 1.9, pull: 0.6, spread: 0.75 }, // -> 5: counter-handed, frantic, tight crown
-  { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.3 }, // -> 1: near-ballistic, slow, sprawling crown
-];
+// ── Regime crossfade ─────────────────────────────────────────────────────────────────────────
 export const REGIME_SETTLE_BEATS = 2.0; // how long after landing the crossfade to the new regime ends
 
-// ── Analysis insight (what the AI has worked out by each segment; resets at the seam) ────────────
-// 0 = detect (reticles + readouts), 1 = + topology (syzygies, currents, one wrong chord), 2 = + lore
-// (gates, demons, mesh crossings; the wrong chord withdrawn). All 2s restores the full overlay.
-export const INSIGHT_STAGES = [0, 1, 2] as const;
+// ── Analysis insight ─────────────────────────────────────────────────────────────────────────
 // Confident wrong chords the topology stage may draw: pairs summing to ten, not nine.
 export const WRONG_CHORDS = [
   [1, 9],
