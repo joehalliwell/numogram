@@ -1,4 +1,5 @@
 /** Per-segment material regimes, crossfaded across each dive so the loop stays continuous. */
+import { frac } from "./anim";
 
 import { LOOP_BEATS, REGIME_SETTLE_BEATS, REGIMES, SEG_BOUNDS, DIVE_BEATS } from "../config";
 import type { Regime } from "./types";
@@ -24,7 +25,7 @@ function mix(a: Regime, b: Regime, w: number): Regime {
  */
 export function regimeAt(t: number): Regime {
   const n = REGIMES.length;
-  const b = (((t % 1) + 1) % 1) * LOOP_BEATS;
+  const b = frac(t) * LOOP_BEATS;
   let s = 0;
   while (s < n - 1 && b >= SEG_BOUNDS[s + 1] * LOOP_BEATS) s++;
   const start = SEG_BOUNDS[s] * LOOP_BEATS;

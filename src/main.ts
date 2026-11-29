@@ -1,3 +1,4 @@
+import { frac } from "./core/anim";
 import "./style.css";
 import { TechnoEngine } from "./audio/technoEngine";
 import {
@@ -273,7 +274,7 @@ async function main(): Promise<void> {
         return whiteFlash;
       },
       onSeek: (t) => {
-        frameIdx = Math.floor((((t % 1) + 1) % 1) * TOTAL_LOOP_FRAMES);
+        frameIdx = Math.floor(frac(t) * TOTAL_LOOP_FRAMES);
         liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
         liveTrail.clear();
       },
@@ -375,7 +376,7 @@ async function main(): Promise<void> {
   // Scripted automation hooks
   window.__numogram = {
     seek(t: number) {
-      frameIdx = Math.floor((((t % 1) + 1) % 1) * TOTAL_LOOP_FRAMES);
+      frameIdx = Math.floor(frac(t) * TOTAL_LOOP_FRAMES);
       audio.resyncToLoopSec(currentLoopSec());
     },
     setSeed(seed: number) {

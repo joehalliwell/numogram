@@ -3,7 +3,6 @@ import {
   BPM,
   DEFAULTS,
   INSIGHT_STAGES,
-  INTRO_BEATS,
   LOOP_BEATS,
   LOOP_SECONDS,
   PHRASE_BEATS,
@@ -31,7 +30,7 @@ describe("config: one SEGMENTS table drives everything per segment", () => {
     expect(REGIMES).toEqual(SEGMENTS.map((s) => s.regime));
     expect(INSIGHT_STAGES).toEqual(SEGMENTS.map((s) => s.insight));
     SEGMENTS.forEach((s, i) => {
-      expect(s.beats).toBe(PHRASE_BEATS + (i === 0 ? INTRO_BEATS : 0)); // the first carries the intro
+      expect(s.beats).toBe(PHRASE_BEATS); // one 8-bar phrase per world
       expect(SEG_HOLDS[i]).toBeCloseTo((s.beats - DIVE_BEATS) / s.beats, 12);
     });
     expect(LOOP_BEATS).toBe(SEGMENTS.reduce((a, s) => a + s.beats, 0));

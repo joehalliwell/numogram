@@ -323,7 +323,7 @@ export class TechnoEngine {
     this.droneDuck?.gain.setValueAtTime(1, now);
   }
 
-  /** Aligns audio scheduler phase onto the exact 140 BPM grid position of the visual loop. */
+  /** Aligns audio scheduler phase onto the exact beat-grid position of the visual loop. */
   resyncToLoopSec(loopSec: number): void {
     if (!this.ctx) return;
     const totalEighths = LOOP_BEATS * 2;
@@ -569,7 +569,7 @@ export class TechnoEngine {
     const ctx = this.ctx;
     const peak = accent ? 1.12 : 0.96;
 
-    // Tight, driving 140 BPM 909-style sub kick
+    // Tight, driving 909-style sub kick
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";

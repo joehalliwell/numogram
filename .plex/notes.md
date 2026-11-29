@@ -162,8 +162,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   depth, so the end of one descent matches the start of the next.
 
 ### Bloom, crisis recursion, Kalman tracking & physical detent (`src/core/bloom.ts`)
-- **Macro cycle**: one dive per Time-Circuit zone, closing `[7, 5, 1]` over `SEG_BEATS` (the first
-  segment also carries the cold-boot / recognition intro; the others are pure 8-bar cycles).
+- **Macro cycle**: one dive per Time-Circuit zone, closing `[7, 5, 1]` over `SEG_BEATS`: one 8-bar
+  phrase per world, so each world is the same length (`LOOP_FRAMES` must stay a whole number).
 - **Crisis recursion**: Bar 1 settles with balanced whole-system sprouting. Across Bars 2–7
   non-active zones atrophy while the active node grows coherent, per-frond-salted multi-generation
   trees branching from peripheral stamp vertices. Across Bar 8 the whole crown smoothly coils inward

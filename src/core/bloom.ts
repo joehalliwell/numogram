@@ -3,6 +3,7 @@
 import {
   Schedule,
   SeededRng,
+  frac,
   hnoise,
   local as phaseLocal,
   osc,
@@ -50,6 +51,7 @@ import {
   ROLL_SERVO_STRENGTH,
   ROLL_SERVO_ZETA,
   BOOT_SECONDS,
+  BPM,
   SPROUT_BUD_CYCLES,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
@@ -367,8 +369,8 @@ function stutterRamp(sec: number, seed: number, stutter = true): number {
   const u = (sec - 0.65) / (BOOT_SECONDS - 0.65);
   const base = Math.pow(u, 0.55);
   if (!stutter) return base;
-  // 140 BPM sixteenth-note quantized AGC hunting: dips + bright overshoots locked to the groove
-  const bucket = Math.floor((sec * 140 * 4) / 60);
+  // Sixteenth-note quantized AGC hunting: dips + bright overshoots locked to the groove
+  const bucket = Math.floor((sec * BPM * 4) / 60);
   const roll = hnoise(seed, 977, bucket);
   const dropStrength = (1 - u) * (1 - u);
   let mult = 1.0;
@@ -426,7 +428,7 @@ function agcGain(
   if (stress <= 0.2) {
     return 1.0;
   }
-  // Quantized to 140 BPM 16th-note grid (448 steps per 48 s loop) so fever-pitch AGC spikes crackle on the groove
+  // Quantized to the 16th-note grid so fever-pitch AGC spikes crackle on the groove
   const buckets = LOOP_BEATS * 4;
   const bucket = Math.floor(t * buckets) % buckets;
   const r = hnoise(seed, 983, bucket);
@@ -956,7 +958,7 @@ export class BloomScene implements Scene {
   private sampleKalmanTrack(t: number): Vec2 {
     const N = this.kalmanTrack.length;
     if (N === 0) return [this.lay.centre[0], this.lay.centre[1]];
-    const u = (((t % 1) + 1) % 1) * N;
+    const u = frac(t) * N;
     const i0 = Math.floor(u) % N;
     const i1 = (i0 + 1) % N;
     const f = u - Math.floor(u);
@@ -987,7 +989,7 @@ export class BloomScene implements Scene {
     pre: number;
     lock: number;
   } {
-    const wrapped = ((t % 1) + 1) % 1;
+    const wrapped = frac(t);
     let seg = SEG_HOLDS.length - 1;
     for (let i = 0; i < SEG_HOLDS.length; i++) {
       if (wrapped < SEG_BOUNDS[i + 1]) {
@@ -1136,7 +1138,7 @@ export class BloomScene implements Scene {
   cameraAlign(t: number): number {
     const N = this.alignTrack.length;
     if (N === 0) return 0;
-    const u = (((t % 1) + 1) % 1) * N;
+    const u = frac(t) * N;
     const i0 = Math.floor(u) % N;
     const f = u - Math.floor(u);
     // The roll may wind whole turns over the loop: unwrap across the seam so it never jumps by 2 pi
@@ -1151,7 +1153,7 @@ export class BloomScene implements Scene {
     const N = this.servoTrack.length;
     let servo = 0;
     if (N > 0) {
-      const u = (((t % 1) + 1) % 1) * N;
+      const u = frac(t) * N;
       const i0 = Math.floor(u) % N;
       const f = u - Math.floor(u);
       servo = this.servoTrack[i0] + (this.servoTrack[(i0 + 1) % N] - this.servoTrack[i0]) * f;
@@ -1423,7 +1425,7 @@ export class BloomScene implements Scene {
     trackedCentroid?: Vec2,
   ): SceneFrame {
     this.ensureAspect(aspect);
-    const t = ((tInput % 1) + 1) % 1;
+    const t = frac(tInput);
     const regime = regimeAt(t);
     const elapsedSec = t * LOOP_SECONDS;
     const inColdBoot = coldBoot && loopCount === 0 && elapsedSec < BOOT_SECONDS;
@@ -1507,7 +1509,7 @@ export class BloomScene implements Scene {
     const remergeChamber = zoomStageXf.pt(this.lay.pos[this.remergeZone(seg)]);
     if (allowBounce && g <= 0.0 && u * SEG_BEATS[seg] < oneFrameBeats) {
       // Landing frame: carry the particle mass from the singularity onto the remerged zone
-      const tPrevL = (((t - 1 / (LOOP_SECONDS * 30)) % 1) + 1) % 1;
+      const tPrevL = frac(t - 1 / (LOOP_SECONDS * 30));
       const [px0, py0] = this.diveCentre(tPrevL, frameIdx - 1, trackedCentroid);
       wormhole = {
         kind: "carry",
@@ -1522,7 +1524,7 @@ export class BloomScene implements Scene {
     } else if (allowBounce && g <= 0.0 && u * SEG_BEATS[seg] <= EXPAND_BEATS) {
       // Unfurl: carry the swarm rigidly with the opening diagram (exact frame-to-frame map, uniform
       // scale about the remerged zone), so the mass unfurls with it instead of flying out to find it.
-      const tPrevU = (((t - 1 / (LOOP_SECONDS * 30)) % 1) + 1) % 1;
+      const tPrevU = frac(t - 1 / (LOOP_SECONDS * 30));
       const prevZ = this.zoomStageAt(tPrevU, frameIdx - 1, trackedCentroid);
       const [wx0, wy0] = prevZ.xf.pt(this.lay.pos[this.remergeZone(seg)]);
       wormhole = {
@@ -1551,7 +1553,7 @@ export class BloomScene implements Scene {
       : null;
     if (g > 0.0 && g < 1.0) {
       const dtStep = 1 / (LOOP_SECONDS * 30);
-      const tPrev = (((t - dtStep) % 1) + 1) % 1;
+      const tPrev = frac(t - dtStep);
       const dPrev = this.descent(tPrev);
       if (dPrev.seg === seg) {
         const prevStage = this.stagePose(seg, dPrev.g);

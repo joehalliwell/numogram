@@ -33,21 +33,21 @@ import {
 
 const segStarts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
 
-describe("140 BPM 32-beat macro cycle engine & visual beat lock", () => {
-  it("runs at 140 BPM over 112 beats (48s = 1440 exact frames) with 32-beat macro cycles and 1-beat dives", () => {
-    expect(BPM).toBe(140);
+describe("144 BPM 32-beat macro cycle engine & visual beat lock", () => {
+  it("runs at 144 BPM over 96 beats (40s = 1200 exact frames): three 8-bar worlds with 1-beat dives", () => {
+    expect(BPM).toBe(144);
     expect(PHRASE_BEATS).toBe(32);
     expect(DIVE_BEATS).toBe(1);
-    expect(LOOP_BEATS).toBe(112);
-    expect(BEAT_SECONDS).toBeCloseTo(60 / 140, 8);
-    expect(EIGHTH_SECONDS).toBeCloseTo(30 / 140, 8);
+    expect(LOOP_BEATS).toBe(96);
+    expect(BEAT_SECONDS).toBeCloseTo(60 / 144, 8);
+    expect(EIGHTH_SECONDS).toBeCloseTo(30 / 144, 8);
     expect(LOOP_SECONDS / BEAT_SECONDS).toBeCloseTo(LOOP_BEATS, 8);
     // Exact integer frame count at 30 fps
     expect(Number.isInteger(LOOP_SECONDS * 30)).toBe(true);
   });
 
   it("aligns post-intro segments to 32-beat macro cycles and launches 1-beat dives on Bar 8 Beat 4", () => {
-    // 3 dives closing the full [7, 5, 1] Time-Circuit: 48 (16-beat boot intro + 32-beat cycle), 32, 32
+    // 3 dives closing the full [7, 5, 1] Time-Circuit: one 32-beat (8-bar) phrase each
     expect(SEG_HOLDS).toHaveLength(3);
     for (const b of SEG_BOUNDS) {
       const beat = b * LOOP_BEATS;

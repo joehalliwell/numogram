@@ -9,16 +9,15 @@
 import { TEXT_ROLES, type Regime, type Segment, type TextRole } from "./core/types";
 
 // ── Loop & pacing ────────────────────────────────────────────────────────────────────────────
-export const BPM = 140; // tempo shared by the visual clock and the audio synth
+export const BPM = 144; // tempo shared by the visual clock and the audio synth
 export const FPS = 30; // simulation and export frame rate
 export const CROSSING_PHASES = 9; // number of demon/mesh crossing windows per loop
 export const PHRASE_BEATS = 32; // length of the 8-bar macro cycle each dive closes
-export const INTRO_BEATS = 16; // cold-boot / recognition intro carried by the first segment
 export const DIVE_BEATS = 1; // length of the wormhole dive that ends each segment
 export const BOOT_SECONDS = 4.5; // length of the cold-boot / shock re-lock envelope
 
 // ── Segments: one world per dive of the Time-Circuit route ───────────────────────────────────
-// beats: the first segment also carries the intro; stageAngle: the world's resting orientation
+// beats: one 8-bar phrase each; stageAngle: the world's resting orientation
 // (radians); regime: its material (whorl: flight curl multiplier, sign = handedness; speed: flight
 // stride multiplier; pull: Bars 2-7 crisis suction multiplier, <= 1 as TRACK_R is the ceiling;
 // spread: crisis branch length); insight: what the analysis has worked out (0 = detect, 1 = + topology
@@ -27,7 +26,7 @@ export const BOOT_SECONDS = 4.5; // length of the cold-boot / shock re-lock enve
 export const SEGMENTS: readonly Segment[] = [
   // -> 7: viscous, heavy curl; a damp, dark, low-ceilinged chamber with a thick dub tail
   {
-    beats: PHRASE_BEATS + INTRO_BEATS, stageAngle: 0.0, insight: 0,
+    beats: PHRASE_BEATS, stageAngle: 0.0, insight: 0,
     regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 },
     acoustic: { roomSeconds: 2.2, roomDamp: 0.75, roomMix: 0.22, echoBeats: 0.75, echoFeedback: 0.55, echoToneHz: 1100, lowCutHz: 25, highCutHz: 6500 },
   },
@@ -48,6 +47,7 @@ export const SEGMENTS: readonly Segment[] = [
 export const SEG_BEATS: readonly number[] = SEGMENTS.map((s) => s.beats);
 export const LOOP_BEATS = SEG_BEATS.reduce((a, b) => a + b, 0);
 export const LOOP_SECONDS = (LOOP_BEATS * 60) / BPM;
+export const LOOP_FRAMES = LOOP_SECONDS * FPS; // must be a whole number for a seamless loop (audio.test.ts)
 /** Segment starts as loop phase, plus a closing 1. */
 export const SEG_BOUNDS: readonly number[] = SEG_BEATS.reduce<number[]>(
   (acc, b) => [...acc, acc[acc.length - 1] + b],

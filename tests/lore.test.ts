@@ -4,9 +4,9 @@ import { DEMONS, GATES, ZONES, region } from "../src/core/model";
 import { segment } from "../src/core/text";
 import { parse, tx } from "../src/core/tx";
 import type { SceneFrame } from "../src/core/types";
-import { LOOP_BEATS } from "../src/config";
+import { LOOP_BEATS, LOOP_FRAMES } from "../src/config";
 
-const FRAMES = 1440;
+const FRAMES = LOOP_FRAMES;
 const sweep = (scene: BloomScene, step = 3): SceneFrame[] => {
   const out: SceneFrame[] = [];
   for (let k = 0; k < FRAMES; k += step) out.push(scene.buildFrame(k / FRAMES, k, 16 / 9, 2, false));
