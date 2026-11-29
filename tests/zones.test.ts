@@ -3,7 +3,7 @@ import { ZONES, ZONE_DEFAULT, envOf, scoreAcousticOf } from "../src/config";
 import { regimeAt } from "../src/core/regime";
 import { ROUTE } from "../src/core/droste";
 import { SEG_BEATS, LOOP_BEATS, DIVE_BEATS, REGIME_SETTLE_BEATS } from "../src/config";
-import { bubbleAt, entryVoice, scoreAcoustic, worldAcoustic, worldZone } from "../src/audio/pattern";
+import { breathLine, bubbleAt, entryVoice, scoreAcoustic, worldAcoustic, worldZone } from "../src/audio/pattern";
 
 const starts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
 const loreZone = (seg: number) => ROUTE[(seg + SEG_BEATS.length - 1) % SEG_BEATS.length];
@@ -80,5 +80,25 @@ describe("zone environments: keyed by the zone a world lands in", () => {
       expect(Math.abs(before.speed - after.speed)).toBeLessThan(1e-2);
     }
     expect(DIVE_BEATS).toBeGreaterThan(0);
+  });
+
+  it("breathes only in a breath world: one held note per bar, finite, repeating every 4 bars", () => {
+    let heard = 0;
+    for (let z = 0; z < 10; z++) {
+      for (let b = 0; b < LOOP_BEATS; b += 0.5) {
+        const n = breathLine(b, z);
+        if (n === null) continue;
+        expect(entryVoice(b, z)).toBe("breath");
+        expect(Number.isFinite(n)).toBe(true);
+        // Held across the bar (it changes only on bar lines)
+        const barStart = Math.floor(b / 4) * 4;
+        expect(breathLine(barStart, z)).toBe(n);
+        // The 4-bar line repeats within the world
+        const seg = starts.findIndex((s, i) => b >= s && b < starts[i + 1]);
+        if (b + 16 < starts[seg + 1]) expect(breathLine(b + 16, z)).toBe(n);
+        heard++;
+      }
+    }
+    expect(heard).toBeGreaterThan(0);
   });
 });

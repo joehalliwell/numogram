@@ -38,6 +38,11 @@ import {
   DEEP_BUBBLE_LEVEL,
   DEEP_HUM_FORMANTS_HZ,
   DEEP_HUM_LEVEL,
+  BREATH_CUTOFF_HZ,
+  BREATH_GLIDE,
+  BREATH_LEVEL,
+  BREATH_NOISE,
+  BREATH_OCTAVES,
   DEEP_HUM_Q,
   WOBBLE_CYCLES,
   WOBBLE_DEPTH,
@@ -113,6 +118,7 @@ import {
   arpNote,
   phraseProgress,
   bubbleAt,
+  breathLine,
   servoWhine,
   panWhine,
   entryVoice,
@@ -212,6 +218,7 @@ export class TechnoEngine {
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
+  private breath: { oscs: OscillatorNode[]; breathBp: BiquadFilterNode; level: GainNode } | null = null;
   private motors: Partial<Record<keyof typeof MOTOR_STEREO, Motor>> = {};
   private lastActiveZone: number | null = null;
   /** The last zone whose motif played (a pick or the handover): never announce the same one twice running. */
@@ -281,6 +288,7 @@ export class TechnoEngine {
     this.buildBass(ctx);
     this.buildSweep(ctx);
     this.buildHum(ctx);
+    this.buildBreath(ctx);
     for (const k of Object.keys(MOTOR_STEREO) as (keyof typeof MOTOR_STEREO)[]) {
       this.motors[k] = this.buildMotor(ctx, MOTOR_STEREO[k]);
     }
@@ -506,6 +514,7 @@ export class TechnoEngine {
     }
     this.applyAcoustic(now, loopSec / BEAT_SECONDS);
     this.driveSweep(now, loopSec / BEAT_SECONDS, true);
+    this.driveBreath(now, loopSec / BEAT_SECONDS, true);
     this.sweep?.duck.gain.cancelScheduledValues(now);
     this.sweep?.duck.gain.setValueAtTime(1, now);
     if (this.bass) {
@@ -654,6 +663,7 @@ export class TechnoEngine {
       }
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveHum(this.nextStepTime, this.stepIdx / 2, ev.land);
+      this.driveBreath(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (klaxonAt(this.stepIdx, this.stepZone)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
@@ -803,6 +813,70 @@ export class TechnoEngine {
     this.driveMotor(this.motors.roll, servoWhine(roll), WHINE_LEVEL, now);
     this.driveMotor(this.motors.panX, panWhine(panErr.x, panErr.tracking), PAN_WHINE_LEVEL, now);
     this.driveMotor(this.motors.panY, panWhine(panErr.y, panErr.tracking), PAN_WHINE_LEVEL, now);
+  }
+
+  /** The breath line: three detuned saws (soft strings) plus breath noise around the note (0 outside breath worlds). */
+  private buildBreath(ctx: AudioContext): void {
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    const strings = ctx.createBiquadFilter();
+    strings.type = "lowpass";
+    strings.frequency.value = BREATH_CUTOFF_HZ;
+    strings.Q.value = 0.7;
+    strings.connect(level);
+    const oscs = [-12, 0, 12].map((cents) => {
+      const o = ctx.createOscillator();
+      o.type = "sawtooth";
+      o.detune.value = cents;
+      o.frequency.value = DRONE_HZ * 8;
+      const g = ctx.createGain();
+      g.gain.value = 1 / 3;
+      o.connect(g);
+      g.connect(strings);
+      o.start();
+      return o;
+    });
+    const len = Math.floor(ctx.sampleRate * 5.3);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = hnoise(0xb4ea7, i) * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const breathBp = ctx.createBiquadFilter();
+    breathBp.type = "bandpass";
+    breathBp.Q.value = 2;
+    breathBp.frequency.value = DRONE_HZ * 16;
+    const ng = ctx.createGain();
+    ng.gain.value = BREATH_NOISE;
+    src.connect(breathBp);
+    breathBp.connect(ng);
+    ng.connect(level);
+    src.start();
+    this.route(level, "breath");
+    this.breath = { oscs, breathBp, level };
+  }
+
+  /** Ramp the breath line's fade to this eighth and glide to its note; on a landing (or resync) jump. */
+  private driveBreath(time: number, beat: number, jump: boolean): void {
+    if (!this.breath) return;
+    const semis = breathLine(beat, this.stepZone);
+    const level = semis === null ? 0 : BREATH_LEVEL * sweepFade(beat);
+    const g = this.breath.level.gain;
+    if (jump) {
+      g.cancelScheduledValues(time);
+      g.setValueAtTime(level, time);
+    } else {
+      g.linearRampToValueAtTime(level, time);
+    }
+    if (semis === null) return;
+    const hz = droneHz(beat, this.stepZone) * 2 ** (BREATH_OCTAVES + semis / 12);
+    for (const o of this.breath.oscs) {
+      if (jump) o.frequency.setValueAtTime(hz, time);
+      else o.frequency.setTargetAtTime(hz, time, BREATH_GLIDE);
+    }
+    if (jump) this.breath.breathBp.frequency.setValueAtTime(hz * 2, time);
+    else this.breath.breathBp.frequency.setTargetAtTime(hz * 2, time, BREATH_GLIDE);
   }
 
   /** The 'mnm' hum: saw + triangle on the world's root through nasal formants (0 outside deep worlds). */

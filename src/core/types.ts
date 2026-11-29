@@ -178,7 +178,7 @@ export interface ZoneEnv {
 }
 
 /** A sound that announces and inhabits the world entered through a given zone. */
-export type EntryVoice = "sweep" | "klaxon" | "arp" | "deep";
+export type EntryVoice = "sweep" | "klaxon" | "arp" | "deep" | "breath";
 
 /** A world's acoustic space. */
 export interface Acoustic {

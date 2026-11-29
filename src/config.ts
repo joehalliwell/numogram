@@ -65,6 +65,14 @@ export const ZONES: Readonly<Partial<Record<number, ZoneEnv>>> = {
   // 8: underwater, the drowned cities of the Mu Nma and the deep sea; 'mnm', the subvocal hum.
   // Heavy, slow, barely curling mass; everything muffled under a low ceiling in a long dark room,
   // the whole mix wobbling; the hum and bubbles as its voice
+  // 2: air: mist, vaporization and hazing (the hydrocycle's cloud-building), winged totems, Venus's
+  // atmosphere. A light drifting swarm; thin bright air, high ceiling, no floor weight, faint
+  // drift; a breathy string top descending slowly over 4 bars
+  2: {
+    regime: { whorl: 0.6, speed: 1.15, pull: 0.55, spread: 1.25 },
+    acoustic: { roomSeconds: 3.5, roomDamp: 0.2, roomMix: 0.3, echoBeats: 0.75, echoFeedback: 0.45, echoToneHz: 4500, lowCutHz: 120, highCutHz: 18000, wobble: 0.15 },
+    voice: "breath",
+  },
   8: {
     regime: { whorl: 0.35, speed: 0.3, pull: 0.5, spread: 1.15 },
     acoustic: { roomSeconds: 6.0, roomDamp: 0.88, roomMix: 0.38, echoBeats: 1.0, echoFeedback: 0.5, echoToneHz: 600, lowCutHz: 20, highCutHz: 1300, wobble: 0.7 },
@@ -274,6 +282,11 @@ export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 
 export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
 export const ARP_RESONANCE = 10; // arp filter Q
 
+export const BREATH_OCTAVES = 3; // the breath line's root above the drone's world root (octaves)
+export const BREATH_LEVEL = 0.06; // breath line at full fade-in
+export const BREATH_GLIDE = 0.25; // glide time constant between its notes (s)
+export const BREATH_CUTOFF_HZ = 2600; // soft low-pass on its strings
+export const BREATH_NOISE = 0.6; // breath noise (band-passed around the note) relative to the strings
 export const DEEP_HUM_LEVEL = 0.12; // the 'mnm' hum at full fade-in
 export const DEEP_HUM_FORMANTS_HZ = [260, 2500] as const; // nasal 'm' formants: the murmur and its ring
 export const DEEP_HUM_Q = 5; // formant resonance: higher = more vocal
@@ -304,11 +317,11 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
 export const VOICE_BUS = {
   stab: "lab", servo: "lab",
   drone: "score", kick: "score", hat: "score", snare: "score", bass: "score",
-  sweep: "zone", arp: "zone", deep: "zone",
+  sweep: "zone", arp: "zone", deep: "zone", breath: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8 } as const; // zone voices' room sends, scaled by the world's roomMix
-export const ECHO_SENDS = { arp: 0.45, deep: 0.3 } as const; // zone voices' sends into the world's dub echo
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25 } as const; // zone voices' sends into the world's dub echo
 export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo
 
