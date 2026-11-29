@@ -105,13 +105,13 @@ async function main(): Promise<void> {
     0.2,
     Math.min(1.5, Number(params.get("density") ?? DEFAULTS.density) || DEFAULTS.density),
   );
-  const initialFlicker = params.get("flicker") === "1" || params.get("flicker") === "true";
   const flag = (name: string, dflt: boolean): boolean => {
     const v = params.get(name);
     if (v === null) return dflt;
     return v === "1" || v === "true" || v === "on";
   };
   const startDefaults = resolveStartOptions(params);
+  const initialFlicker = flag("flicker", DEFAULTS.flicker);
   const initialLog = flag("log", DEFAULTS.log);
   const initialQuantum = flag("quantum", DEFAULTS.quantum);
   const initialInsightFull = params.has("insight") ? params.get("insight") === "full" : DEFAULTS.insightFull;
@@ -140,8 +140,9 @@ async function main(): Promise<void> {
   let insightFull = initialInsightFull;
   let log = initialLog;
   let quantum = initialQuantum;
+  const effectiveFlicker = (): boolean => whiteFlash && gainFlicker;
   const makeScene = (seed: number): BloomScene => {
-    const sc = new BloomScene(seed, gainFlicker, whiteFlash);
+    const sc = new BloomScene(seed, effectiveFlicker(), whiteFlash);
     if (insightFull) sc.insightStages = [2, 2, 2];
     return sc;
   };
@@ -287,7 +288,7 @@ async function main(): Promise<void> {
         shadeMode: config.shadeMode ?? "density",
         speedSpec: config.speedSpec,
         densityScale,
-        gainFlicker,
+        gainFlicker: effectiveFlicker(),
         whiteFlash,
         gatesOpen,
         insightFull,
@@ -303,8 +304,8 @@ async function main(): Promise<void> {
         onToggleAudio: () => audio.toggle(currentLoopSec()),
         onToggleGainFlicker: () => {
           gainFlicker = !gainFlicker;
-          scene.gainFlicker = gainFlicker;
-          return gainFlicker;
+          scene.gainFlicker = effectiveFlicker();
+          return scene.gainFlicker;
         },
         onToggleQuantum: () => {
           quantum = !quantum;
@@ -322,6 +323,8 @@ async function main(): Promise<void> {
         onToggleWhiteFlash: () => {
           whiteFlash = !whiteFlash;
           scene.whiteFlash = whiteFlash;
+          scene.gainFlicker = effectiveFlicker();
+          panel.setGainFlicker(scene.gainFlicker);
           return whiteFlash;
         },
         onToggleGates: () => {
@@ -623,6 +626,7 @@ async function main(): Promise<void> {
         // Tighten particle lock as crisis intensifies so recursive branches crystallize sharply instead of blowing into noise
         loseRateScale: 0.42 * (1.0 - 0.72 * Math.min(1.0, lastFrame.turbulence)),
         signalGain: lastFrame.signalGain,
+        kickImpulse: lastFrame.kickImpulse,
         bootReveal: lastFrame.bootReveal,
         targetPull: lastFrame.targetPull,
         wormhole: lastFrame.wormhole,
@@ -717,6 +721,7 @@ async function main(): Promise<void> {
   const startPlayback = (opts: StartOptions) => {
     whiteFlash = opts.flash;
     scene.whiteFlash = whiteFlash;
+    scene.gainFlicker = effectiveFlicker();
     gatesOpen = opts.gates;
     resetItinerary();
     audio.setMuted(!opts.audio);

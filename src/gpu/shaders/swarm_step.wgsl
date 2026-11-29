@@ -41,7 +41,7 @@ struct StepUniforms {
   fountainX: f32,
   speedScale: f32,  // per-segment regime flight speed
   quantumSmear: f32, // superposition spread of unobserved particles (cells); 0 = classical
-  _padL: u32,
+  kickImpulse: f32,  // kick-locked acoustic perturbation impulse (cells/frame); 0 outside kick onset
 };
 
 struct ZoneAnchorGpu {
@@ -370,6 +370,33 @@ fn step_and_scatter(
         resV = vec2<f32>(0.0, 0.0);
         resSpd = 0.0;
         lostState[i] = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+      }
+
+      // Kick-locked acoustic perturbation: jolts particles radially + along the swirl field on kick
+      // onset frames (scaled by the 32-bar LFO; 0 when flicker/flashing is off or during dives/fountain).
+      if (u.kickImpulse > 0.01 && u.fountainOn == 0u && abs(u.wormholeZoom - 1.0) <= 0.0001) {
+        let kickBucket = u32(u.t * 1440.0);
+        let kd = p - vec2<f32>(0.5 * f32(u.h), 0.5 * f32(u.w));
+        let kr = length(kd);
+        let kOut = select(vec2<f32>(1.0, 0.0), kd / kr, kr > 1e-4);
+        let kTan = vec2<f32>(-kOut.y, kOut.x);
+        let kAng = TWO_PI * hash01(u.seed ^ kickBucket, i, 731u);
+        let kRnd = 0.45 + 0.85 * hash01(u.seed ^ kickBucket, i, 732u);
+        let kJolt = u.kickImpulse * (
+          vec2<f32>(sin(kAng), cos(kAng)) * kRnd +
+          kOut * 0.55 +
+          kTan * (0.45 * swirlAt(p))
+        );
+        resV = resV + kJolt;
+        resSpd = length(resV);
+        let detachProb = clamp(u.kickImpulse * 0.025, 0.0, 0.035);
+        if (tgt[i] >= 0 && hash01(u.seed ^ kickBucket, i, 733u) < detachProb) {
+          let kDur = 2.0 + 2.5 * hash01(u.seed ^ kickBucket, i, 734u);
+          lostState[i] = vec4<f32>(resV.x, resV.y, kDur, 0.0);
+          tgt[i] = -1;
+        } else {
+          lostState[i] = vec4<f32>(resV.x, resV.y, 0.0, 0.0);
+        }
       }
 
       let c = tgt[i];

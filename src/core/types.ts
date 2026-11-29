@@ -148,6 +148,14 @@ export interface Regime {
   readonly pull: number;
   /** Crisis branch-length multiplier (how far the recursive crown sprawls). */
   readonly spread: number;
+  /** Quantum superposition smear multiplier (higher = hazier unobserved swarm). */
+  readonly smear: number;
+  /** Quantum shot-noise photon multiplier (lower = grainier black snow in dim areas). */
+  readonly shot: number;
+  /** Background non-crisis sprout abundance multiplier (0 = barren, higher = denser). */
+  readonly sprouts: number;
+  /** Kick-pump visual gain and swarm perturbation intensity multiplier (0 = calm, higher = harder thump). */
+  readonly pump: number;
 }
 
 /** Camera roll servo state (radians): physical roll, the servo's square-up goal, engagement 0..1. */
@@ -165,12 +173,32 @@ export interface Segment {
   readonly insight: 0 | 1 | 2;
 }
 
+/** Per-zone rhythmic subtraction profile (see ZONES in config.ts). */
+export interface GrooveProfile {
+  /** Drone behaviour in this zone: builds over the phrase, holds at the low dark floor growl, or off. */
+  readonly drone: "build" | "floor" | "off";
+  /** Kick presence: straight 4-on-the-floor, dropped out mid-world (none), or 4/4 signal dropouts. */
+  readonly kick: "four" | "none" | "dropout";
+  /** Bass treatment of the main pattern: full, dark (extra low-passed), muted, or signal dropouts. */
+  readonly bass: "full" | "dark" | "mute" | "dropout";
+  /** Whether the sparse skittering closed hi-hat plays in this zone. */
+  readonly chh: boolean;
+  /** Whether the snare plays in this zone (after SNARE_ENTRY_BARS). */
+  readonly snare: boolean;
+  /** Polymetric micro-percussion voice (cycle in sixteenths + timbre), or null when subtracted. */
+  readonly micro: null | { readonly cycle: number; readonly kind: "rim" | "clave" | "tom" };
+  /** Whether the sparse dark dub stab plays in this zone. */
+  readonly chord: boolean;
+}
+
 /** A zone's environment: what the world entered through it is made of and sounds like. */
 export interface ZoneEnv {
   /** The swarm's material (crossfaded across each dive, see regime.ts). */
   readonly regime: Regime;
   /** The world's acoustic space (switched on the landing cut). */
   readonly acoustic: Acoustic;
+  /** Per-zone rhythmic subtraction profile (which score layers play in this world). */
+  readonly groove: GrooveProfile;
   /** The sound that announces and inhabits the world, if any. */
   readonly voice?: EntryVoice;
   /** How the zone colours the non-diegetic rhythm track (its own FX chain); the world's acoustic if absent. */
@@ -178,7 +206,7 @@ export interface ZoneEnv {
 }
 
 /** A sound that announces and inhabits the world entered through a given zone. */
-export type EntryVoice = "sweep" | "klaxon" | "arp" | "deep" | "breath" | "buzz" | "eye" | "hoover" | "core" | "void";
+export type EntryVoice = "sweep" | "klaxon" | "arp" | "deep" | "breath" | "buzz" | "eye" | "reese" | "core" | "void";
 
 /** A world's acoustic space. */
 export interface Acoustic {
@@ -207,6 +235,8 @@ export interface SceneFrame {
   readonly aspect: number;
   readonly flicker: number;
   readonly signalGain: number;
+  /** Kick-locked swarm perturbation impulse on kick onset frames (0 outside kick frames or with flicker off). */
+  readonly kickImpulse: number;
   readonly bootReveal: number;
   readonly turbulence: number;
   readonly regime: Regime;

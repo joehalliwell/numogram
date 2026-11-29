@@ -3,16 +3,34 @@ import { ZONES, envOf, scoreAcousticOf } from "../src/config";
 import { regimeAt } from "../src/core/regime";
 import { ROUTE } from "../src/core/droste";
 import { SEG_BEATS, LOOP_BEATS, DIVE_BEATS, REGIME_SETTLE_BEATS } from "../src/config";
-import { breathLine, breathSwell, bubbleAt, buzzGate, eyeFall, hooverAt, tchAt, entryVoice, scoreAcoustic, worldAcoustic, worldZone } from "../src/audio/pattern";
+import {
+  breathLine,
+  breathSwell,
+  bubbleAt,
+  buzzGate,
+  coreStrikeAt,
+  eyeFall,
+  reeseLevel,
+  sonarAt,
+  tchAt,
+  entryVoice,
+  scoreAcoustic,
+  worldAcoustic,
+  worldZone,
+} from "../src/audio/pattern";
 
 const starts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
 const loreZone = (seg: number) => ROUTE[(seg + SEG_BEATS.length - 1) % SEG_BEATS.length];
 
 describe("zone environments: keyed by the zone a world lands in", () => {
-  it("gives every zone 0-9 its own environment", () => {
+  it("gives every zone 0-9 its own environment with valid optical material bounds", () => {
     for (let z = 0; z < 10; z++) {
       expect(ZONES[z]).toBeDefined();
       expect(envOf(z)).toBe(ZONES[z]);
+      expect(ZONES[z].regime.smear).toBeGreaterThan(0);
+      expect(ZONES[z].regime.shot).toBeGreaterThan(0);
+      expect(ZONES[z].regime.sprouts).toBeGreaterThanOrEqual(0);
+      expect(ZONES[z].regime.pump).toBeGreaterThanOrEqual(0);
     }
   });
 
@@ -115,23 +133,47 @@ describe("zone environments: keyed by the zone a world lands in", () => {
     expect(heard.tch).toBeGreaterThan(0);
   });
 
-  it("stabs the hoover only in a hoover world, on the eighth grid, never through the dive", () => {
+  it("drives the single-note Reese pulse only in a reese world, bounded in [0, 1]", () => {
     let heard = 0;
-    for (let e = 0; e < LOOP_BEATS * 2; e++) {
-      const b = e / 2;
-      const seg = starts.findIndex((s0, i) => b >= s0 && b < starts[i + 1]);
+    for (let b = 0; b < LOOP_BEATS; b += 0.5) {
       for (let z = 0; z < 10; z++) {
-        const h = hooverAt(e, z);
-        if (!h) continue;
-        expect(entryVoice(b, z)).toBe("hoover");
-        expect(b).toBeLessThan(starts[seg + 1] - DIVE_BEATS);
-        expect(Number.isFinite(h.semis)).toBe(true);
-        expect(h.vel).toBeGreaterThan(0);
-        expect(h.vel).toBeLessThanOrEqual(1);
+        const lvl = reeseLevel(b, z);
+        if (lvl === null) continue;
+        expect(entryVoice(b, z)).toBe("reese");
+        expect(lvl).toBeGreaterThanOrEqual(0);
+        expect(lvl).toBeLessThanOrEqual(1);
         heard++;
       }
     }
     expect(heard).toBeGreaterThan(0);
+  });
+
+  it("fires sonar pings only in deep worlds and plate strikes only in core worlds, never through the dive", () => {
+    let sonar = 0;
+    let strike = 0;
+    for (let s = 0; s < LOOP_BEATS * 4; s++) {
+      const b = s / 4;
+      const seg = starts.findIndex((s0, i) => b >= s0 && b < starts[i + 1]);
+      for (let z = 0; z < 10; z++) {
+        const sn = sonarAt(s, z);
+        if (sn !== null) {
+          expect(entryVoice(b, z)).toBe("deep");
+          expect(b).toBeLessThan(starts[seg + 1] - DIVE_BEATS);
+          expect(sn).toBeGreaterThan(0);
+          sonar++;
+        }
+        const st = coreStrikeAt(s, z);
+        if (st !== null) {
+          expect(entryVoice(b, z)).toBe("core");
+          expect(b).toBeLessThan(starts[seg + 1] - DIVE_BEATS);
+          expect(st).toBeGreaterThan(0);
+          expect(st).toBeLessThanOrEqual(1);
+          strike++;
+        }
+      }
+    }
+    expect(sonar).toBeGreaterThan(0);
+    expect(strike).toBeGreaterThan(0);
   });
 
   it("breathes only in a breath world: one held note per bar, finite, repeating every 4 bars", () => {

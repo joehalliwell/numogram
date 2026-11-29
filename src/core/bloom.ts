@@ -24,6 +24,7 @@ import { ritePolyline } from "./rites";
 import { segment } from "./text";
 import { DEMONS, type Region, SYZYGIES, ZONES, current, region, syzygy, syzygyKey } from "./model";
 import { tx } from "./tx";
+import { kickAt } from "../audio/pattern";
 import type { Itinerary } from "./itinerary";
 import type {
   AffineOp,
@@ -98,6 +99,10 @@ import {
   ACQUIRE_RAMP_START,
   TRACKER_RESIDUAL_TAU,
   INSIGHT_WRONG_CHORDS,
+  KICK_PUMP_BARS,
+  KICK_PUMP_BOOST,
+  KICK_PUMP_DECAY,
+  KICK_PUMP_DIP,
 } from "../config";
 
 // Peripheral outer vertices of the stamp for clean, non-overlapping recursive tree branching
@@ -415,31 +420,64 @@ export function shockGain(
   return stutterRamp((sec - 0.65) / (SHOCK_SECONDS - 0.65), sec, seed, stutter);
 }
 
-/** Drama-only AGC gain stabilization: clean 1.0 in steady state, reserved for crisis, fever pitch, lock & dive launch. */
-function agcGain(
-  t: number,
-  turbulence: number,
-  crisis: number,
-  lockPulse: boolean,
-  seed: number,
+/**
+ * Elapsed beats and velocity of the most recent kick hit at `loopBeat` in `zone`, looking back up
+ * to one bar on the 16th grid (null if no kick fired in the last bar).
+ */
+function recentKick(loopBeat: number, zone: number): { dtBeats: number; vel: number } | null {
+  const loopSixteenths = LOOP_BEATS * 4;
+  const pos16 = (((loopBeat * 4) % loopSixteenths) + loopSixteenths) % loopSixteenths;
+  const curStep = Math.floor(pos16);
+  const fracStep = pos16 - curStep;
+  for (let back = 0; back < 16; back++) {
+    const hit = kickAt(curStep - back, zone);
+    if (hit) {
+      return { dtBeats: (back + fracStep) / 4, vel: hit.vel };
+    }
+  }
+  return null;
+}
+
+/** Slow cosine LFO of KICK_PUMP_BARS bars starting at exact zero on Beat 1 (globalBeats = 0). */
+function kickPumpLfo(globalBeats: number): number {
+  const periodBeats = KICK_PUMP_BARS * 4;
+  return 0.5 * (1 - Math.cos((2 * Math.PI * Math.max(0, globalBeats)) / periodBeats));
+}
+
+/**
+ * Non-random visual gain pump locked to the zone's kick pattern, modulated by a slow cosine LFO
+ * of KICK_PUMP_BARS bars starting at exact zero on Beat 1 (globalBeats = 0), scaled by the scene's
+ * pump intensity (`regime.pump`).
+ */
+export function kickPump(
+  globalBeats: number,
+  loopBeat: number,
+  zone: number,
+  intensity = 1.0,
 ): number {
-  if (lockPulse) return 1.55;
-  const stress = Math.min(1, turbulence * 0.8 + crisis * 0.9);
-  if (stress <= 0.2) {
-    return 1.0;
-  }
-  // Quantized to the 16th-note grid so fever-pitch AGC spikes crackle on the groove
-  const buckets = LOOP_BEATS * 4;
-  const bucket = Math.floor(t * buckets) % buckets;
-  const r = hnoise(seed, 983, bucket);
-  const amp = 0.5 + 0.5 * hnoise(seed, 984, bucket);
-  if (r < 0.26 * stress) {
-    return Math.max(0.42, 1.0 - (0.32 + 0.26 * stress) * amp);
-  }
-  if (r > 1.0 - 0.22 * stress) {
-    return Math.min(1.88, 1.0 + (0.36 + 0.48 * stress) * amp);
-  }
-  return 1.0;
+  const depth = kickPumpLfo(globalBeats) * Math.max(0, intensity);
+  if (depth <= 1e-9) return 1.0;
+  const hit = recentKick(loopBeat, zone);
+  const env = hit ? Math.exp((-hit.dtBeats * (60 / BPM)) / KICK_PUMP_DECAY) * hit.vel : 0;
+  return 1 + depth * (KICK_PUMP_BOOST * env - KICK_PUMP_DIP * (1 - env));
+}
+
+/**
+ * Kick onset impulse for perturbing the particle swarm on the exact frame a kick hits, scaled by
+ * the KICK_PUMP_BARS LFO and the scene's pump intensity (`regime.pump`).
+ */
+export function kickImpulse(
+  globalBeats: number,
+  loopBeat: number,
+  zone: number,
+  intensity = 1.0,
+): number {
+  const depth = kickPumpLfo(globalBeats) * Math.max(0, intensity);
+  if (depth <= 1e-9) return 0;
+  const hit = recentKick(loopBeat, zone);
+  if (!hit) return 0;
+  const frameBeats = (BPM / 60) / FPS;
+  return hit.dtBeats < frameBeats ? depth * hit.vel : 0;
 }
 
 export interface Sprout {
@@ -455,6 +493,8 @@ export interface Sprout {
   readonly grow: number;
   readonly rareEcho?: boolean;
   readonly branchSalt?: number;
+  /** Deterministic [0, 1) abundance rank for regime.sprouts gating (background sprouts only). */
+  readonly abundance?: number;
 }
 
 export function sproutVisibility(sigma: number): number {
@@ -533,6 +573,7 @@ export class Garden {
         rareEcho ? 0.105 : 0.044,
       ),
       rareEcho,
+      abundance: h(8),
     };
   }
 
@@ -1495,11 +1536,11 @@ export class BloomScene implements Scene {
       ? shockGain(
           relockSec,
           this.seed + relockNonce * 131,
-          this.gainFlicker,
+          false,
           this.whiteFlash,
         )
       : inColdBoot
-        ? bootGain(elapsedSec, this.seed, this.gainFlicker, this.whiteFlash)
+        ? bootGain(elapsedSec, this.seed, false, this.whiteFlash)
         : 1.0;
     const textGate =
       inRelock && relockSec < 0.42
@@ -2061,10 +2102,25 @@ export class BloomScene implements Scene {
             // Crisis weight of this sprout's zone: crisis zones flourish, the rest atrophy (crossfaded)
             const sw = crisisActive > 0.01 ? cw(sp.zone) : 0.0;
             const isTarget = sw > 0.01;
+            // Background non-crisis sprouts thin out or thicken deterministically per zone regime
+            let regimeSproutVis = 1.0;
+            let regimeSproutScale = 1.0;
+            if (!isTarget && sp.abundance !== undefined) {
+              regimeSproutVis =
+                regime.sprouts >= 1.0
+                  ? 1.0
+                  : ramp(regime.sprouts, sp.abundance * 0.9, sp.abundance * 0.9 + 0.1);
+              if (regimeSproutVis <= 0.005) continue;
+              if (regime.sprouts > 1.0) {
+                regimeSproutScale = 1.0 + 0.22 * (regime.sprouts - 1.0);
+              }
+            }
             const aMult =
-              otherAlphaMult +
-              (targetAlphaMult * absorbedFade - otherAlphaMult) * sw;
-            const sMult = otherSizeMult + (1.0 - otherSizeMult) * sw;
+              (otherAlphaMult +
+                (targetAlphaMult * absorbedFade - otherAlphaMult) * sw) *
+              regimeSproutVis;
+            const sMult =
+              (otherSizeMult + (1.0 - otherSizeMult) * sw) * regimeSproutScale;
             const crisisHere = crisisActive * sw;
             const vis = baseVis * aMult;
             if (vis <= 0.004) continue;
@@ -2286,39 +2342,36 @@ export class BloomScene implements Scene {
     // Beat 1 of the next 32-beat segment, when all tension suddenly releases into the stiff spring catch.
     const crisis = g > 0.0 ? 1.0 + 0.35 * g : pre;
     const turbulence = crisis * crisis * (1.45 + 0.15 * (seg % ROUTE.length));
-    const lockPulse = lock >= 0.95 && g < 0.04;
-    const agc = this.gainFlicker
-      ? agcGain(t, turbulence, crisis, lockPulse, this.seed)
+    const globalBeats = Math.max(0, loopCount) * LOOP_BEATS + t * LOOP_BEATS;
+    const worldZ = this.worldZoneOfSeg(seg);
+    const pump = this.gainFlicker
+      ? kickPump(globalBeats, t * LOOP_BEATS, worldZ, regime.pump)
       : 1.0;
+    const kickImp =
+      this.gainFlicker && !inBoot && g <= 0.0
+        ? kickImpulse(globalBeats, t * LOOP_BEATS, worldZ, regime.pump)
+        : 0.0;
     const climaxG = climaxGain(
       beatsToLaunch,
       u * SEG_BEATS[seg],
       g,
       allowBounce,
       this.seed + seg * 131,
-      this.gainFlicker,
+      false,
       this.whiteFlash,
     );
-    // Photosensitivity: without whiteFlash, AGC overshoot may never cross the 2.0 white rail.
-    const agcGained = this.whiteFlash
-      ? climaxG * agc
-      : Math.min(1.98, climaxG * agc);
+    // Photosensitivity: the kick pump never pushes steady frames across the 2.0 white rail;
+    // only explicit rail flashes (climaxG >= 3.0 when whiteFlash is on) hit white.
+    const agcGained = Math.min(1.98, climaxG * pump);
     const signalGain = inBoot
       ? bootG
       : climaxG >= 3.0 || climaxG <= 0.0
         ? climaxG
         : agcGained;
-    const rawFlicker =
-      1.0 +
-      0.025 * wave(t, 28) -
-      (this.gainFlicker &&
-      turbulence > 0.2 &&
-      hnoise(this.seed, frameIdx, 3) > 0.96
-        ? 0.04
-        : 0.0);
+    const rawFlicker = 1.0 + 0.025 * wave(t, 28);
     // Keep underlying priority field alive during boot/quench so particles stay structured on the
     // numogram instead of dispersing onto uniform random noise; signalGain gates display output.
-    const flicker = rawFlicker * (inBoot ? 1.0 : Math.min(1.0, agc));
+    const flicker = rawFlicker * (inBoot ? 1.0 : Math.min(1.0, pump));
 
     return {
       t,
@@ -2326,6 +2379,7 @@ export class BloomScene implements Scene {
       aspect,
       flicker,
       signalGain,
+      kickImpulse: kickImp,
       bootReveal,
       turbulence,
       regime,

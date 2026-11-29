@@ -136,4 +136,10 @@ describe("WGSL static hygiene", () => {
     expect(swarmEngineSrc).not.toMatch(/const\s+CHAMBER_OVERSCAN\s*=/);
     expect(swarmEngineSrc).toMatch(/import\s*\{[^}]*\bCHAMBER_OVERSCAN\b[^}]*\}\s*from\s*"\.\.\/config"/);
   });
+
+  it("swarm_step.wgsl perturbs particles on kickImpulse driven by swarmEngine.ts", () => {
+    expect(stepWgsl).toMatch(/kickImpulse\s*:\s*f32/);
+    expect(stepWgsl).toMatch(/u\.kickImpulse\s*>\s*0\.01/);
+    expect(swarmEngineSrc).toMatch(/KICK_SWARM_CELLS/);
+  });
 });
