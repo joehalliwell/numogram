@@ -46,6 +46,7 @@ import {
   SHOCK_SECONDS,
   LOOP_FRAMES,
   SEG_BEATS,
+  envOf,
 } from "../src/config";
 
 describe("bloom garden and scene", () => {
@@ -618,7 +619,9 @@ describe("bloom garden and scene", () => {
     const half = periodBeats / 2;
     expect(kickImpulse(half, 8, 1)).toBeGreaterThan(0.9);
     expect(kickImpulse(half + 0.5, 8.5, 1)).toBe(0);
-    expect(kickImpulse(half, 8, 6)).toBe(0); // Zone 6 drops out mid-world kicks
+    const noKickZ = Array.from({ length: 10 }, (_, z) => z).find((z) => envOf(z).groove.kick === "none");
+    expect(noKickZ).toBeDefined();
+    expect(kickImpulse(half, 8, noKickZ!)).toBe(0);
 
     const calm = new BloomScene(0, false);
     const flk = new BloomScene(0, true);

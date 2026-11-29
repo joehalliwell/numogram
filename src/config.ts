@@ -84,13 +84,13 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
     voice: "buzz",
   },
   // 6: the Warp's other zone: "the dead eye of the cyclone", turbular erosion, "gnostic death",
-  // event horizon, shocking disappearances; 'tch'. A near-still grainy swarm; hushed, bone-dry air;
-  // kick and bass dropped out behind the horizon (its own score acoustic); sinking sub and 'tch'
+  // event horizon, shocking disappearances; 'tch'. Sharp, cold counter-vortex (6+3 Warp spin) with
+  // the 4/4 storm pulsing behind the event horizon (score chain) under a bone-dry sinking sub and 'tch'
   6: {
-    regime: { whorl: 0.08, speed: 0.16, pull: 0.3, spread: 0.8, smear: 1.5, shot: 0.4, sprouts: 0.3, pump: 0.0 },
+    regime: { whorl: -1.6, speed: 0.9, pull: 0.75, spread: 0.65, smear: 0.45, shot: 1.4, sprouts: 0.25, pump: 0.45 },
     acoustic: { roomSeconds: 0.4, roomDamp: 0.9, roomMix: 0.05, echoBeats: 2.0, echoFeedback: 0.3, echoToneHz: 800, lowCutHz: 30, highCutHz: 3000, wobble: 0 },
     score: { roomSeconds: 4.5, roomDamp: 0.8, roomMix: 0.45, echoBeats: 1.5, echoFeedback: 0.35, echoToneHz: 700, lowCutHz: 110, highCutHz: 900, wobble: 0.1 },
-    groove: { drone: false, kick: "none", bass: "mute", chh: false, snare: false, micro: null, chord: false },
+    groove: { drone: false, kick: "four", bass: "dark", chh: false, snare: false, micro: { cycle: 7, kind: "clave" }, chord: false },
     voice: "eye",
   },
   // 4: Mars and the volcanic jungles of the Tak Nma; riverine flow, delta-phase terminal deliria,
@@ -114,13 +114,13 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
     voice: "core",
   },
   // 0: the Plex's void: "flatline and loss of signal", "black snow", 'eiaoung', "the silent whisper
-  // of the ulterior depths"; no populations. A barren, near-still, dispersed grainy swarm; dead dry
-  // air; band-limited beat with signal dropouts; a faint black-snow hiss
+  // of the ulterior depths"; no populations. A barren, motionless, heavy black-snow swarm; dead dry
+  // air; flatline silence mid-world (only black-snow hiss and landing/launch accents)
   0: {
-    regime: { whorl: 0.0, speed: 0.12, pull: 0.1, spread: 1.4, smear: 2.4, shot: 0.25, sprouts: 0.05, pump: 0.15 },
+    regime: { whorl: 0.0, speed: 0.12, pull: 0.1, spread: 1.4, smear: 2.4, shot: 0.25, sprouts: 0.05, pump: 0.0 },
     acoustic: { roomSeconds: 0.3, roomDamp: 0.95, roomMix: 0.02, echoBeats: 2.0, echoFeedback: 0.2, echoToneHz: 600, lowCutHz: 60, highCutHz: 9000, wobble: 0 },
     score: { roomSeconds: 5.5, roomDamp: 0.85, roomMix: 0.5, echoBeats: 2.0, echoFeedback: 0.4, echoToneHz: 500, lowCutHz: 380, highCutHz: 1400, wobble: 0.3 },
-    groove: { drone: false, kick: "dropout", bass: "dropout", chh: false, snare: false, micro: null, chord: false },
+    groove: { drone: false, kick: "none", bass: "mute", chh: false, snare: false, micro: null, chord: false },
     voice: "void",
   },
   // 8: underwater, the drowned cities of the Mu Nma and the deep sea; 'mnm', the subvocal hum.
