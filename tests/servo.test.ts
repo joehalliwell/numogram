@@ -32,21 +32,19 @@ describe("servo whine: keyed to the roll servo's effort alone", () => {
 
 describe("pan servo whines: one per axis, keyed to that axis's tracking error", () => {
   it("is silent on the mass and when the camera isn't tracking", () => {
-    expect(panWhine("x", 0, true).level).toBe(0);
-    expect(panWhine("x", 0.3, false).level).toBe(0);
+    expect(panWhine(0, true).level).toBe(0);
+    expect(panWhine(0.3, false).level).toBe(0);
   });
 
   it("gets louder and higher together with the axis error, either direction", () => {
-    for (const axis of ["x", "y"] as const) {
-      let prev = panWhine(axis, 0, true);
-      for (const err of [0.001, 0.01, 0.03, 0.1, 1]) {
-        const w = panWhine(axis, err, true);
-        expect(w.level).toBeGreaterThanOrEqual(prev.level);
-        expect(w.hz).toBeGreaterThanOrEqual(prev.hz);
-        expect(w.level).toBeLessThanOrEqual(1);
-        expect(panWhine(axis, -err, true)).toEqual(w);
-        prev = w;
-      }
+    let prev = panWhine(0, true);
+    for (const err of [0.001, 0.01, 0.03, 0.1, 1]) {
+      const w = panWhine(err, true);
+      expect(w.level).toBeGreaterThanOrEqual(prev.level);
+      expect(w.hz).toBeGreaterThanOrEqual(prev.hz);
+      expect(w.level).toBeLessThanOrEqual(1);
+      expect(panWhine(-err, true)).toEqual(w);
+      prev = w;
     }
   });
 });

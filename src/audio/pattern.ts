@@ -19,7 +19,6 @@ import {
   WHINE_EFFORT_FULL,
   WHINE_HZ,
   PAN_EFFORT_FULL,
-  PAN_WHINE_HZ,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -162,8 +161,8 @@ export function servoWhine(roll: { angle: number; target: number; servo: number 
 }
 
 /** A pan servo's whine from its axis's tracking error (mass minus camera), silent when not tracking. */
-export function panWhine(axis: "x" | "y", err: number, tracking: boolean): { level: number; hz: number } {
-  return effortWhine(tracking ? Math.abs(err) / PAN_EFFORT_FULL : 0, PAN_WHINE_HZ[axis]);
+export function panWhine(err: number, tracking: boolean): { level: number; hz: number } {
+  return effortWhine(tracking ? Math.abs(err) / PAN_EFFORT_FULL : 0, WHINE_HZ);
 }
 
 /** A motor straining at normalised effort `e`: louder and higher together, both from `e` alone. */

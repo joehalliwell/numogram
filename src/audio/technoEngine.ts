@@ -739,8 +739,8 @@ export class TechnoEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     this.driveMotor(this.motors.roll, servoWhine(roll), WHINE_LEVEL, now);
-    this.driveMotor(this.motors.panX, panWhine("x", panErr.x, panErr.tracking), PAN_WHINE_LEVEL, now);
-    this.driveMotor(this.motors.panY, panWhine("y", panErr.y, panErr.tracking), PAN_WHINE_LEVEL, now);
+    this.driveMotor(this.motors.panX, panWhine(panErr.x, panErr.tracking), PAN_WHINE_LEVEL, now);
+    this.driveMotor(this.motors.panY, panWhine(panErr.y, panErr.tracking), PAN_WHINE_LEVEL, now);
   }
 
   /** The 'mnm' hum: saw + triangle on the world's root through nasal formants (0 outside deep worlds). */
