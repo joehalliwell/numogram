@@ -210,7 +210,7 @@ export function reeseSemis(beat: number, zone = worldZone(beat)): number | null 
   return phraseProgress(beat) >= 0.5 ? -REESE_DROP_SEMIS : 0;
 }
 
-/** Hydrophone sonar ping on loop sixteenth `s` in a deep world: pitch ratio, or null (never on dive). */
+/** Hydrophone sonar ping on loop sixteenth `s` in a deep world: steady single-note pitch ratio, or null (never on dive). */
 export function sonarAt(
   s: number,
   zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
@@ -220,7 +220,7 @@ export function sonarAt(
   const { x, live } = inWorld(beat);
   if (entryVoice(beat, zone) !== "deep" || !live) return null;
   if (Math.round(x * 4) % 32 !== 10) return null;
-  return 1.0 + 0.16 * hnoise(0x504a, i);
+  return 1.0;
 }
 
 /** Heavy clangorous iron-plate strike on loop sixteenth `s` in a core world: velocity, or null (never on dive). */

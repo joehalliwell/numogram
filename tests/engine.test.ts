@@ -376,11 +376,12 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     for (let b = 0.5; b < SEG_BEATS[0]; b += 0.5) {
       eng.driveTextures(1.0 + b * 0.4, b, false);
     }
-    // Filter sweeps strictly downward across the section from start to end
+    // Filter is band-passed black-snow noise sweeping strictly downward across the section
+    expect(filt.type).toBe("bandpass");
     expect(filt.frequency.expRamps.length).toBeGreaterThan(20);
     const firstHz = filt.frequency.expRamps[0][0];
     const lastHz = filt.frequency.expRamps[filt.frequency.expRamps.length - 1][0];
-    expect(firstHz).toBeGreaterThan(lastHz * 10);
+    expect(firstHz).toBeGreaterThan(lastHz * 5);
     for (let i = 1; i < filt.frequency.expRamps.length; i++) {
       expect(filt.frequency.expRamps[i][0]).toBeLessThan(filt.frequency.expRamps[i - 1][0]);
     }

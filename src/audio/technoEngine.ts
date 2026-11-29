@@ -1538,22 +1538,22 @@ export class TechnoEngine {
     return { oscs, level, sources: [...oscs, lfo] };
   }
 
-  /** The void: black-snow noise whose low-pass closes right down over the whole section (VOID_HZ). */
+  /** The void: black-snow noise whose band-pass sweeps down over the whole section (VOID_HZ). */
   private buildVoid(ctx: AudioContext): NonNullable<TechnoEngine["voidVoice"]> {
     const src = ctx.createBufferSource();
     src.buffer = this.noiseLoop(6.1, 0x0ba11);
     src.loop = true;
-    const lp = ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.value = VOID_HZ[0];
-    lp.Q.value = 1.1;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = VOID_HZ[0];
+    bp.Q.value = 0.6;
     const level = ctx.createGain();
     level.gain.value = 0;
-    src.connect(lp);
-    lp.connect(level);
+    src.connect(bp);
+    bp.connect(level);
     src.start();
     this.route(level, "void");
-    return { filter: lp, level, sources: [src] };
+    return { filter: bp, level, sources: [src] };
   }
 
   /** Fade the core and the void in their own worlds (silent elsewhere); retune the core on landings and sweep the void's filter down across the whole section. */
