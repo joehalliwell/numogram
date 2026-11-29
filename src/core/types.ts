@@ -195,6 +195,8 @@ export interface GrooveProfile {
   readonly chord: boolean;
   /** Whether the instrument's metronome (tick on each bar's downbeat, tock on the rest) keeps the beat here. */
   readonly metronome?: boolean;
+  /** Scales the whole bass envelope (note length, release, filter pluck): below 1 = tighter, more clipped. */
+  readonly bassGate?: number;
 }
 
 /** A zone's environment: what the world entered through it is made of and sounds like. */

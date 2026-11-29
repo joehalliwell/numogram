@@ -18,9 +18,7 @@ import {
   LOOP_SECONDS,
   BASS_CUTOFF_HZ,
   BASS_DARK_CUTOFF_SCALE,
-  BASS_ENV_DECAY,
   BASS_ENV_OCTAVES,
-  BASS_GATE,
   BASS_LEVEL,
   BASS_RESONANCE,
   BASS_SUB,
@@ -172,6 +170,7 @@ import {
   bassNote,
   segmentOf,
   beatsToCut,
+  bassEnvelope,
   arpNote,
   phraseProgress,
   bubbleAt,
@@ -1866,8 +1865,9 @@ export class TechnoEngine {
     const sweepOct = BASS_ENV_OCTAVES * (dark ? 0.45 : 1);
     env.gain.setTargetAtTime(BASS_LEVEL * note.vel, time, 0.002);
     filter.frequency.setValueAtTime(Math.min(18000, floor * 2 ** (sweepOct * note.vel)), time);
-    filter.frequency.setTargetAtTime(floor, time, BASS_ENV_DECAY);
-    env.gain.setTargetAtTime(0, time + BASS_GATE * (EIGHTH_SECONDS / 2), 0.012);
+    const adsr = bassEnvelope(z);
+    filter.frequency.setTargetAtTime(floor, time, adsr.decay);
+    env.gain.setTargetAtTime(0, time + adsr.gate, adsr.release);
   }
 
   /**

@@ -27,6 +27,9 @@ import {
   PAN_EFFORT_FULL,
   SCORE_SWARM_CUTOFF_HZ,
   SCORE_SWARM_GAIN_CURVE,
+  BASS_ENV_DECAY,
+  BASS_GATE,
+  BPM,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -85,6 +88,15 @@ export function segmentOf(beat: number): number {
 export function beatsToCut(beat: number): number {
   const { seg, x } = segAt(beat);
   return SEG_BEATS[seg] - x;
+}
+
+/**
+ * The bass envelope (s): note length (BASS_GATE of a sixteenth), release after it, and the filter
+ * pluck's time constant (BASS_ENV_DECAY), all scaled by the world's `groove.bassGate` (lower = tighter).
+ */
+export function bassEnvelope(zone?: number): { gate: number; release: number; decay: number } {
+  const k = zone === undefined ? 1 : (envOf(zone).groove.bassGate ?? 1);
+  return { gate: BASS_GATE * (15 / BPM) * k, release: 0.012 * k, decay: BASS_ENV_DECAY * k };
 }
 
 export function stepKind(eighthIdx: number): StepKind {

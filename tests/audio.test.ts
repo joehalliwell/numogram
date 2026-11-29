@@ -19,6 +19,7 @@ import {
   dubChordAt,
   hatAt,
   kickAt,
+  bassEnvelope,
   metronomeAt,
   klaxonAt,
   microPercAt,
@@ -459,6 +460,20 @@ describe("metronome: the instrument's clock, in worlds whose groove asks for it"
         else expect(m).toBeNull();
       }
       expect(metronomeAt(LOOP_BEATS * 2, zone)).toEqual(metronomeAt(0, zone)); // periodic across the seam
+    });
+  }
+});
+
+describe("bass envelope: a world's groove can tighten (or loosen) the whole bass ADSR", () => {
+  for (let zone = 0; zone < 10; zone++) {
+    it(`zone ${zone}: gate, release and filter pluck all scale by its groove.bassGate (1 if unset)`, () => {
+      const k = envOf(zone).groove.bassGate ?? 1;
+      const e = bassEnvelope(zone);
+      const base = bassEnvelope();
+      expect(e.gate).toBeCloseTo(base.gate * k, 12);
+      expect(e.release).toBeCloseTo(base.release * k, 12);
+      expect(e.decay).toBeCloseTo(base.decay * k, 12);
+      expect(e.gate).toBeGreaterThan(0);
     });
   }
 });

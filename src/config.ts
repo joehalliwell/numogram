@@ -103,7 +103,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
     regime: { whorl: -1.4, speed: 1.7, pull: 1.0, spread: 1.1, smear: 0.35, shot: 1.8, sprouts: 1.6, pump: 1.3, snow: 0, close: 1 },
     acoustic: { roomSeconds: 2.5, roomDamp: 0.7, roomMix: 0.25, echoBeats: 0.75, echoFeedback: 0.5, echoToneHz: 1500, lowCutHz: 30, highCutHz: 8000, wobble: 0.25 },
     score: { roomSeconds: 0.6, roomDamp: 0.5, roomMix: 0.08, echoBeats: 0.5, echoFeedback: 0.2, echoToneHz: 3000, lowCutHz: 25, highCutHz: 16000, wobble: 0 },
-    groove: { drone: "off", kick: "four", bass: "full", chh: true, snare: true, micro: null, chord: false },
+    groove: { drone: "off", kick: "four", bass: "full", chh: true, snare: true, micro: null, chord: false, bassGate: 0.45 },
     voice: "reese",
   },
   // 9: the Plex, the bottom of everything: the "Cthellloid metallic ocean of the earth's iron core",
@@ -230,7 +230,7 @@ export const SNOW_RELEASE_BEATS = 0.25; // entering a snow world, the snow comes
 export const SNOW_CRISIS_DARK = 0.85; // fraction of the snow ground lost at full crisis: higher = darker coil
 // ── Death: a straight exit (no dive) fades to black, holds it, then cuts to the next world ──────
 export const DEATH_FADE_BEATS = 4; // how long the world takes to fade to black (beats)...
-export const DEATH_AUDIO_FLOOR = 0.03; // the dying world's own sound in the black (gain): it tapers with the fade to this...
+export const DEATH_AUDIO_FLOOR = 0.3; // the dying world's own sound in the black (gain): it tapers with the fade to this...
 export const DEATH_AUDIO_LAG_BEATS = 4; // ...this many beats behind the picture: higher = the sound outlives the light longer
 export const DEATH_DARK_BEATS = 8; // ...then how long it stays pure black before the cut (beats): longer = more lost
 
