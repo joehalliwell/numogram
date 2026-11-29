@@ -1669,6 +1669,10 @@ export class BloomScene implements Scene {
       });
       return true;
     };
+    // Instrument HUD (beat counter, zone path): every frame, full strength, never gated with the analysis
+    const pushHud = (text: string, x: number, y: number, anchor: TextAnchor, role: TextRole) => {
+      texts.push({ text, x, y, size: ROLE_SIZE[role as Exclude<TextRole, "tiny">], rgb: AMBER, alpha: 1, anchor, halo: true, role });
+    };
     // A demon's epithet, one line under its label (labels keep a fixed screen size)
     const pushEpithet = (epithet: string, x: number, y: number, alpha: number, anchor: TextAnchor) => {
       pushText(segment(epithet), x, y + ROLE_SIZE.epithet * 1.5, ROLE_SIZE.epithet, PALE, alpha, anchor, true, "epithet");
@@ -2207,19 +2211,8 @@ export class BloomScene implements Scene {
 
     const timeloopText = rawTimeloop && textGate >= 0.5 ? rawTimeloop : null;
     // The instrument's beat counter, in Tic Xenotation (beat 1 is the empty product)
-    pushText(tx(Math.floor(t * LOOP_BEATS) + 1), 0.04, 0.945, 0.016, AMBER, 1.0, "left", true, "counter");
-    if (rawTimeloop) {
-      pushText(
-        rawTimeloop,
-        aspect - 0.04,
-        0.945,
-        0.016,
-        AMBER,
-        1.0,
-        "right",
-        true,
-      );
-    }
+    pushHud(tx(Math.floor(t * LOOP_BEATS) + 1), 0.04, 0.945, "left", "counter");
+    if (rawTimeloop) pushHud(rawTimeloop, aspect - 0.04, 0.945, "right", "timeloop");
 
     // Everything crescendos monotonically across the section AND through the 1-beat dive right up to
     // Beat 1 of the next 32-beat segment, when all tension suddenly releases into the stiff spring catch.

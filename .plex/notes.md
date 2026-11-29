@@ -234,6 +234,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   reaches `ACTIVE_VISIBLE`), so the reticle trails the handover like a detector catching up with the
   flow. Its reticle is always drawn, even while the rest of the overlay has lost lock, never drops out,
   keeps a legible minimum size (`ACTIVE_MIN_R`), and is drawn as a double box (`DOUBLE_GAP_PX` apart).
+- **Instrument HUD** (`isHud`: the TX beat counter, the zone-path log, the `kf` crosshair with its roll
+  servo) is constant: drawn every frame at full strength, before and regardless of the lock below.
 - `overlayLocked(frame)` gates the rest of the layer: lost below `MIN_OVERLAY_GAIN`, at the white rail,
   and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, past `PHASE_SPLIT`).
 - **Insight** (`frame.insight`, from `BloomScene.insightStages`): `0` suppresses graph edges and lore

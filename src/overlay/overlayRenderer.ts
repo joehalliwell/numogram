@@ -264,6 +264,11 @@ function drawTracker(ctx: CanvasRenderingContext2D, h: number, g: TrackerGeometr
   );
 }
 
+/** Instrument HUD text (beat counter, zone path): drawn every frame, whatever the analysis' lock. */
+export function isHud(op: TextOp): boolean {
+  return op.role === "counter" || op.role === "timeloop";
+}
+
 /** Current-frame anchors joined with the (async, possibly older) live telemetry counts. */
 function currentZones(
   frame: SceneFrame,
@@ -360,6 +365,12 @@ export function renderOverlay(
   const k = frame.frameIdx;
   const zonesNow = currentZones(frame, telemetry);
 
+  // The instrument's HUD never drops out with the analysis
+  for (const op of frame.texts) {
+    if (isHud(op)) drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.anchor, op.halo);
+  }
+  if (tracker) drawTracker(ctx, h, tracker);
+
   if (!overlayLocked(frame)) {
     // Overlay has lost lock (quench, gain ramp, punch-through): the active zone alone stays on screen
     if (!frame.inBoot) {
@@ -410,7 +421,6 @@ export function renderOverlay(
     )) {
       drawReticle(ctx, h, item, true);
     }
-    if (tracker) drawTracker(ctx, h, tracker);
 
     // Spurious sprout detections
     const k3 = Math.floor(k / 3);
@@ -435,6 +445,7 @@ export function renderOverlay(
   }
 
   for (const op of frame.texts as readonly TextOp[]) {
+    if (isHud(op)) continue;
     drawText(
       ctx,
       h,

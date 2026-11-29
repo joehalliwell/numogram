@@ -115,9 +115,9 @@ describe("tracker overlay geometry", () => {
     expect(idle.targetMarks).toBeNull();
   });
 
-  it("disappears with the rest of the overlay (lost lock, boot)", () => {
-    expect(trackerGeometry({ ...frame, signalGain: 0 }, readout, [])).toBeNull();
-    expect(trackerGeometry({ ...frame, inBoot: true }, readout, [])).toBeNull();
+  it("stays on screen when the analysis loses lock (it is instrument HUD)", () => {
+    expect(trackerGeometry({ ...frame, signalGain: 0 }, readout, [])).not.toBeNull();
+    expect(trackerGeometry({ ...frame, inBoot: true }, readout, [])).not.toBeNull();
   });
 });
 

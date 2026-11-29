@@ -19,6 +19,7 @@ import { Layout } from "../src/core/layout";
 import type { XfOp } from "../src/core/types";
 import { SYZYGIES, ZONES, current } from "../src/core/model";
 import { computeReticle, overlayLocked, resolveReticles } from "../src/overlay/glitch";
+import { isHud } from "../src/overlay/overlayRenderer";
 import {
   ACQUIRE_BEATS,
   ACTIVE_HANDOVER,
@@ -504,7 +505,9 @@ describe("bloom garden and scene", () => {
     expect(f0.signalGain).toBe(0);
     expect(f0.bootReveal).toBe(0);
     expect(f0.flicker).toBeGreaterThan(0.9);
-    expect(f0.texts).toHaveLength(0);
+    // nothing visible: only the HUD, and beat 1 in Tic Xenotation is the empty product
+    expect(f0.texts.every(isHud)).toBe(true);
+    expect(f0.texts.filter((op) => op.text !== "")).toHaveLength(0);
 
     // Mid-boot (~1.5s): particles are progressively phasing in (0 < bootReveal < 1)
     const fMid = scene.buildFrame(1.5 / LOOP_SECONDS, 45, 16 / 9, 0, true);
@@ -562,7 +565,7 @@ describe("bloom garden and scene", () => {
     expect(fQuench.flicker).toBeGreaterThan(0.9);
     expect(fQuench.signalGain).toBe(0);
     expect(fQuench.bootReveal).toBe(1);
-    expect(fQuench.texts).toHaveLength(0);
+    expect(fQuench.texts.every(isHud)).toBe(true); // only the instrument HUD survives the quench
     expect(fQuench.graphEdges).toHaveLength(0);
 
     const fRelocked = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 4.5, 1);

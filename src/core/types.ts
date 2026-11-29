@@ -24,7 +24,7 @@ export type XfOp =
     };
 
 export type TextAnchor = "left" | "middle" | "centre" | "right";
-export type TextRole = "zone" | "gate" | "demon" | "mesh" | "epithet" | "region" | "counter" | "tiny";
+export type TextRole = "zone" | "gate" | "demon" | "mesh" | "epithet" | "region" | "counter" | "timeloop" | "tiny";
 
 export interface TextOp {
   readonly text: string;

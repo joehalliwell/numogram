@@ -122,6 +122,7 @@ export const ROLE_SIZE: Record<Exclude<TextRole, "tiny">, number> = {
   epithet: TEXT_MEDIUM,
   region: TEXT_MEDIUM,
   counter: TEXT_MEDIUM,
+  timeloop: TEXT_MEDIUM,
 };
 // Screen-space size below which a label of each role is not drawn at all.
 export const ROLE_MIN: Record<TextRole, number> = {
@@ -132,6 +133,7 @@ export const ROLE_MIN: Record<TextRole, number> = {
   epithet: 0, // drawn only under a label that was drawn
   region: 0.012,
   counter: 0,
+  timeloop: 0,
   tiny: 1e9,
 };
 export const MIN_OVERLAY_GAIN = 0.68; // signal gain below which the overlay loses lock

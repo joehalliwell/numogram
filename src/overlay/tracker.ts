@@ -12,7 +12,6 @@ import {
 import { KalmanTracker2D } from "../core/bloom";
 import { applyXfOp } from "../core/droste";
 import type { RollState, SceneFrame, Vec2 } from "../core/types";
-import { overlayLocked } from "./glitch";
 
 /** Kalman state in chamber space. */
 export interface TrackerReadout {
@@ -57,7 +56,6 @@ export function trackerGeometry(
   r: TrackerReadout,
   trail: readonly Vec2[],
 ): TrackerGeometry | null {
-  if (frame.inBoot || !overlayLocked(frame)) return null;
   const cam = frame.cameraOp;
   const proj = (p: Vec2): Vec2 => applyXfOp(cam, p[0], p[1]);
   const centre = proj(r.pos);
