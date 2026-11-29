@@ -272,6 +272,8 @@ export const TELETYPE_TEXT = {
 } as const;
 export const HUD_BASELINE_Y = 0.945; // baseline of the bottom HUD row (beat counter, zone path; viewport heights); the teletype stacks above it
 export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)
+export const TELETYPE_SIZE = 0.7; // its text size as a fraction of TEXT_MEDIUM (the one exception to the two sizes)
+export const TELETYPE_LINE_SPACING = 1.25; // line pitch as a multiple of its text size: lower = tighter
 export const TELETYPE_CHARS_PER_FRAME = 1; // typing speed: higher = faster
 export const OVERLAY_MIN_GAIN = 0.68; // signal gain below which the overlay loses lock
 export const ACTIVE_FOLLOW_LEVEL = 0.2; // target crisis level at which the active reticle follows it

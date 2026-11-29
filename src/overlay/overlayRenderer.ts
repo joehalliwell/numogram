@@ -31,6 +31,8 @@ import {
   TRACKER_TRAIL_STRIDE,
   TEXT_SIZE,
   HUD_BASELINE_Y,
+  TELETYPE_LINE_SPACING,
+  TELETYPE_SIZE,
 } from "../config";
 
 const T_LABEL = TEXT_MEDIUM;
@@ -461,9 +463,9 @@ export function renderOverlay(
   }
   // The teletype: the instrument's log, stacked up from just above the beat counter
   if (log) {
-    const size = TEXT_SIZE.counter;
+    const size = TEXT_MEDIUM * TELETYPE_SIZE;
     teletype.forEach((line, i) => {
-      const y = HUD_BASELINE_Y - (teletype.length - i) * size * 1.6;
+      const y = HUD_BASELINE_Y - TEXT_SIZE.counter * 0.6 - (teletype.length - 1 - i) * size * TELETYPE_LINE_SPACING - size;
       drawText(ctx, h, line, 0.04, y, size, 1, "left", true);
     });
   }
