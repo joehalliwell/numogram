@@ -40,13 +40,13 @@ import {
   DEEP_HUM_LEVEL,
   BUZZ_FLOOR,
   HOOVER_CHORUS,
+  HOOVER_OSC_GAINS,
+  HOOVER_PWM_DEPTH,
+  HOOVER_PWM_HZ,
   HOOVER_CUTOFF_HZ,
-  HOOVER_PWM_CENTS,
-  HOOVER_SUB,
   HOOVER_HOLD,
   HOOVER_SUSTAIN,
   HOOVER_DECAY,
-  HOOVER_DETUNE,
   HOOVER_DRIVE,
   HOOVER_LEVEL,
   HOOVER_OCTAVES,
@@ -923,14 +923,14 @@ export class TechnoEngine {
     else this.breath.breathBp.frequency.setTargetAtTime(hz * 2, time, BREATH_GLIDE);
   }
 
-  /** The hoover's own stereo chorus (two modulated delays panned apart, plus dry), built once. */
+  /** The hoover's own thick, fast chorus (a modulated delay per voice, spread in stereo, plus dry), built once. */
   private hooverIn(): GainNode | null {
     if (this.hooverBus || !this.ctx || !this.space) return this.hooverBus;
     const ctx = this.ctx;
     const input = ctx.createGain();
     const out = ctx.createGain();
     input.connect(out); // dry
-    HOOVER_CHORUS.rates.forEach((rate, side) => {
+    HOOVER_CHORUS.rates.forEach((rate, i) => {
       const delay = ctx.createDelay(0.05);
       delay.delayTime.value = HOOVER_CHORUS.delay;
       const lfo = ctx.createOscillator();
@@ -941,9 +941,9 @@ export class TechnoEngine {
       depth.connect(delay.delayTime);
       lfo.start();
       const pan = ctx.createStereoPanner();
-      pan.pan.value = side === 0 ? -0.8 : 0.8;
+      pan.pan.value = HOOVER_CHORUS.pans[i];
       const wet = ctx.createGain();
-      wet.gain.value = HOOVER_CHORUS.wet;
+      wet.gain.value = HOOVER_CHORUS.wet / HOOVER_CHORUS.rates.length * 2;
       input.connect(delay);
       delay.connect(wet);
       wet.connect(pan);
@@ -955,9 +955,10 @@ export class TechnoEngine {
   }
 
   /**
-   * A dark hoover stab, after the classic: pulse-width-modulated voices (each an inverted, slightly
-   * detuned saw pair) spread wide, plus a sub-octave saw; scooping up into the note and sagging as
-   * it releases; driven, through a closing low-pass, into its own stereo chorus.
+   * A hoover stab, after the Alpha Juno recipe: three oscillators an octave apart, each a pulse
+   * (a saw minus the same saw delayed by the pulse width) whose width a fast LFO sweeps, the
+   * swirl; neeee (held an octave up) ... yoooowww (swept down through the note); driven, through a
+   * closing low-pass, into its thick fast chorus.
    */
   private triggerHoover(time: number, beat: number, semis: number, vel: number): void {
     const bus = this.hooverIn();
@@ -966,35 +967,44 @@ export class TechnoEngine {
     const hz = droneHz(beat, this.stepZone) * 2 ** (HOOVER_OCTAVES + semis / 12);
     const end = time + HOOVER_DECAY;
     const stack = ctx.createGain();
-    stack.gain.value = 0.16;
-    const pitched = (f: number, cents: number, sign: number, gain: number, lag = 0) => {
-      const o = ctx.createOscillator();
-      o.type = "sawtooth";
-      o.detune.value = cents;
-      // neeee (held high) ... yoooowww (swept down through the note, still loud)
-      o.frequency.setValueAtTime(f * 2 ** (HOOVER_FROM / 12), time);
-      o.frequency.setValueAtTime(f * 2 ** (HOOVER_FROM / 12), time + HOOVER_DECAY * HOOVER_HOLD);
-      o.frequency.exponentialRampToValueAtTime(f * 2 ** (HOOVER_TO / 12), end);
+    stack.gain.value = 0.3;
+    const pwm = ctx.createOscillator();
+    pwm.frequency.value = HOOVER_PWM_HZ;
+    pwm.start(time);
+    pwm.stop(end + 0.02);
+    [0.5, 1, 2].forEach((mult, i) => {
+      const f = hz * mult;
+      const saw = ctx.createOscillator();
+      saw.type = "sawtooth";
+      // neeee ... yoooowww
+      saw.frequency.setValueAtTime(f * 2 ** (HOOVER_FROM / 12), time);
+      saw.frequency.setValueAtTime(f * 2 ** (HOOVER_FROM / 12), time + HOOVER_DECAY * HOOVER_HOLD);
+      saw.frequency.exponentialRampToValueAtTime(f * 2 ** (HOOVER_TO / 12), end);
+      // Pulse = saw - saw delayed by the width; the width (in s, set at the held pitch) swept by the LFO
+      const period = 1 / (f * 2 ** (HOOVER_FROM / 12));
+      const width = ctx.createDelay(0.1);
+      width.delayTime.value = 0.5 * period;
+      const sweep = ctx.createGain();
+      sweep.gain.value = HOOVER_PWM_DEPTH * period;
+      pwm.connect(sweep);
+      sweep.connect(width.delayTime);
+      const inv = ctx.createGain();
+      inv.gain.value = -1;
       const g = ctx.createGain();
-      g.gain.value = sign * gain;
-      o.connect(g);
+      g.gain.value = HOOVER_OSC_GAINS[i];
+      saw.connect(g);
+      saw.connect(width);
+      width.connect(inv);
+      inv.connect(g);
       g.connect(stack);
-      o.start(time + lag);
-      o.stop(end + 0.02);
-    };
-    const d = HOOVER_DETUNE;
-    for (const cents of [-d, 0, d]) {
-      // saw minus a slightly detuned saw = a pulse whose width sweeps (PWM); the inverted one starts
-      // a little over a third of a cycle late, or the pair would cancel at the start of each stab
-      pitched(hz, cents, 1, 1);
-      pitched(hz, cents + HOOVER_PWM_CENTS, -1, 1, 0.37 / hz);
-    }
-    pitched(hz / 2, 0, 1, HOOVER_SUB * 2);
+      saw.start(time);
+      saw.stop(end + 0.02);
+    });
     const shaper = ctx.createWaveShaper();
     shaper.curve = (this.hooverCurve ??= makeDriveCurve(HOOVER_DRIVE));
     const lp = ctx.createBiquadFilter();
     lp.type = "lowpass";
-    lp.Q.value = 2.5;
+    lp.Q.value = 2;
     lp.frequency.setValueAtTime(HOOVER_CUTOFF_HZ[0], time);
     lp.frequency.exponentialRampToValueAtTime(HOOVER_CUTOFF_HZ[1], end);
     const env = ctx.createGain();
