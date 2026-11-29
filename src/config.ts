@@ -203,6 +203,10 @@ export const CAMERA_R_MEAS = 0.2; // ...measurement noise: higher = trusts each 
 export const CAMERA_WANDER = 0.025; // idle drift amplitude layered on the tracker (viewport heights)
 export const CAMERA_FOCUS_BEATS = 2.5; // how long the focus-pull zoom takes to engage after emergence
 
+// ── Telemetry dropout: the readback link stalls and the tracker coasts on prediction alone ─────
+export const TELEMETRY_DROPOUTS = 2; // stalls per loop, each in a different segment (at most one per segment)
+export const TELEMETRY_DROPOUT_BEATS = 1.5; // length of each stall (beats): longer = the camera drifts further before it catches up
+
 // ── Camera roll ──────────────────────────────────────────────────────────────────────────────
 export const ROLL_SERVO_FRAC = 0.01; // fraction of a segment after which the servo engages (until the dive)
 export const ROLL_SERVO_OMEGA = 0.9; // servo spring (rad/beat)...
