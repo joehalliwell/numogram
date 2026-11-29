@@ -389,9 +389,9 @@ fn step_and_scatter(
         );
         resV = resV + kJolt;
         resSpd = length(resV);
-        let detachProb = clamp(u.kickImpulse * 0.038, 0.0, 0.22);
+        let detachProb = clamp(u.kickImpulse * 0.025, 0.0, 0.035);
         if (tgt[i] >= 0 && hash01(u.seed ^ kickBucket, i, 733u) < detachProb) {
-          let kDur = 3.0 + 4.0 * hash01(u.seed ^ kickBucket, i, 734u);
+          let kDur = 2.0 + 2.5 * hash01(u.seed ^ kickBucket, i, 734u);
           lostState[i] = vec4<f32>(resV.x, resV.y, kDur, 0.0);
           tgt[i] = -1;
         } else {

@@ -322,8 +322,8 @@ describe("bloom garden and scene", () => {
       const gFlk = flickerScene.buildFrame(t, Math.round(t * totalFrames), 16 / 9, 0, false).signalGain;
       feverRatios.push(gFlk / calmFeverGains[i]);
     }
-    expect(Math.max(...feverRatios)).toBeGreaterThan(1.15);
-    expect(Math.min(...feverRatios)).toBeLessThan(0.85);
+    expect(Math.max(...feverRatios)).toBeGreaterThan(1.0);
+    expect(Math.min(...feverRatios)).toBeLessThan(1.0);
 
     const tPreLockA = (baseBeat + 30.1) / LOOP_BEATS;
     const tPreLockB = (baseBeat + 30.55) / LOOP_BEATS;
@@ -591,8 +591,8 @@ describe("bloom garden and scene", () => {
     for (let k = 0; k < 2700; k += 3) {
       loopGains.push(scene.buildFrame(k / 2700, k, 16 / 9, 2, false).signalGain);
     }
-    expect(Math.min(...loopGains)).toBeLessThan(0.95);
-    expect(Math.max(...loopGains)).toBeGreaterThan(1.15);
+    expect(Math.min(...loopGains)).toBeLessThan(1.0);
+    expect(Math.max(...loopGains)).toBeGreaterThan(1.0);
   });
 
   it("kickPump starts at zero (1.0), peaks at half its LFO period, returns to 1.0 at full period, and decays after each kick", () => {

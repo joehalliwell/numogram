@@ -273,10 +273,10 @@ export const DUCK_RELEASE = 0.07; // sidechain recovery time constant (s); must 
 
 // ── Visual kick-pump flicker (non-random, modulated by a slow LFO starting at zero) ──────────
 export const KICK_PUMP_BARS = 32; // LFO period modulating visual kick-pump intensity (bars on the global clock)
-export const KICK_PUMP_BOOST = 0.42; // peak visual gain lift on a kick hit at full LFO depth
-export const KICK_PUMP_DIP = 0.22; // trough visual gain dip between kicks at full LFO depth
-export const KICK_PUMP_DECAY = 0.14; // exponential decay time constant of each visual kick pulse (s)
-export const KICK_SWARM_CELLS = 4.2; // peak swarm velocity impulse on a kick hit at full LFO depth (cells/frame at reference height)
+export const KICK_PUMP_BOOST = 0.22; // peak visual gain lift on a kick hit at full LFO depth
+export const KICK_PUMP_DIP = 0.1; // trough visual gain dip between kicks at full LFO depth
+export const KICK_PUMP_DECAY = 0.12; // exponential decay time constant of each visual kick pulse (s)
+export const KICK_SWARM_CELLS = 0.85; // peak swarm velocity impulse on a kick hit at full LFO depth (cells/frame at reference height)
 
 // ── Audio percussion entries (enter after a run of bars of music, whatever the scene) ──────────
 export const CHH_ENTRY_BARS = 4; // bars of music played before the sparse skittering closed hat enters
