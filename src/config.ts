@@ -238,6 +238,7 @@ export const KLAXON_SUB = 0.32; // clean sine an octave under the blast, past th
 export const BIG_VERB_SECONDS = 7; // the big machine reverb (klaxon, landing ker-chunk; whatever the world's room): decay to -60 dB (s)...
 export const BIG_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
 export const BIG_VERB_MIX = 0.9; // ...send level...
+export const BIG_VERB_HIGH_CUT_HZ = 2600; // low-pass on the machinery reverb's return: dark, heavy
 export const BIG_VERB_LOW_CUT_HZ = 110; // ...and the high-pass on its return (keeps it a wash, not mud)
 
 // ── Audio landing ker-chunk (giant machinery dragging the new world into place) ──────────────
@@ -255,7 +256,6 @@ export const KERCHUNK_THUD_HZ = [58, 24] as const; // the seat's sub thud: at th
 export const KERCHUNK_CLANG_HZ = [58, 91, 134, 208, 305, 440] as const; // inharmonic metal partials of the seat
 export const KERCHUNK_CLANG_DECAY = 1.1; // clang decay (s)
 export const KERCHUNK_RATTLE = 0.45; // debris settling after the seat (s)
-export const KERCHUNK_VERB = 1.0; // send into the big machine reverb
 export const KLAXON_ATTACK = 0.002; // blast attack (s): shorter = more bite
 export const KLAXON_LOW_CUT_HZ = 150; // high-pass under the blast (clears mud below the stack)
 export const KLAXON_RASP_HZ = [11000, 3200] as const; // resonant low-pass at the hit and at the end of the blast
@@ -281,16 +281,26 @@ export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
 // ── Audio servo whine (the roll stabilization servo working) ──────────────────────────────────
 export const WHINE_HZ = [160, 260] as const; // every servo motor's pitch at no effort and at full effort (swept exponentially)
 export const WHINE_EFFORT_FULL = 0.25; // servo effort (engagement x error, rad) at which the whine is loudest and highest
-export const WHINE_LEVEL = 0.05; // whine peak gain
+export const WHINE_LEVEL = 0.065; // whine peak gain
 export const PAN_EFFORT_FULL = 0.04; // pan tracking error (viewport heights) at which a pan servo is loudest and highest
-export const PAN_WHINE_LEVEL = 0.035; // pan servo whine peak gain
+export const PAN_WHINE_LEVEL = 0.0455; // pan servo whine peak gain
 export const MOTOR_STEREO = { roll: 0, panX: -0.45, panY: 0.45 } as const; // where each servo motor sits in the stereo field
 export const MOTOR_FILTER_HZ = [380, 650] as const; // heavy low-pass on every servo motor: at no effort and full effort
 export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 dB/octave)
 
-export const STAB_ECHO_SEND = 1.0; // how much of the stab goes into the world's dub echo
-export const HAT_ECHO_SEND = 0.12; // ...and of the open hat (so the slapback world chatters)
-export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35, bass: 0.08, sweep: 0.6, klaxon: 0, arp: 1.0, snare: 0.4, deep: 0.8 } as const; // per-voice room sends, scaled by the world's roomMix
+/**
+ * Which bus each voice plays on. instrument: the track and the AI (kick, hat, snare, bass, drone,
+ * zone motif), dry to the master bus, never through the zone's effects. zone: the world's own
+ * sounds, through its air band, room, dub echo and wobble. machine: machinery, dry plus the heavy
+ * machinery reverb (low-passed return). The servo motors are outside all of these.
+ */
+export const VOICE_BUS = {
+  kick: "instrument", hat: "instrument", snare: "instrument", bass: "instrument", drone: "instrument", stab: "instrument",
+  sweep: "zone", arp: "zone", deep: "zone",
+  klaxon: "machine", kerchunk: "machine",
+} as const;
+export const ROOM_SENDS = { sweep: 0.6, arp: 1.0, deep: 0.8 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3 } as const; // zone voices' sends into the world's dub echo
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {

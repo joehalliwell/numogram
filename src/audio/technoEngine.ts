@@ -25,7 +25,9 @@ import {
   BASS_SLIDE,
   BASS_SUB,
   STAB_DECAY,
-  HAT_ECHO_SEND,
+  ECHO_SENDS,
+  VOICE_BUS,
+  BIG_VERB_HIGH_CUT_HZ,
   WHINE_LEVEL,
   PAN_WHINE_LEVEL,
   MOTOR_STEREO,
@@ -80,13 +82,11 @@ import {
   KERCHUNK_SCREECH_HZ,
   KERCHUNK_SCREECH_Q,
   KERCHUNK_THUD_HZ,
-  KERCHUNK_VERB,
   SWEEP_HZ,
   SWEEP_LEVEL,
   SWEEP_Q,
   ROOM_SENDS,
   SEGMENTS,
-  STAB_ECHO_SEND,
   STAB_LEVEL,
   STAB_SEMITONES,
 } from "../config";
@@ -116,7 +116,8 @@ import {
   stabMotif,
 } from "./pattern";
 
-type Voice = keyof typeof ROOM_SENDS;
+type Voice = keyof typeof VOICE_BUS;
+type ZoneVoice = keyof typeof ROOM_SENDS;
 
 /** A servo motor voice. */
 interface Motor {
@@ -128,13 +129,16 @@ interface Motor {
 
 /** The world's acoustic space: dry bus through the air band, a room per world, one dub echo. */
 interface Space {
+  /** Instruments, the AI and machinery's dry signal: straight to the master bus. */
+  instrumentIn: GainNode;
+  /** The zone's own sounds: through its air band and wobble. */
   mixIn: GainNode;
   airLow: BiquadFilterNode;
   airHigh: BiquadFilterNode;
-  roomSend: Record<Voice, GainNode>;
+  roomSend: Record<ZoneVoice, GainNode>;
   worldRooms: GainNode[];
   echoIn: GainNode;
-  echoSend: Partial<Record<Voice, GainNode>>;
+  echoSend: Partial<Record<ZoneVoice, GainNode>>;
   echoDelay: DelayNode;
   echoTone: BiquadFilterNode;
   echoFb: GainNode;
@@ -345,16 +349,18 @@ export class TechnoEngine {
     airLow.connect(airHigh);
     airHigh.connect(wobble);
     wobble.connect(out);
+    const instrumentIn = ctx.createGain();
+    instrumentIn.connect(out);
 
     const roomBus = ctx.createGain();
     const roomSend = Object.fromEntries(
-      (Object.keys(ROOM_SENDS) as Voice[]).map((v) => {
+      (Object.keys(ROOM_SENDS) as ZoneVoice[]).map((v) => {
         const g = ctx.createGain();
         g.gain.value = ROOM_SENDS[v];
         g.connect(roomBus);
         return [v, g];
       }),
-    ) as Record<Voice, GainNode>;
+    ) as Record<ZoneVoice, GainNode>;
     const worldRooms = ACOUSTICS.map((a, i) => {
       const ir = impulseResponse(a.roomSeconds, a.roomDamp, ctx.sampleRate, 0x900d + i);
       const buf = ctx.createBuffer(2, ir[0].length, ctx.sampleRate);
@@ -380,8 +386,8 @@ export class TechnoEngine {
     echoTone.connect(echoFb);
     echoFb.connect(echoDelay);
     echoTone.connect(mixIn);
-    const echoSend: Partial<Record<Voice, GainNode>> = {};
-    for (const [v, level] of [["stab", STAB_ECHO_SEND], ["hat", HAT_ECHO_SEND]] as const) {
+    const echoSend: Partial<Record<ZoneVoice, GainNode>> = {};
+    for (const [v, level] of Object.entries(ECHO_SENDS) as [ZoneVoice, number][]) {
       const g = ctx.createGain();
       g.gain.value = level;
       g.connect(echoIn);
@@ -398,19 +404,31 @@ export class TechnoEngine {
     const kcut = ctx.createBiquadFilter();
     kcut.type = "highpass";
     kcut.frequency.value = BIG_VERB_LOW_CUT_HZ;
+    const khi = ctx.createBiquadFilter();
+    khi.type = "lowpass";
+    khi.frequency.value = BIG_VERB_HIGH_CUT_HZ;
     bigVerb.connect(kconv);
     kconv.connect(kcut);
-    kcut.connect(mixIn);
-    return { mixIn, airLow, airHigh, roomSend, worldRooms, echoIn, echoSend, echoDelay, echoTone, echoFb, bigVerb, wobbleDepth };
+    kcut.connect(khi);
+    khi.connect(instrumentIn); // machinery reverb is not the zone's: no air band, no wobble
+    return { instrumentIn, mixIn, airLow, airHigh, roomSend, worldRooms, echoIn, echoSend, echoDelay, echoTone, echoFb, bigVerb, wobbleDepth };
   }
 
-  /** Connect a voice's output: dry, plus its room and echo sends. */
+  /** Connect a voice's output to its bus (VOICE_BUS): instrument dry, zone through the zone's effects, machine dry + machinery reverb. */
   private route(node: AudioNode, voice: Voice): void {
     if (!this.space) return;
-    node.connect(this.space.mixIn);
-    node.connect(this.space.roomSend[voice]);
-    const echo = this.space.echoSend[voice];
-    if (echo) node.connect(echo);
+    const sp = this.space;
+    const bus = VOICE_BUS[voice];
+    if (bus === "zone") {
+      const z = voice as ZoneVoice;
+      node.connect(sp.mixIn);
+      node.connect(sp.roomSend[z]);
+      const echo = sp.echoSend[z];
+      if (echo) node.connect(echo);
+      return;
+    }
+    node.connect(sp.instrumentIn);
+    if (bus === "machine") node.connect(sp.bigVerb);
   }
 
   /** Switch to the acoustic of the world playing at `beat`, at `time` (a cut, like the drone's). */
@@ -867,7 +885,6 @@ export class TechnoEngine {
     rasp.connect(presence);
     presence.connect(env);
     this.route(env, "klaxon");
-    env.connect(this.space.bigVerb);
 
     // Sub: a clean sine an octave down, bypassing the drive and the low cut (dry only, no verb)
     const sub = ctx.createOscillator();
@@ -879,7 +896,7 @@ export class TechnoEngine {
     subEnv.gain.setValueAtTime(KLAXON_SUB, time + KLAXON_SECONDS * 0.8);
     subEnv.gain.exponentialRampToValueAtTime(0.0001, time + KLAXON_SECONDS);
     sub.connect(subEnv);
-    subEnv.connect(this.space.mixIn);
+    subEnv.connect(this.space.instrumentIn);
     sub.start(time);
     sub.stop(time + KLAXON_SECONDS + 0.02);
   }
@@ -1035,11 +1052,7 @@ export class TechnoEngine {
     const L = KERCHUNK_LEVEL;
     const drag = land - start;
     const out = ctx.createGain();
-    out.connect(this.space.mixIn);
-    const verb = ctx.createGain();
-    verb.gain.value = KERCHUNK_VERB;
-    out.connect(verb);
-    verb.connect(this.space.bigVerb);
+    this.route(out, "kerchunk");
 
     const noiseSrc = (at: number, dur: number, offset: number) => {
       const src = ctx.createBufferSource();
