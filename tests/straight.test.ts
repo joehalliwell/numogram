@@ -19,10 +19,32 @@ function viaConfined() {
 const launch = (s: number) => SEG_BOUNDS[s] + (SEG_HOLDS[s] * SEG_BEATS[s]) / LOOP_BEATS;
 
 describe("a straight-exit world's dive does not spin", () => {
-  it("no net twist across the dive out of it", () => {
+  it("no wormhole: the world holds still through the dive beat and dies to black", () => {
     const scene = viaConfined();
-    expect(scene["twistOf"](1) as number).toBeCloseTo(0, 12);
-    expect(Math.abs(new BloomScene(0)["twistOf"](1) as number)).toBeGreaterThan(1e-3);
+    const frames = [];
+    for (let t = launch(1) + 0.5 / LOOP_FRAMES; t < SEG_BOUNDS[2]; t += 1 / LOOP_FRAMES) {
+      const k = Math.round(t * LOOP_FRAMES);
+      frames.push(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false));
+    }
+    expect(frames.length).toBeGreaterThan(3);
+    let prev = Infinity;
+    for (const f of frames) {
+      expect(f.wormhole?.kind).not.toBe("dive");
+      expect(f.signalGain).toBeLessThanOrEqual(1.0);
+      expect(f.signalGain).toBeLessThanOrEqual(prev + 1e-12);
+      prev = f.signalGain;
+    }
+    expect(frames[frames.length - 1].signalGain).toBeLessThan(0.1);
+    // ...and the landing out of the black is the bang
+    const k = Math.round(SEG_BOUNDS[2] * LOOP_FRAMES);
+    expect(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).signalGain).toBeGreaterThan(1.5);
+  });
+
+  it("an ordinary exit still dives", () => {
+    const plain = new BloomScene(0);
+    const t = launch(1) + 0.5 / LOOP_BEATS;
+    const k = Math.round(t * LOOP_FRAMES);
+    expect(plain.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).wormhole?.kind).toBe("dive");
   });
 
   it("the dive pumps no spin into the camera roll: it barely moves through the dive and after", () => {

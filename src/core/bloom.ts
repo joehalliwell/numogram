@@ -1085,6 +1085,8 @@ export class BloomScene implements Scene {
     g: number;
     pre: number;
     lock: number;
+    /** A straight exit's dive beat: no wormhole, the world holds still and dies (0..1 through the beat). */
+    die: number;
   } {
     const wrapped = frac(t);
     let seg = SEG_HOLDS.length - 1;
@@ -1096,12 +1098,16 @@ export class BloomScene implements Scene {
     }
     const start = SEG_BOUNDS[seg];
     const span = SEG_BOUNDS[seg + 1] - start;
-    const u = (wrapped - start) / span;
+    const rawU = (wrapped - start) / span;
     const segBeats = SEG_BEATS[seg];
-    const g = diveCurve(u, SEG_HOLDS[seg]);
-    const pre = precursorEnv(u, SEG_HOLDS[seg], g, segBeats);
-    const lock = lockEnv(u, SEG_HOLDS[seg], g, segBeats);
-    return { seg, target: this.live.get(seg)?.to ?? ROUTE[seg % ROUTE.length], u, g, pre, lock };
+    const hold = SEG_HOLDS[seg];
+    // A straight exit does not dive: the world freezes at launch and dies over the dive beat
+    const die = rawU > hold && this.straightExit(seg) ? (rawU - hold) / (1 - hold) : 0;
+    const u = die > 0 ? hold : rawU;
+    const g = die > 0 ? 0 : diveCurve(u, hold);
+    const pre = precursorEnv(u, hold, g, segBeats);
+    const lock = lockEnv(u, hold, g, segBeats);
+    return { seg, target: this.live.get(seg)?.to ?? ROUTE[seg % ROUTE.length], u, g, pre, lock, die };
   }
 
   private stageFitScale(theta: number): number {
@@ -1175,16 +1181,12 @@ export class BloomScene implements Scene {
   }
 
   /** Stage cant of segment `seg`: its world's zone's (steered live, the lore's otherwise). */
-  private stageOf(seg: number, depth = 0): number {
+  private stageOf(seg: number): number {
     const n = SEG_BEATS.length;
-    const s = ((seg % n) + n) % n;
-    const zone = this.worldZoneOfSeg(s);
-    // Landing out of a straight exit: take the cant that cancels the dive's twist exactly (no spin)
-    if (depth < n && this.straightExit(s - 1)) return this.stageOf(s - 1, depth + 1) + this.zoom.zoneAngle(zone);
-    return ZONE_STAGE_ANGLES[zone];
+    return ZONE_STAGE_ANGLES[this.worldZoneOfSeg(((seg % n) + n) % n)];
   }
 
-  /** Whether segment `seg`'s dive leaves a world whose exits are straight (no spin). */
+  /** Whether segment `seg`'s exit is straight: no dive, no spin; the world dies and the next bangs. */
   private straightExit(seg: number): boolean {
     const n = SEG_BEATS.length;
     return envOf(this.worldZoneOfSeg(((seg % n) + n) % n)).straight === true;
@@ -1624,7 +1626,7 @@ export class BloomScene implements Scene {
     const bootReveal =
       coldBoot && loopCount === 0 ? ramp(elapsedSec, 0, BOOT_SECONDS) : 1.0;
 
-    const { seg, target, u, g, pre, lock } = this.descent(t);
+    const { seg, target, u, g, pre, lock, die } = this.descent(t);
     const worldZone = this.worldZoneOfSeg(seg);
     const blind = envOf(worldZone).blind ?? [];
     const blindAll = blind.includes("analysis");
@@ -2427,7 +2429,8 @@ export class BloomScene implements Scene {
     const bangKick =
       bang > 0 && sinceLand < BANG_KICK_BEATS ? bang * BANG_KICK * (1 - sinceLand / BANG_KICK_BEATS) : 0.0;
     const kickImp = Math.max(beatKick, bangKick);
-    const climaxG = climaxGain(
+    // A straight exit dies to black over its dive beat (the landing out of it is the bang)
+    const climaxG = die > 0 ? 1 - die * die * (3 - 2 * die) : climaxGain(
       beatsToLaunch,
       u * SEG_BEATS[seg],
       g,
