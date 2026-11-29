@@ -147,6 +147,12 @@ export const TRACKER_ARM = 0.09; // crosshair half-length (viewport heights); fi
 export const TRACKER_HORIZON = 0.21; // half-length of the dotted roll horizon through the crosshair (viewport heights)
 export const TRACKER_SERVO_SHOW = 0.1; // servo engagement above which the square-up target marks are drawn
 
+// ── Oscilloscope graticule (on the glass: screen-fixed, drawn even without lock) ─────────────
+export const GRID_DIVS_Y = 8; // major divisions down the screen height (divisions are square)
+export const GRID_DOT_PX = 4; // dot pitch along division lines (px): higher = dimmer
+export const GRID_SUBDIV = 5; // minor ticks per division on the centre axes
+export const GRID_TICK_PX = 3; // minor tick half-length (px)
+
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
   seed: 0,
@@ -154,4 +160,7 @@ export const DEFAULTS = {
   shade: "density",
   speed: "0.1:0.4",
   density: 0.38,
+  grid: true, // ?grid=0 hides the graticule
+  insightFull: true, // ?insight=staged stages the analysis across the loop
+  flash: true, // ?flash=0 disables every 1-frame white flash (photosensitivity)
 } as const;

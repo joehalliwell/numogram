@@ -13,6 +13,7 @@ export interface DebugPanelState {
   gainFlicker: boolean;
   whiteFlash: boolean;
   insightFull: boolean;
+  grid: boolean;
   exportRes: "viewport" | "720p" | "1080p" | "1440p";
 }
 
@@ -21,6 +22,7 @@ export interface DebugPanelCallbacks {
   onToggleAudio(): Promise<boolean>;
   onToggleGainFlicker(): boolean;
   onToggleInsight(): boolean;
+  onToggleGrid(): boolean;
   onToggleWhiteFlash(): boolean;
   onSeek(t: number): void;
   onConfigChange(partial: Partial<SwarmConfig> & { densityScale?: number }): void;
@@ -47,6 +49,7 @@ export class DebugPanel {
   private readonly btnAudio: HTMLButtonElement;
   private readonly btnFlicker: HTMLButtonElement;
   private readonly btnInsight: HTMLButtonElement;
+  private readonly btnGrid: HTMLButtonElement;
   private readonly btnFlash: HTMLButtonElement;
   private readonly phaseSlider: HTMLInputElement;
   private readonly phaseVal: HTMLSpanElement;
@@ -137,6 +140,10 @@ export class DebugPanel {
         <button id="dbg-insight" class="dbg-btn" type="button">${initial.insightFull ? "FULL" : "STAGED"}</button>
       </div>
       <div class="dbg-row">
+        <label>GRID</label>
+        <button id="dbg-grid" class="dbg-btn" type="button">${initial.grid ? "ON" : "OFF"}</button>
+      </div>
+      <div class="dbg-row">
         <label>FLASH</label>
         <button id="dbg-flash" class="dbg-btn" type="button">${initial.whiteFlash ? "ON" : "OFF"}</button>
       </div>
@@ -168,6 +175,7 @@ export class DebugPanel {
     this.btnAudio = root.querySelector("#dbg-audio")!;
     this.btnFlicker = root.querySelector("#dbg-flicker")!;
     this.btnInsight = root.querySelector("#dbg-insight")!;
+    this.btnGrid = root.querySelector("#dbg-grid")!;
     this.btnFlash = root.querySelector("#dbg-flash")!;
     this.phaseSlider = root.querySelector("#dbg-phase")!;
     this.phaseVal = root.querySelector("#dbg-phase-val")!;
@@ -198,6 +206,9 @@ export class DebugPanel {
     });
     this.btnInsight.addEventListener("click", () => {
       this.btnInsight.textContent = this.cb.onToggleInsight() ? "FULL" : "STAGED";
+    });
+    this.btnGrid.addEventListener("click", () => {
+      this.btnGrid.textContent = this.cb.onToggleGrid() ? "ON" : "OFF";
     });
     this.btnFlash.addEventListener("click", () => {
       this.btnFlash.textContent = this.cb.onToggleWhiteFlash() ? "ON" : "OFF";

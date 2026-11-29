@@ -30,8 +30,11 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Swarm transport: 100% GPU-resident `tracked-curved` default (defaults in `DEFAULTS`; `density`
   shading is optical depth capped below white; `densityScale` sets particle count while the viewport
   cell count stays constant).
-- Audio (Web Audio synth at `BPM`), mid-loop gain flicker (`FLICKER`) and white flashes (`FLASH`,
-  `?flash=1`) all default **OFF** and live inside the `Tab` debug pane.
+- Toggles live in the `Tab` debug pane; app defaults are in `DEFAULTS`. Audio and mid-loop gain
+  flicker (`FLICKER`) default **OFF**; full insight, white flashes (`FLASH`, `?flash=0` to disable) and
+  the graticule (`GRID`) default **ON**. `BloomScene` itself defaults `whiteFlash` off (tests rely on it).
+- **Graticule:** an oscilloscope grid on the glass (`graticule.ts`): screen-fixed, drawn first and even
+  without lock, dim only by dot pitch (opaque 1px dots, never alpha).
 - **Active zone:** outside startup exactly one zone anchor is `active` every frame and its reticle is
   always shown (even with the overlay unlocked); a full-loop test enforces it.
 - **Photosensitivity:** `FLASH` (`BloomScene.whiteFlash`) gates every 1-frame white frame (cold boot,

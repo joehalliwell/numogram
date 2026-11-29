@@ -98,8 +98,14 @@ async function main(): Promise<void> {
     Math.min(1.5, Number(params.get("density") ?? DEFAULTS.density) || DEFAULTS.density),
   );
   const initialFlicker = params.get("flicker") === "1" || params.get("flicker") === "true";
-  const initialFlash = params.get("flash") === "1" || params.get("flash") === "true";
-  const initialInsightFull = params.get("insight") === "full";
+  const flag = (name: string, dflt: boolean): boolean => {
+    const v = params.get(name);
+    if (v === null) return dflt;
+    return v === "1" || v === "true" || v === "on";
+  };
+  const initialFlash = flag("flash", DEFAULTS.flash);
+  const initialInsightFull = params.has("insight") ? params.get("insight") === "full" : DEFAULTS.insightFull;
+  const initialGrid = flag("grid", DEFAULTS.grid);
 
   const config: SwarmConfig = {
     seed: initialSeed,
@@ -117,6 +123,7 @@ async function main(): Promise<void> {
   let relockSec: number | undefined = undefined;
   let relockNonce = 0;
   let insightFull = initialInsightFull;
+  let grid = initialGrid;
   const makeScene = (seed: number): BloomScene => {
     const sc = new BloomScene(seed, gainFlicker, whiteFlash);
     if (insightFull) sc.insightStages = [2, 2, 2];
@@ -223,6 +230,7 @@ async function main(): Promise<void> {
       gainFlicker,
       whiteFlash,
       insightFull,
+      grid,
       exportRes: "viewport",
     },
     {
@@ -235,6 +243,10 @@ async function main(): Promise<void> {
         gainFlicker = !gainFlicker;
         scene.gainFlicker = gainFlicker;
         return gainFlicker;
+      },
+      onToggleGrid: () => {
+        grid = !grid;
+        return grid;
       },
       onToggleInsight: () => {
         insightFull = !insightFull;
@@ -291,6 +303,7 @@ async function main(): Promise<void> {
           fps: TARGET_FPS,
           densityScale,
           config: { ...config },
+          grid,
           onProgress: (m) => panel.setStatus(m),
           signal: exportAbort.signal,
         });
@@ -307,6 +320,7 @@ async function main(): Promise<void> {
           seamlessLoop: false,
           densityScale,
           config: { ...config },
+          grid,
           onProgress: (m) => panel.setStatus(m),
           signal: exportAbort.signal,
         });
@@ -320,6 +334,7 @@ async function main(): Promise<void> {
           seamlessLoop: true,
           densityScale,
           config: { ...config },
+          grid,
           onProgress: (m) => panel.setStatus(m),
           signal: exportAbort.signal,
         });
@@ -363,6 +378,7 @@ async function main(): Promise<void> {
         fps: TARGET_FPS,
         densityScale,
         config: { ...config },
+        grid,
       });
     },
     exportLoop(width = 2560, height = 1440) {
@@ -373,6 +389,7 @@ async function main(): Promise<void> {
         seamlessLoop: true,
         densityScale,
         config: { ...config },
+        grid,
       });
     },
     shock(normX = 0.5, normY = 0.5) {
@@ -536,7 +553,7 @@ async function main(): Promise<void> {
           liveTrail.points,
         )
       : null;
-    renderOverlay(overlayCtx, width, height, lastFrame, telemetry, config.seed, true, trackerGeom);
+    renderOverlay(overlayCtx, width, height, lastFrame, telemetry, config.seed, true, trackerGeom, grid);
     audio.updateSync(
       lastFrame.t * LOOP_SECONDS,
       paused,
