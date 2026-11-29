@@ -6,7 +6,7 @@ import { deathLevel } from "../src/core/death";
 
 const STRAIGHT = zoneWhere((e) => e.straight === true);
 const SNOW = zoneWhere((e) => e.regime.snow > 0);
-import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, DEEP_SONAR_VIBRATO, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, REESE_DROP_SEMIS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS, WHALE_BIG_VERB, WHALE_LEVEL, WHALE_OCTAVES, WHALE_SECONDS } from "../src/config";
+import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, DEEP_SONAR_VIBRATO, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, REESE_DROP_SEMIS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS, WHALE_BIG_VERB, WHALE_LEVEL, WHALE_OCTAVES, WHALE_SECONDS, WHALE_VIBRATO } from "../src/config";
 
 const EIGHTH = 30 / BPM;
 
@@ -494,10 +494,11 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     engine.setMuted(false);
     expect(await engine.start(0)).toBe(true);
 
-    expect(WHALE_OCTAVES).toBe(1);
+    expect(WHALE_OCTAVES).toBe(0);
     expect(WHALE_LEVEL).toBeGreaterThanOrEqual(0.25);
     expect(WHALE_BIG_VERB).toBeGreaterThan(0);
-    expect(WHALE_SECONDS).toBeGreaterThanOrEqual(4.5);
+    expect(WHALE_SECONDS).toBeGreaterThanOrEqual(7.5);
+    expect(WHALE_VIBRATO[0]).toBeLessThanOrEqual(3);
 
     const beforeOscs = fake.oscs.length;
     const beforeGains = fake.gains.length;
