@@ -79,18 +79,24 @@ describe("tracker overlay geometry", () => {
   const frame: SceneFrame = { ...base, cameraOp: affine(2, 0.1, -0.05) };
   const readout = { pos: [0.4, 0.5] as [number, number], vel: [0.2, -0.1] as [number, number], residual: 0.01 };
 
-  it("projects estimate, lead and trail from chamber space through the camera", () => {
-    const g = trackerGeometry(frame, readout, [
-      [0.3, 0.5],
-      [0.35, 0.5],
-    ])!;
-    expect(g).not.toBeNull();
-    expect(g.centre[0]).toBeCloseTo(2 * 0.4 + 0.1, 12);
-    expect(g.centre[1]).toBeCloseTo(2 * 0.5 - 0.05, 12);
-    expect(g.lead[0]).toBeCloseTo(2 * (0.4 + 0.2 * TRACKER_LEAD_SECONDS) + 0.1, 12);
-    expect(g.lead[1]).toBeCloseTo(2 * (0.5 - 0.1 * TRACKER_LEAD_SECONDS) - 0.05, 12);
-    expect(g.trail).toHaveLength(2);
-    expect(g.trail[0][0]).toBeCloseTo(2 * 0.3 + 0.1, 12);
+  it("pins the crosshair to the viewport centre whatever the camera does; lead and trail are relative to it", () => {
+    const centre: [number, number] = [frame.aspect / 2, 0.5];
+    for (const cameraOp of [affine(2, 0.1, -0.05), affine(1, 0.3, 0.2), affine(0.5, -0.2, 0.1)]) {
+      const g = trackerGeometry({ ...frame, cameraOp }, readout, [
+        [0.3, 0.5],
+        [0.35, 0.5],
+      ])!;
+      expect(g.centre[0]).toBeCloseTo(centre[0], 12);
+      expect(g.centre[1]).toBeCloseTo(centre[1], 12);
+      const s = cameraOp.m00;
+      // the lead: the estimate's predicted displacement, at the camera's scale, from the centre
+      expect(g.lead[0]).toBeCloseTo(centre[0] + s * 0.2 * TRACKER_LEAD_SECONDS, 12);
+      expect(g.lead[1]).toBeCloseTo(centre[1] - s * 0.1 * TRACKER_LEAD_SECONDS, 12);
+      // the trail: past estimates' displacement from the current one, from the centre
+      expect(g.trail).toHaveLength(2);
+      expect(g.trail[0][0]).toBeCloseTo(centre[0] + s * (0.3 - 0.4), 12);
+      expect(g.trail[0][1]).toBeCloseTo(centre[1], 12);
+    }
   });
 
   it("keeps the crosshair a fixed size; only the readout carries the residual", () => {

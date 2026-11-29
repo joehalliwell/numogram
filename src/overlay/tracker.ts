@@ -56,9 +56,16 @@ export function trackerGeometry(
   r: TrackerReadout,
   trail: readonly Vec2[],
 ): TrackerGeometry | null {
+  // The crosshair is the instrument's boresight: pinned to the viewport centre, never perturbed by the
+  // camera (dive pan, judder, landing spring, wander). Lead and trail are the estimate's motion,
+  // projected through the camera and drawn relative to it.
   const cam = frame.cameraOp;
-  const proj = (p: Vec2): Vec2 => applyXfOp(cam, p[0], p[1]);
-  const centre = proj(r.pos);
+  const centre: Vec2 = [frame.aspect / 2, 0.5];
+  const at = applyXfOp(cam, r.pos[0], r.pos[1]);
+  const proj = (p: Vec2): Vec2 => {
+    const q = applyXfOp(cam, p[0], p[1]);
+    return [centre[0] + q[0] - at[0], centre[1] + q[1] - at[1]];
+  };
   const ends = (a: number): [Vec2, Vec2] => {
     const dx = TRACKER_HORIZON * Math.cos(a);
     const dy = TRACKER_HORIZON * Math.sin(a);

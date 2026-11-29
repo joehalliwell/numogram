@@ -127,7 +127,8 @@ crisp analysis superimposed.** Two layers, never confused:
   (a chord pairing to ten, not nine); the third it decodes (gates, demons, mesh crossings) and withdraws
   the wrong chord. It starts over at the seam. `Tab` → `INSIGHT` (or `?insight=staged`) stages it;
   the default is the full overlay throughout.
-- It also watches the robot: the Kalman estimate as a fixed crosshair with the observed tracking error
+- It also watches the robot: the Kalman estimate as a fixed boresight crosshair (viewport centre,
+  never perturbed) with the observed tracking error
   (`kf` readout), a dotted lead to where it predicts the mass shortly, 1px dots of its recent
   estimates, and the roll servo: a dotted horizon at the camera roll that, while the servo is engaged,
   squares up onto two small target boxes (`rl` readout, `angle > target`).
@@ -295,8 +296,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Focus hunting** (`src/core/focus.ts`): `FOCUS_HUNTS` times a loop the display loses focus for
   `FOCUS_HUNT_BEATS` and racks back (Gaussian blur of the density grid, peak sigma `FOCUS_HUNT_CELLS`,
   window mirrored in `swarm_display.wgsl`). It rides `frame.defocus`, so export blurs alike.
-- **Tracker internals** (`tracker.ts`): `trackerGeometry` projects the Kalman readout (`position`,
-  `velocity`, `residual`) and its `TrackerTrail` through `frame.cameraOp`; all of it is drawn with
+- **Tracker internals** (`tracker.ts`): `trackerGeometry` pins the crosshair to the viewport centre and
+  projects the Kalman readout's motion (lead from `velocity`, `TrackerTrail`) through `frame.cameraOp`
+  relative to the estimate, so camera transients (dive pan, judder, landing spring, wander) never move it; all of it is drawn with
   axis-aligned 1px `fillRect`s (no antialiasing). The crosshair is a fixed size (`TRACKER_ARM`); the
   `kf` readout is `residual`, the smoothed RMS innovation (`TRACKER_RESIDUAL_TAU`), not the filter
   covariance: with fixed Q, R and a steady update rate the covariance converges to a data-independent
