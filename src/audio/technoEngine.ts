@@ -131,8 +131,6 @@ import {
   SMASH_BOOM_SECONDS,
   SMASH_LEVEL,
   SMASH_SECONDS,
-  DEATH_AUDIO_FLOOR,
-  DEATH_AUDIO_LAG_BEATS,
   SMASH_DIP_EIGHTHS,
   SMASH_DIP_LEVEL,
   SMASH_SWELL_EIGHTHS,
@@ -149,7 +147,6 @@ import {
   STAB_SEMITONES,
 } from "../config";
 import { hnoise } from "../core/anim";
-import { deathLevel } from "../core/death";
 import type { Itinerary } from "../core/itinerary";
 import type { Acoustic } from "../core/types";
 import {
@@ -167,7 +164,6 @@ import {
   bassHz,
   bassNote,
   segmentOf,
-  beatsToCut,
   bassEnvelope,
   reeseDuckAt,
   arpNote,
@@ -195,6 +191,7 @@ import {
   whaleAt,
   sweepFade,
   sweepPos,
+  voidHz,
   stabMotif,
 } from "./pattern";
 
@@ -234,8 +231,7 @@ interface Space {
   labIn: GainNode;
   /** The world's own (diegetic) sounds. */
   world: Chain;
-  /** The world chain's output duck (a dying world tapers out), and the point after it. */
-  worldDuck: GainNode;
+  /** The point immediately after the world chain (where the smash's swell injects dry). */
   worldPost: AudioNode;
   /** The non-diegetic rhythm track: its own chain, coloured per zone. */
   score: Chain;
@@ -316,7 +312,7 @@ export class TechnoEngine {
   private buzz: { oscs: OscillatorNode[]; gate: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private eye: { sub: OscillatorNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private core: { oscs: OscillatorNode[]; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
-  private voidVoice: { level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
+  private voidVoice: { filter: BiquadFilterNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private noiseLoops = new Map<number, AudioBuffer>();
   private breath: { oscs: OscillatorNode[]; breathBp: BiquadFilterNode; strings: BiquadFilterNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private motors: Partial<Record<keyof typeof MOTOR_STEREO, Motor>> = {};
@@ -461,10 +457,7 @@ export class TechnoEngine {
     labIn.connect(master);
     const instrumentIn = ctx.createGain();
     instrumentIn.connect(out);
-    // The world's chain ends in a duck: a straight exit's dying world tapers out with its death
-    const worldDuck = ctx.createGain();
-    worldDuck.connect(out);
-    const world = this.buildChain(ctx, worldDuck, ROOM_SENDS, ECHO_SENDS);
+    const world = this.buildChain(ctx, out, ROOM_SENDS, ECHO_SENDS);
     const scoreSwarmFilter = ctx.createBiquadFilter();
     scoreSwarmFilter.type = "lowpass";
     scoreSwarmFilter.Q.value = 0.7;
@@ -494,7 +487,7 @@ export class TechnoEngine {
     kconv.connect(kcut);
     kcut.connect(khi);
     khi.connect(instrumentIn); // machinery reverb is not the zone's: no air band, no wobble
-    return { instrumentIn, labIn, world, worldDuck, worldPost: out, score, scoreSwarmFilter, scoreSwarmGain, bigVerb };
+    return { instrumentIn, labIn, world, worldPost: out, score, scoreSwarmFilter, scoreSwarmGain, bigVerb };
   }
 
   private buildChain(
@@ -816,11 +809,7 @@ export class TechnoEngine {
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
-      // A straight exit's dying world tapers out with its death (deathLevel), back at the cut
       const leaving = this.stepZone ?? worldZone(this.stepIdx / 2);
-      // The sound outlives the light: the same fade, DEATH_AUDIO_LAG_BEATS later
-      const alive = envOf(leaving).straight ? deathLevel(beatsToCut(this.stepIdx / 2) + DEATH_AUDIO_LAG_BEATS) : 1;
-      this.duckWorld(this.nextStepTime, DEATH_AUDIO_FLOOR + (1 - DEATH_AUDIO_FLOOR) * alive, ev.land);
       // A landing out of a snow world smashes, as hard as that world was snowed in: its swell starts
       // SMASH_SWELL_EIGHTHS early (still in the dying world) and it releases on the landing
       if (stepEvent(this.stepIdx + SMASH_SWELL_EIGHTHS).land) {
@@ -1549,14 +1538,14 @@ export class TechnoEngine {
     return { oscs, level, sources: [...oscs, lfo] };
   }
 
-  /** The void: faint black-snow hiss, an unvoiced whisper (band-passed looped noise). */
+  /** The void: black-snow noise whose band-pass sweeps down over the whole section (VOID_HZ). */
   private buildVoid(ctx: AudioContext): NonNullable<TechnoEngine["voidVoice"]> {
     const src = ctx.createBufferSource();
     src.buffer = this.noiseLoop(6.1, 0x0ba11);
     src.loop = true;
     const bp = ctx.createBiquadFilter();
     bp.type = "bandpass";
-    bp.frequency.value = VOID_HZ;
+    bp.frequency.value = VOID_HZ[0];
     bp.Q.value = 0.6;
     const level = ctx.createGain();
     level.gain.value = 0;
@@ -1564,10 +1553,10 @@ export class TechnoEngine {
     bp.connect(level);
     src.start();
     this.route(level, "void");
-    return { level, sources: [src] };
+    return { filter: bp, level, sources: [src] };
   }
 
-  /** Fade the core and the void in their own worlds (silent elsewhere); retune the core on landings. */
+  /** Fade the core and the void in their own worlds (silent elsewhere); retune the core on landings and sweep the void's filter down across the whole section. */
   private driveTextures(time: number, beat: number, jump: boolean): void {
     const voice = entryVoice(beat, this.stepZone);
     const fade = sweepFade(beat);
@@ -1586,8 +1575,19 @@ export class TechnoEngine {
       }
       if (voice !== "core" && jump) this.core = this.dismiss(this.core, time);
     }
+    const voidFresh = !this.voidVoice && voice === "void";
     if ((this.voidVoice ??= this.summon(voice === "void", () => this.buildVoid(this.ctx!)))) {
       set(this.voidVoice.level.gain, voice === "void" ? VOID_LEVEL * fade : 0);
+      const cut = voidHz(beat, this.stepZone);
+      if (cut !== null) {
+        const f = this.voidVoice.filter.frequency;
+        if (jump || voidFresh) {
+          f.cancelScheduledValues(time);
+          f.setValueAtTime(cut, time);
+        } else {
+          f.exponentialRampToValueAtTime(cut, time);
+        }
+      }
       if (voice !== "void" && jump) this.voidVoice = this.dismiss(this.voidVoice, time);
     }
   }
@@ -2233,14 +2233,6 @@ export class TechnoEngine {
    * and a big splash of white noise tailing down over SMASH_SECONDS. All scaled by SMASH_LEVEL and
    * the left world's snow (`weight`).
    */
-  /** Ramp the world chain's duck to `level` by `time` (or set it there on a landing cut). */
-  private duckWorld(time: number, level: number, cut: boolean): void {
-    if (!this.space) return;
-    const g = this.space.worldDuck.gain;
-    if (cut) g.setValueAtTime(level, time);
-    else g.linearRampToValueAtTime(level, time);
-  }
-
   /** Dip the whole mix to SMASH_DIP_LEVEL from `start`, snapping back on `land` (the burst). */
   private triggerDip(start: number, land: number): void {
     if (!this.dipGain) return;

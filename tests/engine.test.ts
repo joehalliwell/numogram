@@ -2,11 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { TechnoEngine } from "../src/audio/technoEngine";
 import { Itinerary } from "../src/core/itinerary";
 import { zoneWhere } from "./zoneFlags";
-import { deathLevel } from "../src/core/death";
 
 const STRAIGHT = zoneWhere((e) => e.straight === true);
 const SNOW = zoneWhere((e) => e.regime.snow > 0);
-import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, DEEP_SONAR_VIBRATO, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, REESE_DROP_SEMIS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS, WHALE_BIG_VERB, WHALE_LEVEL, WHALE_OCTAVES, WHALE_SECONDS, WHALE_VIBRATO } from "../src/config";
+import { BPM, DEEP_SONAR_VIBRATO, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, REESE_DROP_SEMIS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS, VOID_LEVEL, WHALE_BIG_VERB, WHALE_LEVEL, WHALE_OCTAVES, WHALE_SECONDS, WHALE_VIBRATO } from "../src/config";
 
 const EIGHTH = 30 / BPM;
 
@@ -334,7 +333,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     expect(dips[0][1] - dips[0][0]).toBeCloseTo(SMASH_DIP_EIGHTHS * EIGHTH, 9);
   });
 
-  it.skipIf(STRAIGHT === undefined)("the dying world's sound tapers with its death, DEATH_AUDIO_LAG_BEATS behind the picture; every other world stays at full", async () => {
+  it.skipIf(STRAIGHT === undefined)("sweeps Zone 0's void filter right down over the whole section without ducking its volume", async () => {
     const fake = new FakeContext();
     g.window = {
       AudioContext: function () {
@@ -352,30 +351,44 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     };
     const engine = new TechnoEngine();
     const itin = new Itinerary();
-    itin.pick(0, STRAIGHT!, 10); // world 1 is a straight-exit world
+    itin.pick(0, STRAIGHT!, 10); // world 1 is Zone 0 (straight exit)
     engine.setItinerary(itin);
     engine.setMuted(false);
-    const levels: [number, number][] = [];
-    const eng = engine as unknown as { duckWorld: (t: number, l: number, cut: boolean) => void; stepIdx: number };
-    const orig = eng.duckWorld.bind(engine);
-    eng.duckWorld = (t: number, l: number, cut: boolean) => {
-      levels.push([eng.stepIdx / 2, l]);
-      orig(t, l, cut);
-    };
     expect(await engine.start(0)).toBe(true);
-    for (let t = 0; t < LOOP_SECONDS; t += 0.02) {
-      fake.currentTime = t;
-      tick!();
-      engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, 0);
+
+    const eng = engine as unknown as {
+      stepZone: number | undefined;
+      driveTextures: (t: number, beat: number, jump: boolean) => void;
+      voidVoice: { filter?: Filter; level: Gain } | null;
+      space: { worldDuck?: Gain };
+    };
+    // No volume ducking stage on the world bus
+    expect(eng.space.worldDuck).toBeUndefined();
+
+    eng.stepZone = STRAIGHT!;
+    eng.driveTextures(1.0, 0, true);
+    expect(eng.voidVoice).not.toBeNull();
+    expect(eng.voidVoice!.filter).toBeDefined();
+    const filt = eng.voidVoice!.filter!;
+    const lvl = eng.voidVoice!.level;
+
+    // Step across the whole 8-bar section
+    for (let b = 0.5; b < SEG_BEATS[0]; b += 0.5) {
+      eng.driveTextures(1.0 + b * 0.4, b, false);
     }
+    // Filter is band-passed black-snow noise sweeping strictly downward across the section
+    expect(filt.type).toBe("bandpass");
+    expect(filt.frequency.expRamps.length).toBeGreaterThan(20);
+    const firstHz = filt.frequency.expRamps[0][0];
+    const lastHz = filt.frequency.expRamps[filt.frequency.expRamps.length - 1][0];
+    expect(firstHz).toBeGreaterThan(lastHz * 5);
+    for (let i = 1; i < filt.frequency.expRamps.length; i++) {
+      expect(filt.frequency.expRamps[i][0]).toBeLessThan(filt.frequency.expRamps[i - 1][0]);
+    }
+    // Volume stays at full VOID_LEVEL once faded in (no end-of-section volume drop)
+    expect(lvl.gain.linearRamps[lvl.gain.linearRamps.length - 1][0]).toBeCloseTo(VOID_LEVEL, 6);
+
     engine.dispose();
-    const cut = SEG_BEATS[0] + SEG_BEATS[1];
-    for (const [beat, l] of levels) {
-      const inDying = beat >= SEG_BEATS[0] && beat < cut;
-      const want = inDying ? DEATH_AUDIO_FLOOR + (1 - DEATH_AUDIO_FLOOR) * deathLevel(cut - beat + DEATH_AUDIO_LAG_BEATS) : 1;
-      expect(l).toBeCloseTo(want, 9);
-    }
-    expect(levels.length).toBeGreaterThan(0);
   });
 
   it("pulls up the music (score) bus gain & LPF with swarm gain without ducking masterFilter", async () => {

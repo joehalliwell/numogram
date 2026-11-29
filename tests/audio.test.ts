@@ -13,6 +13,7 @@ import {
   bassNote,
   reeseLevel,
   reeseSemis,
+  sonarAt,
   stabMotif,
   zoneSemitones,
   entryVoice,
@@ -27,6 +28,7 @@ import {
   whaleAt,
   microPercAt,
   sweepPos,
+  voidHz,
   snareAt,
   duckGain,
   impulseResponse,
@@ -52,6 +54,7 @@ import {
   REESE_DROP_SEMIS,
   SCORE_SWARM_CUTOFF_HZ,
   SNARE_ENTRY_BARS,
+  VOID_HZ,
 } from "../src/config";
 
 const segStarts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
@@ -301,6 +304,25 @@ describe("zone entry voices: dispatch", () => {
     expect(whaleAt(16, 7)).toBe(true);
     const hits = Array.from({ length: SEG_BEATS[0] * 2 }, (_, e) => e).filter((e) => whaleAt(e, 7));
     expect(hits).toEqual([16]);
+  });
+
+  it("sweeps Zone 0's void bandpass noise exponentially down from VOID_HZ[0] to VOID_HZ[1] across the whole section while staying audible", () => {
+    const [hi, lo] = VOID_HZ;
+    expect(hi).toBeGreaterThan(lo * 5);
+    expect(lo).toBeGreaterThanOrEqual(180); // stays above Zone 0's 60 Hz high-pass so black-snow noise never vanishes
+    expect(voidHz(0, 1)).toBeNull();
+    expect(voidHz(0, 0)).toBeCloseTo(hi, 6);
+    expect(voidHz(SEG_BEATS[0] / 2, 0)).toBeCloseTo(Math.sqrt(hi * lo), 6);
+    expect(voidHz(SEG_BEATS[0] - 0.5, 0)!).toBeLessThan(lo * 1.3);
+    expect(voidHz(LOOP_BEATS + 4, 0)).toBeCloseTo(voidHz(4, 0)!, 9);
+  });
+
+  it("locks Zone 8's hydrophone sonar ping onto a single steady pitch", () => {
+    const pings = Array.from({ length: LOOP_SIXTEENTHS }, (_, s) => sonarAt(s, 8)).filter(
+      (r): r is number => r !== null,
+    );
+    expect(pings.length).toBeGreaterThan(2);
+    for (const r of pings) expect(r).toBe(1);
   });
 });
 
