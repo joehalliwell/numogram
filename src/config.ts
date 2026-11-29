@@ -214,6 +214,17 @@ export const ROLL_SERVO_ZETA = 0.5; // ...and its damping ratio while engaged
 export const ROLL_FRICTION = 0.001; // free-coast friction (1/beat): lower = dive spin carries further
 export const ROLL_DIVE_TORQUE = 3.2; // angular impulse the dive pumps into the roll
 
+// ── Optics (prototype): how the display reads the density grid; display-only, telemetry untouched ─
+// gloop: Gaussian blur (radius: cells) then a soft threshold on mean density (edge: half-width):
+// higher threshold = fewer, tighter blobs. defocus: the blur alone. cross: each cell stamped as a
+// '+' (arm: cells). snow: inverted, particles absorb from a grey ground (ground: level; ink: higher = darker flakes).
+export const OPTICS = {
+  gloop: { radius: 2, threshold: 0.12, edge: 0.03 },
+  defocus: { radius: 3 },
+  cross: { arm: 1 },
+  snow: { ground: 0.3, ink: 2.0 },
+} as const;
+
 // ── Swarm ────────────────────────────────────────────────────────────────────────────────────
 export const VISIBLE = 0.02; // priority below which a cell is empty (mirrored in WGSL)
 export const TRACK_R = 4; // tracking velocity ceiling (cells/frame); faster geometry evicts particles
@@ -459,6 +470,7 @@ export const DEFAULTS = {
   shade: "density",
   speed: "0.1:0.4",
   density: 0.38,
+  optics: "off", // ?optics=gloop|defocus|cross|snow: the display's optics (prototype)
   quantum: true, // ?quantum=0 draws the swarm classically (no superposition, no shot noise)
   log: false, // ?log=1 shows the TX beat count and the zone-path log
   insightFull: true, // ?insight=staged stages the analysis across the loop

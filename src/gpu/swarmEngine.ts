@@ -1,5 +1,6 @@
 /** 100% GPU-resident WebGPU particle swarm engine (tracked-curved, tracked, hilbert). */
 
+import { type OpticsMode, opticsUniform } from "../core/optics";
 import { SeededRng, hnoise } from "../core/anim";
 import {
   closeLoopMatch,
@@ -91,6 +92,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
   private mapInFlight = false;
   private telemetrySeq = 0;
   private lastTelemetry: SwarmTelemetry;
+  private optics: OpticsMode = "off";
   private readonly anchorsBuf: GPUBuffer;
 
   // Uniform buffers
@@ -219,7 +221,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     this.pairUniBuf = mkBuf(16, U_DST);
     device.queue.writeBuffer(this.pairUniBuf, 0, new Uint32Array([particleCount, 0, 0, 0]));
     this.stepUniBuf = mkBuf(160, U_DST);
-    this.displayUniBuf = mkBuf(64, U_DST);
+    this.displayUniBuf = mkBuf(80, U_DST);
     device.queue.writeBuffer(this.displayUniBuf, 0, new Float32Array(12));
 
     this.radixUniBufsIdle = Array.from({ length: 6 }, (_, pass) => {
@@ -453,6 +455,11 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     this.reset(config);
   }
 
+  /** Display optics (prototype): how the density grid is read; telemetry is untouched. */
+  setOptics(mode: OpticsMode): void {
+    this.optics = mode;
+  }
+
   setShadeMode(mode: ShadeMode): void {
     this.shadeMode = mode;
   }
@@ -660,7 +667,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       tx: 0,
       ty: 0,
     };
-    const dispAb = new ArrayBuffer(64);
+    const dispAb = new ArrayBuffer(80);
     const dispU32 = new Uint32Array(dispAb);
     const dispF32 = new Float32Array(dispAb);
     dispU32[0] = this.gridWidth;
@@ -677,6 +684,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     dispF32[11] = OVERSCAN;
     dispF32[12] = options?.quantum ? QUANTUM_SHOT_PHOTONS * (options?.regime?.shot ?? 1.0) : 0;
     dispU32[13] = frameIdx >>> 0;
+    dispF32.set(opticsUniform(this.optics), 16);
     this.device.queue.writeBuffer(this.displayUniBuf, 0, dispAb);
 
     const toGridY = (chY: number) => ((chY - 0.5) / OVERSCAN + 0.5) * this.gridHeight;

@@ -32,6 +32,7 @@ import {
   FPS,
 } from "./config";
 import { TelemetryLink, telemetryLost } from "./core/dropout";
+import { type OpticsMode, isOpticsMode, nextOptics } from "./core/optics";
 import { Itinerary, linkedNext, loreNext, pickWindow } from "./core/itinerary";
 
 const STEP_MS = 1000 / FPS;
@@ -115,6 +116,8 @@ async function main(): Promise<void> {
   const initialFlicker = flag("flicker", DEFAULTS.flicker);
   const initialLog = flag("log", DEFAULTS.log);
   const initialQuantum = flag("quantum", DEFAULTS.quantum);
+  const opticsParam = params.get("optics") ?? DEFAULTS.optics;
+  let optics: OpticsMode = isOpticsMode(opticsParam) ? opticsParam : "off";
   const initialInsightFull = params.has("insight") ? params.get("insight") === "full" : DEFAULTS.insightFull;
 
   const config: SwarmConfig = {
@@ -194,6 +197,7 @@ async function main(): Promise<void> {
       gpu.format,
       config,
     );
+    swarm.setOptics(optics);
 
     // Pre-settle the swarm onto the current canonical numogram before presenting frame 0
     // so startup never reveals uniformly distributed plane snow.
@@ -296,6 +300,7 @@ async function main(): Promise<void> {
         insightFull,
         log,
         quantum,
+        optics,
         exportRes: "viewport",
       },
       {
@@ -308,6 +313,11 @@ async function main(): Promise<void> {
           gainFlicker = !gainFlicker;
           scene.gainFlicker = effectiveFlicker();
           return scene.gainFlicker;
+        },
+        onCycleOptics: () => {
+          optics = nextOptics(optics);
+          swarm.setOptics(optics);
+          return optics;
         },
         onToggleQuantum: () => {
           quantum = !quantum;
