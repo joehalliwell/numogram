@@ -13,8 +13,8 @@ import {
   SEG_BOUNDS,
   SEG_HOLDS,
   STAGE_ANGLES,
-  SWOOP_BEATS,
-  TARGET_FPS,
+  DIVE_BEATS,
+  FPS,
 } from "../src/config";
 
 describe("config: app defaults", () => {
@@ -32,7 +32,7 @@ describe("config: one SEGMENTS table drives everything per segment", () => {
     expect(INSIGHT_STAGES).toEqual(SEGMENTS.map((s) => s.insight));
     SEGMENTS.forEach((s, i) => {
       expect(s.beats).toBe(PHRASE_BEATS + (i === 0 ? INTRO_BEATS : 0)); // the first carries the intro
-      expect(SEG_HOLDS[i]).toBeCloseTo((s.beats - SWOOP_BEATS) / s.beats, 12);
+      expect(SEG_HOLDS[i]).toBeCloseTo((s.beats - DIVE_BEATS) / s.beats, 12);
     });
     expect(LOOP_BEATS).toBe(SEGMENTS.reduce((a, s) => a + s.beats, 0));
   });
@@ -41,7 +41,7 @@ describe("config: one SEGMENTS table drives everything per segment", () => {
 describe("config: loop & pacing agree with each other", () => {
   it("LOOP_SECONDS is LOOP_BEATS at BPM, and an exact number of frames", () => {
     expect(LOOP_SECONDS).toBeCloseTo((LOOP_BEATS * 60) / BPM, 12);
-    expect(Number.isInteger(LOOP_SECONDS * TARGET_FPS)).toBe(true);
+    expect(Number.isInteger(LOOP_SECONDS * FPS)).toBe(true);
   });
   it("segments tile the loop and SEG_BOUNDS are their cumulative fractions", () => {
     expect(SEG_BEATS.reduce((a, b) => a + b, 0)).toBe(LOOP_BEATS);

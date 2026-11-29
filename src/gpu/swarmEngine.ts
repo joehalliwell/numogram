@@ -30,7 +30,7 @@ import {
 } from "./shaders/swarmRadixShaders";
 import stepWgsl from "./shaders/swarm_step.wgsl?raw";
 import displayWgsl from "./shaders/swarm_display.wgsl?raw";
-import { CHAMBER_OVERSCAN, QUANTUM_SMEAR_CELLS, SHOT_PHOTONS, VISIBLE } from "../config";
+import { CHAMBER_OVERSCAN, QUANTUM_SMEAR_CELLS, QUANTUM_SHOT_PHOTONS, VISIBLE } from "../config";
 
 const TELEMETRY_U32 = 80;
 const TELEMETRY_BYTES = TELEMETRY_U32 * 4;
@@ -673,7 +673,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     dispF32[9] = camInv.m11;
     dispF32[10] = camInv.ty;
     dispF32[11] = OVERSCAN;
-    dispF32[12] = options?.quantum ? SHOT_PHOTONS : 0;
+    dispF32[12] = options?.quantum ? QUANTUM_SHOT_PHOTONS : 0;
     dispU32[13] = frameIdx >>> 0;
     this.device.queue.writeBuffer(this.displayUniBuf, 0, dispAb);
 

@@ -20,7 +20,7 @@ import {
 import { layoutHershey } from "./hersheyText";
 import type { TrackerGeometry } from "./tracker";
 import {
-  DOUBLE_GAP_PX,
+  ACTIVE_GAP_PX,
   ACCENT,
   TEXT_MEDIUM,
   TEXT_STROKE_PX,
@@ -301,7 +301,7 @@ function drawReticle(
   drawBox(ctx, h, cx - b, cy - b, cx + b, cy + b);
   if (ret.double) {
     // Active zone: second box a few pixels outside the first
-    const gap = DOUBLE_GAP_PX / h;
+    const gap = ACTIVE_GAP_PX / h;
     drawBox(ctx, h, cx - b - gap, cy - b - gap, cx + b + gap, cy + b + gap);
   }
   if (ret.targetBracketHalf !== null) {

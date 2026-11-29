@@ -24,11 +24,11 @@ import {
   DEFAULTS,
   INSIGHT_STAGES,
   LOOP_SECONDS,
-  TARGET_FPS,
+  FPS,
 } from "./config";
 
-const STEP_MS = 1000 / TARGET_FPS;
-const TOTAL_LOOP_FRAMES = TARGET_FPS * LOOP_SECONDS;
+const STEP_MS = 1000 / FPS;
+const TOTAL_LOOP_FRAMES = FPS * LOOP_SECONDS;
 
 function showFatal(message: string): void {
   const el = document.createElement("div");
@@ -191,7 +191,7 @@ async function main(): Promise<void> {
       if (w === 0) {
         sceneRenderer.encode(enc, scene, warmFrame);
       }
-      swarm.encodeStep(enc, tWarm, (kWarm + w) % TOTAL_LOOP_FRAMES, TARGET_FPS, warmFrame.zoneAnchors, {
+      swarm.encodeStep(enc, tWarm, (kWarm + w) % TOTAL_LOOP_FRAMES, FPS, warmFrame.zoneAnchors, {
         regime: warmFrame.regime,
         quantum,
         allowLose: false,
@@ -312,7 +312,7 @@ async function main(): Promise<void> {
           width,
           height,
           t: (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES,
-          fps: TARGET_FPS,
+          fps: FPS,
           densityScale,
           config: { ...config },
           quantum,
@@ -327,7 +327,7 @@ async function main(): Promise<void> {
         await exportVideoMp4(gpu.device, {
           width,
           height,
-          fps: TARGET_FPS,
+          fps: FPS,
           startSec,
           durationSec: 5,
           seamlessLoop: false,
@@ -344,7 +344,7 @@ async function main(): Promise<void> {
         await exportVideoMp4(gpu.device, {
           width,
           height,
-          fps: TARGET_FPS,
+          fps: FPS,
           seamlessLoop: true,
           densityScale,
           config: { ...config },
@@ -390,7 +390,7 @@ async function main(): Promise<void> {
         width,
         height,
         t: (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES,
-        fps: TARGET_FPS,
+        fps: FPS,
         densityScale,
         config: { ...config },
         quantum,
@@ -401,7 +401,7 @@ async function main(): Promise<void> {
       return exportVideoMp4(gpu.device, {
         width,
         height,
-        fps: TARGET_FPS,
+        fps: FPS,
         seamlessLoop: true,
         densityScale,
         config: { ...config },
@@ -462,7 +462,7 @@ async function main(): Promise<void> {
   let smoothFrameMs = 0;
   let fpsCount = 0;
   let fpsStart = lastNow;
-  let displayedFps = TARGET_FPS;
+  let displayedFps = FPS;
 
   const tick = (now: number) => {
     requestAnimationFrame(tick);
@@ -490,9 +490,9 @@ async function main(): Promise<void> {
         trackedCentroid = liveKalman.position;
       } else if (seq !== lastCentroidSeq) {
         lastCentroidSeq = seq;
-        trackedCentroid = liveKalman.update(measured[0], measured[1], 1 / TARGET_FPS);
+        trackedCentroid = liveKalman.update(measured[0], measured[1], 1 / FPS);
       } else {
-        trackedCentroid = liveKalman.predict(1 / TARGET_FPS);
+        trackedCentroid = liveKalman.predict(1 / FPS);
       }
       if (!paused) liveTrail.push(trackedCentroid);
     }
@@ -529,7 +529,7 @@ async function main(): Promise<void> {
       }
       const isLast = s === steps - 1;
       sceneRenderer.encode(enc, scene, lastFrame);
-      swarm.encodeStep(enc, t, k, TARGET_FPS, lastFrame.zoneAnchors, {
+      swarm.encodeStep(enc, t, k, FPS, lastFrame.zoneAnchors, {
         regime: lastFrame.regime,
         quantum,
         observation: observationWeights(lastFrame.zoneAnchors, observed),
@@ -554,7 +554,7 @@ async function main(): Promise<void> {
           frameIdx = next;
         }
         if (relockSec !== undefined) {
-          relockSec += 1 / TARGET_FPS;
+          relockSec += 1 / FPS;
           if (relockSec >= BOOT_SECONDS) {
             relockSec = undefined;
           }

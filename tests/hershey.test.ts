@@ -4,7 +4,7 @@ import { HERSHEY_CAP_EM, layoutHershey } from "../src/overlay/hersheyText";
 import { BloomScene } from "../src/core/bloom";
 import { computeReticle } from "../src/overlay/glitch";
 import {
-  ROLE_SIZE,
+  TEXT_SIZE,
   TEXT_LARGE,
   TEXT_MEDIUM,
 } from "../src/config";
@@ -64,8 +64,8 @@ describe("Hershey Simplex labels", () => {
   });
   it("uses only two label sizes: large for zone numerals, medium for everything else", () => {
     expect(TEXT_LARGE).toBeGreaterThan(TEXT_MEDIUM);
-    expect(ROLE_SIZE.zone).toBe(TEXT_LARGE);
-    for (const role of ["gate", "demon", "mesh"] as const) expect(ROLE_SIZE[role]).toBe(TEXT_MEDIUM);
+    expect(TEXT_SIZE.zone).toBe(TEXT_LARGE);
+    for (const role of ["gate", "demon", "mesh"] as const) expect(TEXT_SIZE[role]).toBe(TEXT_MEDIUM);
     const ret = computeReticle(
       { zone: 7, x: 0.88, y: 0.5, r: 0.1, alpha: 1.0 },
       16 / 9,

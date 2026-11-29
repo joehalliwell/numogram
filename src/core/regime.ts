@@ -1,6 +1,6 @@
 /** Per-segment material regimes, crossfaded across each dive so the loop stays continuous. */
 
-import { LOOP_BEATS, REGIME_SETTLE_BEATS, REGIMES, SEG_BOUNDS, SWOOP_BEATS } from "../config";
+import { LOOP_BEATS, REGIME_SETTLE_BEATS, REGIMES, SEG_BOUNDS, DIVE_BEATS } from "../config";
 import type { Regime } from "./types";
 
 function smooth(x: number): number {
@@ -19,7 +19,7 @@ function mix(a: Regime, b: Regime, w: number): Regime {
 
 /**
  * Regime at loop phase t. Segment s holds REGIMES[s]; the change from one world's material to the
- * next runs from the start of the dive (SWOOP_BEATS before landing) to REGIME_SETTLE_BEATS after it.
+ * next runs from the start of the dive (DIVE_BEATS before landing) to REGIME_SETTLE_BEATS after it.
  * The window across the seam wraps (REGIMES[last] -> REGIMES[0]), so t = 0 and t = 1 agree.
  */
 export function regimeAt(t: number): Regime {
@@ -29,12 +29,12 @@ export function regimeAt(t: number): Regime {
   while (s < n - 1 && b >= SEG_BOUNDS[s + 1] * LOOP_BEATS) s++;
   const start = SEG_BOUNDS[s] * LOOP_BEATS;
   const end = SEG_BOUNDS[s + 1] * LOOP_BEATS;
-  const win = SWOOP_BEATS + REGIME_SETTLE_BEATS;
+  const win = DIVE_BEATS + REGIME_SETTLE_BEATS;
   if (b - start < REGIME_SETTLE_BEATS) {
-    return mix(REGIMES[(s + n - 1) % n], REGIMES[s], smooth((b - start + SWOOP_BEATS) / win));
+    return mix(REGIMES[(s + n - 1) % n], REGIMES[s], smooth((b - start + DIVE_BEATS) / win));
   }
-  if (end - b < SWOOP_BEATS) {
-    return mix(REGIMES[s], REGIMES[(s + 1) % n], smooth((b - end + SWOOP_BEATS) / win));
+  if (end - b < DIVE_BEATS) {
+    return mix(REGIMES[s], REGIMES[(s + 1) % n], smooth((b - end + DIVE_BEATS) / win));
   }
   return REGIMES[s];
 }

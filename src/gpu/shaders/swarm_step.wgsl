@@ -67,7 +67,7 @@ const CAPTURE_R: f32 = 16.0;
 const TWO_PI: f32 = 6.28318530718;
 const FLY_FLAG: u32 = 0x100u;
 const QUANTUM_STATES: u32 = 3u; // mirrors config.ts
-const OBSERVE_SOFT: f32 = 0.4; // mirrors config.ts
+const QUANTUM_OBSERVE_SOFT: f32 = 0.4; // mirrors config.ts
 const QUANTUM_GROUND: f32 = 0.6; // mirrors config.ts
 const QUANTUM_BOUND: f32 = 0.35; // mirrors config.ts
 
@@ -523,7 +523,7 @@ fn step_and_scatter(
         let anc = anchors[a];
         if (anchors[a].w <= 0.0) { continue; }
         let d = length(vec2<f32>(qx - anc.x, qy - anc.y));
-        obs = max(obs, anchors[a].w * (1.0 - smoothstep(anc.r, anc.r * (1.0 + OBSERVE_SOFT), d)));
+        obs = max(obs, anchors[a].w * (1.0 - smoothstep(anc.r, anc.r * (1.0 + QUANTUM_OBSERVE_SOFT), d)));
       }
       // Bound (settled) particles are far more localised than free (flying) ones
       let spread = u.quantumSmear * (1.0 - obs) * select(1.0, QUANTUM_BOUND, isVis);

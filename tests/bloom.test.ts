@@ -22,9 +22,9 @@ import { computeReticle, overlayLocked, resolveReticles } from "../src/overlay/g
 import { isHud } from "../src/overlay/overlayRenderer";
 import {
   ACQUIRE_BEATS,
-  ACTIVE_HANDOVER,
-  ACTIVE_VISIBLE,
-  ALIGN_STRENGTH,
+  CRISIS_HANDOVER_FRAC,
+  ACTIVE_FOLLOW_LEVEL,
+  ROLL_SERVO_STRENGTH,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
   CAMERA_WANDER,
@@ -32,8 +32,8 @@ import {
   DIVE_IMPACT_VEL,
   EXPAND_BEATS,
   EXPAND_FROM,
-  FORM_LAG,
-  HANDOVER_BEATS,
+  ACQUIRE_FORM_LAG_BEATS,
+  CRISIS_HANDOVER_BEATS,
   LOOP_BEATS,
   LOOP_SECONDS,
   ROLL_SERVO_FRAC,
@@ -1155,7 +1155,7 @@ describe("bloom garden and scene", () => {
       }
       // Acquisition front: centred on the zone, growing, switched off once Bar 1 completes
       let prevR = 0;
-      for (let b = 0.1; b < ACQUIRE_BEATS + FORM_LAG; b += 0.3) {
+      for (let b = 0.1; b < ACQUIRE_BEATS + ACQUIRE_FORM_LAG_BEATS; b += 0.3) {
         const f = at(b);
         expect(f.acquire).not.toBeNull();
         const zc2 = mapWhole(f.wholes[0].ops, lay.pos[zone]);
@@ -1165,11 +1165,11 @@ describe("bloom garden and scene", () => {
         prevR = f.acquire!.r;
       }
       expect(at(ACQUIRE_BEATS).acquire!.r).toBeGreaterThan(3 * at(0.5).acquire!.r);
-      expect(at(ACQUIRE_BEATS + FORM_LAG + 0.1).acquire).toBeNull();
+      expect(at(ACQUIRE_BEATS + ACQUIRE_FORM_LAG_BEATS + 0.1).acquire).toBeNull();
       // Reticles appear as each zone's form takes shape: outward from the remerged zone, in order of
       // distance, spread over time (never all at once), and all present once the window closes.
       const firstSeen = new Map<number, number>();
-      const windowEnd = ACQUIRE_BEATS + FORM_LAG;
+      const windowEnd = ACQUIRE_BEATS + ACQUIRE_FORM_LAG_BEATS;
       for (let b = 0.05; b <= windowEnd + 0.3; b += 0.05) {
         for (const a of at(b).zoneAnchors) {
           if (a.alpha >= 0.35 && !firstSeen.has(a.zone)) firstSeen.set(a.zone, b);
@@ -1379,9 +1379,9 @@ describe("bloom garden and scene", () => {
       else {
         // The reticle follows the crisis once it becomes visible on the new target
         const lvl = f.zoneAnchors.find((a) => a.zone === ROUTE[seg] && !a.diveTarget)?.activeLevel ?? 0;
-        expect(Number.isFinite(ACTIVE_VISIBLE)).toBe(true);
-        if (lvl < ACTIVE_VISIBLE - 0.01) expect(act[0].zone).toBe(ROUTE[(seg + 2) % 3]);
-        else if (lvl > ACTIVE_VISIBLE + 0.01) expect(act[0].zone).toBe(ROUTE[seg]);
+        expect(Number.isFinite(ACTIVE_FOLLOW_LEVEL)).toBe(true);
+        if (lvl < ACTIVE_FOLLOW_LEVEL - 0.01) expect(act[0].zone).toBe(ROUTE[(seg + 2) % 3]);
+        else if (lvl > ACTIVE_FOLLOW_LEVEL + 0.01) expect(act[0].zone).toBe(ROUTE[seg]);
       }
     }
     // Startup: no active zone while the rig is still locking on
@@ -1450,7 +1450,7 @@ describe("bloom garden and scene", () => {
       const exit = ROUTE[seg - 1];
       const target = ROUTE[seg];
       const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
-      const h0 = ACTIVE_HANDOVER * segBeats;
+      const h0 = CRISIS_HANDOVER_FRAC * segBeats;
       const at = (beat: number) => {
         const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
         return scene.buildFrame(tt, Math.round(tt * N), A, 1, false);
@@ -1470,13 +1470,13 @@ describe("bloom garden and scene", () => {
       };
       check(10, exit, target);
       check(h0 - 0.5, exit, target);
-      check(h0 + HANDOVER_BEATS + 0.25, target, exit);
+      check(h0 + CRISIS_HANDOVER_BEATS + 0.25, target, exit);
       // The reticle trails the handover: still on the exit zone as the crossfade starts...
       expect(at(h0 + 0.1).zoneAnchors.find((a) => a.active)?.zone).toBe(exit);
       // ...and on the target once its crisis is visible there
-      expect(at(h0 + HANDOVER_BEATS + 1.0).zoneAnchors.find((a) => a.active)?.zone).toBe(target);
+      expect(at(h0 + CRISIS_HANDOVER_BEATS + 1.0).zoneAnchors.find((a) => a.active)?.zone).toBe(target);
       // Mid-crossfade the suction glides between the two
-      const mid = at(h0 + HANDOVER_BEATS / 2);
+      const mid = at(h0 + CRISIS_HANDOVER_BEATS / 2);
       const pe = mapWhole(mid.wholes[0].ops, lay.pos[exit]);
       const pt = mapWhole(mid.wholes[0].ops, lay.pos[target]);
       const span = Math.hypot(pt[0] - pe[0], pt[1] - pe[1]);
@@ -1493,7 +1493,7 @@ describe("bloom garden and scene", () => {
     const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
     // Near the layout centre, so the chamber-wall guard (a legitimate physical limit under roll) stays out of it
     const tracked: [number, number] = [0.5 * A + 0.02, 0.5 - 0.01];
-    for (let b = 0.5; b < ACTIVE_HANDOVER * segBeats; b += 0.5) {
+    for (let b = 0.5; b < CRISIS_HANDOVER_FRAC * segBeats; b += 0.5) {
       const tt = SEG_BOUNDS[seg] + b / LOOP_BEATS;
       const k = Math.round(tt * N);
       const f = scene.buildFrame(tt, k, A, 1, false, undefined, 0, tracked);
@@ -1560,8 +1560,8 @@ describe("bloom garden and scene", () => {
     const scene = new BloomScene(0);
     const N = 1440;
     const bpf = LOOP_BEATS / N;
-    expect(ALIGN_STRENGTH).toBeGreaterThan(0.4);
-    expect(ALIGN_STRENGTH).toBeLessThan(0.8);
+    expect(ROLL_SERVO_STRENGTH).toBeGreaterThan(0.4);
+    expect(ROLL_SERVO_STRENGTH).toBeLessThan(0.8);
     for (let seg = 0; seg < 3; seg++) {
       const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
       const at = (b: number) => scene.cameraAlign(SEG_BOUNDS[seg] + b / LOOP_BEATS);

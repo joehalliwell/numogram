@@ -44,13 +44,13 @@ import {
   ACQUIRE_BEATS,
   ACQUIRE_SOFT,
   ACQUIRE_START,
-  ACTIVE_HANDOVER,
-  ACTIVE_VISIBLE,
-  ALIGN_OMEGA,
-  ALIGN_STRENGTH,
-  ALIGN_ZETA,
+  CRISIS_HANDOVER_FRAC,
+  ACTIVE_FOLLOW_LEVEL,
+  ROLL_SERVO_OMEGA,
+  ROLL_SERVO_STRENGTH,
+  ROLL_SERVO_ZETA,
   BOOT_SECONDS,
-  BUD_CYCLES,
+  SPROUT_BUD_CYCLES,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
   CAMERA_WANDER,
@@ -64,35 +64,35 @@ import {
   EXPAND_BEATS,
   EXPAND_FROM,
   EXPAND_START,
-  FOCUS_ENGAGE_BEATS,
-  FORM_LAG,
-  HANDOVER_BEATS,
+  CAMERA_FOCUS_BEATS,
+  ACQUIRE_FORM_LAG_BEATS,
+  CRISIS_HANDOVER_BEATS,
   INSIGHT_STAGES,
   LANDING_KICK,
   LOOP_BEATS,
   LOOP_SECONDS,
-  PHASES,
-  PHASE_SPLIT,
+  CROSSING_PHASES,
+  DIVE_PHASE_SPLIT,
   PHRASE_BEATS,
-  ROLE_MIN,
-  ROLE_SIZE,
+  TEXT_MIN,
+  TEXT_SIZE,
   ROLL_DIVE_TORQUE,
   ROLL_FRICTION,
   ROLL_SERVO_FRAC,
   SEG_BEATS,
   SEG_BOUNDS,
   SEG_HOLDS,
-  SLOT_CYCLES,
-  SPRING_OMEGA_N,
-  SPRING_ZETA,
+  SPROUT_SLOT_CYCLES,
+  LANDING_SPRING_OMEGA,
+  LANDING_SPRING_ZETA,
   STAGE_ANGLES,
-  SWOOP_BEATS,
+  DIVE_BEATS,
   TEXT_MEDIUM,
-  TRACK_FLOOR,
-  TRACK_RAMP_BEATS,
-  TRACK_RAMP_START,
+  ACQUIRE_FLOOR,
+  ACQUIRE_RAMP_BEATS,
+  ACQUIRE_RAMP_START,
   TRACKER_RESIDUAL_TAU,
-  WRONG_CHORDS,
+  INSIGHT_WRONG_CHORDS,
 } from "../config";
 
 // Peripheral outer vertices of the stamp for clean, non-overlapping recursive tree branching
@@ -140,14 +140,14 @@ export function diveCurve(u: number, hold: number): number {
  * u(0) = 0, u'(0) = 1) catching the dive's impact velocity at g = 1 with C1 velocity continuity:
  * u(b) = exp(-zeta * omega_n * b) * sin(omega_d * b) / omega_d, tapered cleanly to 0 by beat 2.6.
  */
-/** Post-landing tracking strength: ease-out 0 -> 1 over TRACK_RAMP_BEATS from TRACK_RAMP_START. */
+/** Post-landing tracking strength: ease-out 0 -> 1 over ACQUIRE_RAMP_BEATS from ACQUIRE_RAMP_START. */
 function trackRamp(b: number): number {
   const u = Math.min(
     1.0,
-    Math.max(0.0, (b - TRACK_RAMP_START) / TRACK_RAMP_BEATS),
+    Math.max(0.0, (b - ACQUIRE_RAMP_START) / ACQUIRE_RAMP_BEATS),
   );
   // Floor keeps the strongest structure at the singularity drawn through the landing (never black)
-  return TRACK_FLOOR + (1.0 - TRACK_FLOOR) * (1.0 - (1.0 - u) * (1.0 - u));
+  return ACQUIRE_FLOOR + (1.0 - ACQUIRE_FLOOR) * (1.0 - (1.0 - u) * (1.0 - u));
 }
 
 /** Wraps an angle difference into (-pi, pi]. */
@@ -170,9 +170,9 @@ export function acquireMask(d: number, r: number, soft: number): number {
 
 export function landingBounce(beatsSinceLand: number): number {
   if (beatsSinceLand <= 0.0 || beatsSinceLand >= 2.6) return 0.0;
-  const wd = SPRING_OMEGA_N * Math.sqrt(1.0 - SPRING_ZETA * SPRING_ZETA);
+  const wd = LANDING_SPRING_OMEGA * Math.sqrt(1.0 - LANDING_SPRING_ZETA * LANDING_SPRING_ZETA);
   const env =
-    Math.exp(-SPRING_ZETA * SPRING_OMEGA_N * beatsSinceLand) *
+    Math.exp(-LANDING_SPRING_ZETA * LANDING_SPRING_OMEGA * beatsSinceLand) *
     (1.0 - ramp(beatsSinceLand, 2.0, 2.6));
   return (Math.sin(wd * beatsSinceLand) / wd) * env;
 }
@@ -318,7 +318,7 @@ export function lockEnv(
  * - Immediate quench (beatsSinceLand < 0.75 beats, ~0.32s): dead black (0.0)
  * - Gain stabilization ramp (0.75 -> 2.0 beats, Bar 1 Beats 1-2, ~0.54s): runs the exact same `stutterRamp` lock-on curve
  *   as cold boot / chamber shock (smooth u^0.55 ramp by default, or 140 BPM AGC hunting when gainFlicker is on),
- *   crossing MIN_OVERLAY_GAIN (0.68) late in Beat 2 and hitting full intensity (1.0) on Bar 1 Beat 3.
+ *   crossing OVERLAY_MIN_GAIN (0.68) late in Beat 2 and hitting full intensity (1.0) on Bar 1 Beat 3.
  */
 export function climaxGain(
   beatsBeforeLaunch: number,
@@ -537,8 +537,8 @@ export class Garden {
   sprouts(t: number): Sprout[] {
     const out: Sprout[] = [];
     for (const z of ZONES) {
-      for (let j = 0; j < SLOT_CYCLES.length; j++) {
-        const c = SLOT_CYCLES[j];
+      for (let j = 0; j < SPROUT_SLOT_CYCLES.length; j++) {
+        const c = SPROUT_SLOT_CYCLES[j];
         const x = c * t + hnoise(this.seed, z, j, 99);
         const fx = Math.floor(x);
         const k = ((fx % c) + c) % c;
@@ -592,7 +592,7 @@ export class Garden {
     parent: Sprout,
     miniPos: readonly Vec2[],
     t: number,
-    cycles: readonly number[] = BUD_CYCLES,
+    cycles: readonly number[] = SPROUT_BUD_CYCLES,
     lengthScale = 1.0,
     zoneFilter?: readonly number[],
     sizeRatio = 0.38,
@@ -768,13 +768,13 @@ export class BloomScene implements Scene {
   /** Instantaneous intensity-weighted (prio^2) chamber-space particle center of mass. */
   /**
    * Crisis handover progress x in [0, 1]: the crisis runs on the exit (remerged) zone with weight 1 - x
-   * and on the new target with weight x, crossfading over HANDOVER_BEATS from ACTIVE_HANDOVER. Without a
+   * and on the new target with weight x, crossfading over CRISIS_HANDOVER_BEATS from CRISIS_HANDOVER_FRAC. Without a
    * landing (cold boot) the crisis is on the target throughout.
    */
   private crisisX(seg: number, u: number, landed: boolean): number {
     if (!landed) return 1.0;
-    const h0 = ACTIVE_HANDOVER * SEG_BEATS[seg];
-    return ramp(u * SEG_BEATS[seg], h0, h0 + HANDOVER_BEATS);
+    const h0 = CRISIS_HANDOVER_FRAC * SEG_BEATS[seg];
+    return ramp(u * SEG_BEATS[seg], h0, h0 + CRISIS_HANDOVER_BEATS);
   }
 
   /** The zone each segment remerges on: the one the previous dive passed through. */
@@ -801,7 +801,7 @@ export class BloomScene implements Scene {
     formedGain: number;
   } | null {
     const b = u * SEG_BEATS[seg];
-    if (!landed || g > 0.0 || b >= ACQUIRE_BEATS + FORM_LAG) return null;
+    if (!landed || g > 0.0 || b >= ACQUIRE_BEATS + ACQUIRE_FORM_LAG_BEATS) return null;
     const zone = this.remergeZone(seg);
     const p0 = this.lay.pos[zone];
     let reach = 0;
@@ -814,11 +814,11 @@ export class BloomScene implements Scene {
       zone,
       r: r0 + (r1 - r0) * ramp(b, ACQUIRE_START, ACQUIRE_BEATS),
       // Forms take shape behind the front: reticles follow this lagged radius
-      formed: r0 + (r1 - r0) * ramp(b - FORM_LAG, ACQUIRE_START, ACQUIRE_BEATS),
+      formed: r0 + (r1 - r0) * ramp(b - ACQUIRE_FORM_LAG_BEATS, ACQUIRE_START, ACQUIRE_BEATS),
       soft: ACQUIRE_SOFT,
       // Temporal fade-in of tracking inside the front: even the nearest structures emerge gradually
       gain: trackRamp(b),
-      formedGain: trackRamp(b - FORM_LAG),
+      formedGain: trackRamp(b - ACQUIRE_FORM_LAG_BEATS),
     };
   }
 
@@ -1068,10 +1068,10 @@ export class BloomScene implements Scene {
     return { theta, scale, xf: this.stageTransform(theta, scale) };
   }
 
-  /** The roll that squares the camera ALIGN_STRENGTH of the way up to a world (toward a multiple of pi). */
+  /** The roll that squares the camera ROLL_SERVO_STRENGTH of the way up to a world (toward a multiple of pi). */
   alignTarget(seg: number): number {
     const th = STAGE_ANGLES[seg % STAGE_ANGLES.length];
-    return ALIGN_STRENGTH * (Math.round(th / Math.PI) * Math.PI - th);
+    return ROLL_SERVO_STRENGTH * (Math.round(th / Math.PI) * Math.PI - th);
   }
 
   /**
@@ -1091,7 +1091,7 @@ export class BloomScene implements Scene {
         this.zoom.zoneAngle(ROUTE[seg % ROUTE.length]);
       return tw >= 0 ? 1 : -1;
     };
-    const cServo = 2 * ALIGN_ZETA * ALIGN_OMEGA;
+    const cServo = 2 * ROLL_SERVO_ZETA * ROLL_SERVO_OMEGA;
     let a = this.alignTarget(0);
     let v = 0;
     const out: number[] = new Array(N);
@@ -1108,7 +1108,7 @@ export class BloomScene implements Scene {
           d.g > 0.0
             ? 0.0
             : ramp(b, s0, s0 + 2.0) * (1.0 - ramp(b, launchB - 1.5, launchB));
-        const k = ALIGN_OMEGA * ALIGN_OMEGA * servo;
+        const k = ROLL_SERVO_OMEGA * ROLL_SERVO_OMEGA * servo;
         const c = ROLL_FRICTION + (cServo - ROLL_FRICTION) * servo;
         // No kick on the dive into the first segment: the loop (like a cold boot) starts with the roll at rest
         const intoFirst = (d.seg + 1) % SEG_BEATS.length === 0;
@@ -1116,7 +1116,7 @@ export class BloomScene implements Scene {
           d.g > 0.0 && !intoFirst
             ? ROLL_DIVE_TORQUE *
               twistSign(d.seg) *
-              Math.sin(Math.PI * Math.min(1.0, (b - launchB) / SWOOP_BEATS))
+              Math.sin(Math.PI * Math.min(1.0, (b - launchB) / DIVE_BEATS))
             : 0.0;
         const acc =
           k * (servoTarget(a, this.alignTarget(d.seg)) - a) - c * v + tau;
@@ -1294,7 +1294,7 @@ export class BloomScene implements Scene {
         ? ramp(
             beatsSinceLand,
             ACQUIRE_BEATS,
-            ACQUIRE_BEATS + FOCUS_ENGAGE_BEATS,
+            ACQUIRE_BEATS + CAMERA_FOCUS_BEATS,
           )
         : landTrackBlend;
       focusPull = Math.min(
@@ -1456,7 +1456,7 @@ export class BloomScene implements Scene {
     const { seg, target, u, g, pre, lock } = this.descent(t);
     const domKey = syzygyKey(this.schedule.dominant);
     const domIdx = SYZYGIES.findIndex((s) => syzygyKey(s) === domKey);
-    const phaseK = Math.floor(t * PHASES) % PHASES;
+    const phaseK = Math.floor(t * CROSSING_PHASES) % CROSSING_PHASES;
     const crossing = this.schedule.crossings[phaseK];
     const crossingEnv = phaseWindow(t, phaseK);
     const crossingLocal = phaseLocal(t, phaseK);
@@ -1497,8 +1497,8 @@ export class BloomScene implements Scene {
     const cameraInv = invertAffine(cameraOp);
 
     // Two-phase singularity transit during the 1-beat dive (Bar 8 Beat 4):
-    // Phase A (g <= PHASE_SPLIT, ~first 40% of the beat): short violent inward pinch (zoomRatio 0.76..0.84).
-    // Phase B (g > PHASE_SPLIT): camera punches THROUGH the singularity (zoomRatio 1.08..1.38) whipping outer
+    // Phase A (g <= DIVE_PHASE_SPLIT, ~first 40% of the beat): short violent inward pinch (zoomRatio 0.76..0.84).
+    // Phase B (g > DIVE_PHASE_SPLIT): camera punches THROUGH the singularity (zoomRatio 1.08..1.38) whipping outer
     // singularity streaks radially past the lens while keeping the dense inner core well inside the frame.
     let wormhole: WormholeFlow | null = null;
     let kalmanReset: Vec2 | null = null;
@@ -1561,10 +1561,10 @@ export class BloomScene implements Scene {
         // carrying prev -> current keeps the dense mass riding it (incl. the first dive frame).
         const qPrev = this.diveCentre(tPrev, frameIdx - 1, trackedCentroid);
         const zoomRatio =
-          g <= PHASE_SPLIT
-            ? 0.9 + 0.05 * (g / PHASE_SPLIT)
+          g <= DIVE_PHASE_SPLIT
+            ? 0.9 + 0.05 * (g / DIVE_PHASE_SPLIT)
             : 1.08 +
-              0.3 * Math.pow((g - PHASE_SPLIT) / (1.0 - PHASE_SPLIT), 1.3);
+              0.3 * Math.pow((g - DIVE_PHASE_SPLIT) / (1.0 - DIVE_PHASE_SPLIT), 1.3);
         const rotDelta =
           stage.theta +
           this.zoom.childAngle(g, target) -
@@ -1627,7 +1627,7 @@ export class BloomScene implements Scene {
         y: ay + (by - ay) * xh,
         strength: peelStrength,
       };
-    } else if (g > 0.0 && g <= PHASE_SPLIT) {
+    } else if (g > 0.0 && g <= DIVE_PHASE_SPLIT) {
       // Keep the gravitational pinch locked at full strength through Phase A of the dive
       const [px, py] = zoomStageXf.pt(this.zoom.params(g, target).q);
       targetPull = { x: px, y: py, strength: 1.0 };
@@ -1648,9 +1648,8 @@ export class BloomScene implements Scene {
       if (finalAlpha <= 0.01 || size < 0.003) return false;
       let finalSize = TEXT_MEDIUM;
       if (role !== undefined) {
-        if (size < ROLE_MIN[role]) return false;
-        if (role === "tiny") return false;
-        finalSize = ROLE_SIZE[role];
+        if (size < (TEXT_MIN[role] ?? 0)) return false;
+        finalSize = TEXT_SIZE[role];
       }
       texts.push({
         text,
@@ -1666,11 +1665,11 @@ export class BloomScene implements Scene {
     };
     // Instrument HUD (beat counter, zone path): every frame, full strength, never gated with the analysis
     const pushHud = (text: string, x: number, y: number, anchor: TextAnchor, role: TextRole) => {
-      texts.push({ text, x, y, size: ROLE_SIZE[role as Exclude<TextRole, "tiny">], alpha: 1, anchor, halo: true, role });
+      texts.push({ text, x, y, size: TEXT_SIZE[role], alpha: 1, anchor, halo: true, role });
     };
     // A demon's epithet, one line under its label (labels keep a fixed screen size)
     const pushEpithet = (epithet: string, x: number, y: number, alpha: number, anchor: TextAnchor) => {
-      pushText(segment(epithet), x, y + ROLE_SIZE.epithet * 1.5, ROLE_SIZE.epithet, alpha, anchor, true, "epithet");
+      pushText(segment(epithet), x, y + TEXT_SIZE.epithet * 1.5, TEXT_SIZE.epithet, alpha, anchor, true, "epithet");
     };
 
     // Crisis weights: the exit zone hosts the crisis until the handover crossfade, then the new target
@@ -1680,11 +1679,11 @@ export class BloomScene implements Scene {
       (z === exitZone ? 1.0 - crisisXh : 0.0) + (z === target ? crisisXh : 0.0);
     const crisisZone = crisisXh < 0.5 ? exitZone : target;
     // The active zone (none during startup) follows the crisis as the overlay sees it: it moves to the new
-    // target only once the crisis there has become visible (its level pre * x reaches ACTIVE_VISIBLE).
+    // target only once the crisis there has become visible (its level pre * x reaches ACTIVE_FOLLOW_LEVEL).
     // The dive target while diving; the target throughout without a landing (cold boot).
     const activeZone: number | null = inBoot
       ? null
-      : g > 0.0 || !allowBounce || pre * crisisXh >= ACTIVE_VISIBLE
+      : g > 0.0 || !allowBounce || pre * crisisXh >= ACTIVE_FOLLOW_LEVEL
         ? target
         : exitZone;
     const flareCurIdx = SYZYGIES.findIndex((s) => current(s) === crisisZone);
@@ -1924,8 +1923,8 @@ export class BloomScene implements Scene {
         };
         if (insight === 1) {
           // The topology stage is confidently wrong once: it pairs to ten, not nine
-          const wi = Math.floor(hnoise(this.seed, 913) * WRONG_CHORDS.length) % WRONG_CHORDS.length;
-          const [wa, wb] = WRONG_CHORDS[wi];
+          const wi = Math.floor(hnoise(this.seed, 913) * INSIGHT_WRONG_CHORDS.length) % INSIGHT_WRONG_CHORDS.length;
+          const [wa, wb] = INSIGHT_WRONG_CHORDS[wi];
           graphEdges.push({
             kind: "syzygy",
             zones: [wa, wb],

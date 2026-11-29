@@ -24,7 +24,8 @@ export type XfOp =
     };
 
 export type TextAnchor = "left" | "middle" | "centre" | "right";
-export type TextRole = "zone" | "gate" | "demon" | "mesh" | "epithet" | "region" | "counter" | "timeloop" | "tiny";
+export const TEXT_ROLES = ["zone", "gate", "demon", "mesh", "epithet", "region", "counter", "timeloop"] as const;
+export type TextRole = (typeof TEXT_ROLES)[number];
 
 export interface TextOp {
   readonly text: string;
@@ -193,7 +194,7 @@ export interface SceneFrame {
     readonly soft: number;
     /** Tracking strength inside the front (0 -> 1 over the emergence ramp). */
     readonly gain: number;
-    /** `gain` lagged by FORM_LAG: zone reticles follow it. */
+    /** `gain` lagged by ACQUIRE_FORM_LAG_BEATS: zone reticles follow it. */
     readonly formedGain: number;
   } | null;
   /** While tracking is acquired after landing: idle particles wait here (chamber space) to fountain out. */

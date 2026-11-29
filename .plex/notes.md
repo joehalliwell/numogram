@@ -56,7 +56,7 @@ crisp analysis superimposed.** Two layers, never confused:
   (Zeno); lost lock dissolves the rest into probability. To keep fine detail the spread has a shape: a
   ground state (`QUANTUM_GROUND`: most frames a particle is drawn home, so structure reads through) and
   bound vs free (`QUANTUM_BOUND`: settled particles are far more localised than flying ones).
-- **Shot noise.** The display counts photons: each cell's density is a Poisson draw of `SHOT_PHOTONS`
+- **Shot noise.** The display counts photons: each cell's density is a Poisson draw of `QUANTUM_SHOT_PHOTONS`
   per unit density, so dim regions are grainy and dense structure stays smooth.
 - Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the
   true positions. `Tab` → `QUANTUM` (or `?quantum=0`) draws the swarm classically.
@@ -143,7 +143,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 ### Seamless looping (`src/core/anim.ts`)
 - Every tuning knob lives in `src/config.ts`, grouped by subsystem.
 - Every frame is a function of loop phase `t ∈ [0, 1)` over `LOOP_SECONDS` (`LOOP_BEATS` at `BPM`,
-  an exact number of frames at `TARGET_FPS`; `config.test.ts` checks they agree).
+  an exact number of frames at `FPS`; `config.test.ts` checks they agree).
 - All motion uses whole numbers of cycles per loop (`wave`, `osc`, `travel` reject non-integers).
 - Pseudo-randomness is hashed via `hnoise(seed, …)`; never `Math.random()`.
 - **Regimes** (`regime.ts`) are held through each segment and smoothstep-crossfaded from the start of the
@@ -178,9 +178,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Tracking acquisition (the reverse of crisis loss)**: from `ACQUIRE_START` over `ACQUIRE_BEATS` a
   radial front (`frame.acquire.r`, masked per fragment in `scene.wgsl`) spreads from the remerged zone;
   priority, and so particles, exist only inside it. Zone reticles follow a lagged `formed` radius
-  (`FORM_LAG`), so each appears once its form has taken shape, outward from the remerged zone, never
+  (`ACQUIRE_FORM_LAG_BEATS`), so each appears once its form has taken shape, outward from the remerged zone, never
   all at once. Tracking also fades in over time: priority inside the front is scaled by `gain`
-  (`TRACK_RAMP_START`, `TRACK_RAMP_BEATS`), so even the structures nearest the singularity emerge
+  (`ACQUIRE_RAMP_START`, `ACQUIRE_RAMP_BEATS`), so even the structures nearest the singularity emerge
   gradually, strongest first. While acquiring, idle particles wait at the singularity
   (`frame.fountain`) and fountain out as they are recruited, so every segment has a clear window where
   the whole diagram is formed before the crisis drains it.
@@ -191,9 +191,9 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   coil at `DIVE_LAUNCH_VEL` and accelerating all the way down (`g'' > 0`, no braking crawl) into
   `g = 1` at a steep `DIVE_IMPACT_VEL`. Landing has no dip at all: display gain carries the dive's
   overdrive straight through (just under the white rail) and eases it back to normal early in Bar 1,
-  and tracking keeps `TRACK_FLOOR` so the strongest structure at the singularity stays drawn through
+  and tracking keeps `ACQUIRE_FLOOR` so the strongest structure at the singularity stays drawn through
   landing. `landingBounce(b)` is the exact unit-impulse response of a stiff damped harmonic oscillator
-  (`SPRING_OMEGA_N`, `SPRING_ZETA`, a single damped catch shown at `LANDING_KICK` of the impact),
+  (`LANDING_SPRING_OMEGA`, `LANDING_SPRING_ZETA`, a single damped catch shown at `LANDING_KICK` of the impact),
   matched $C^1$ in log-scale and twist velocity across the landing and returning to exact `0` at
   `b = 0` for seam closure.
 - **Heavy 2D Kalman camera**: `swarm_step.wgsl` reduces the live intensity-weighted ($\text{prio}^2$)
@@ -205,19 +205,19 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   cycles) is layered on top so the frame never rests; it fades in after landing and out through the
   Bar 8 coil. The offline track (`buildKalmanTrack`, used by tests/export) mirrors this with an
   acquisition- and crisis-weighted centroid, sampled by a C1 Catmull-Rom spline that never interpolates
-  across a re-seed. Focus-pull zoom engages only after emergence (`FOCUS_ENGAGE_BEATS`). Live and
+  across a re-seed. Focus-pull zoom engages only after emergence (`CAMERA_FOCUS_BEATS`). Live and
   offline share one tuning (`CAMERA_Q_ACC`, `CAMERA_R_MEAS`; heavy, no overshoot); the slow whole-loop
   rest twist stays small.
 - **Physical camera roll** (`buildAlignTrack`, a periodic per-frame simulation): the dive pumps in angular
   momentum (`ROLL_DIVE_TORQUE`, in the dive's twist direction) that carries through the landing and
   coasts with light friction (`ROLL_FRICTION`); from `ROLL_SERVO_FRAC` of the way through each segment a
-  damped spring (`ALIGN_OMEGA`, `ALIGN_ZETA`) servos the roll to square the camera up `ALIGN_STRENGTH` of
+  damped spring (`ROLL_SERVO_OMEGA`, `ROLL_SERVO_ZETA`) servos the roll to square the camera up `ROLL_SERVO_STRENGTH` of
   the way to the world's nearest landscape orientation, releasing again before the next dive. The
   overscan leaves the rolled viewport pan headroom. Post-swarm camera projection runs in
   `swarm_display.wgsl`, so camera pan/zoom/twist/bounce causes zero swarm raster churn.
 - **Crisis follows the active zone**: the crisis (zone flare, drain of the rest, suction `targetPull`,
   crisis sprouts and branching, flaring current) runs on per-zone weights. The exit zone hosts it from
-  landing; at `ACTIVE_HANDOVER` of the segment it crossfades to the new target over `HANDOVER_BEATS`,
+  landing; at `CRISIS_HANDOVER_FRAC` of the segment it crossfades to the new target over `CRISIS_HANDOVER_BEATS`,
   the suction centre gliding across so the mass streams to the target.
 - **Pass-through wormhole flow**: during the dive the singularity sweeps far past the tracking ceiling
   through chamber space (the pan unwinds to centre). The flow is therefore the exact frame-to-frame map
@@ -243,16 +243,16 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Active zone** (`ZoneAnchor.active`): outside startup there is always exactly one: the dive target
   while diving (outer box, then its inset via the zero-gap handoff); otherwise the crisis zone: the zone
   we came through, then the new target once the crisis there has become visible (its level `pre · x`
-  reaches `ACTIVE_VISIBLE`), so the reticle trails the handover like a detector catching up with the
+  reaches `ACTIVE_FOLLOW_LEVEL`), so the reticle trails the handover like a detector catching up with the
   flow. Its reticle is always drawn, even while the rest of the overlay has lost lock, never drops out,
-  keeps a legible minimum size (`ACTIVE_MIN_R`), and is drawn as a double box (`DOUBLE_GAP_PX` apart).
+  keeps a legible minimum size (`ACTIVE_MIN_R`), and is drawn as a double box (`ACTIVE_GAP_PX` apart).
 - **Instrument HUD** (`isHud`: the TX beat counter, the zone-path log, the `kf` crosshair with its roll
   servo) is constant: drawn every frame at full strength, before and regardless of the lock below.
   The beat count and zone path are behind `LOG` (default off); the crosshair is always on.
-- `overlayLocked(frame)` gates the rest of the layer: lost below `MIN_OVERLAY_GAIN`, at the white rail,
-  and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, past `PHASE_SPLIT`).
+- `overlayLocked(frame)` gates the rest of the layer: lost below `OVERLAY_MIN_GAIN`, at the white rail,
+  and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, past `DIVE_PHASE_SPLIT`).
 - **Insight** (`frame.insight`, from `BloomScene.insightStages`): `0` suppresses graph edges and lore
-  text, `1` adds edges plus one `hypothesis` syzygy edge from `WRONG_CHORDS`, `2` adds lore. `TextOp.role`
+  text, `1` adds edges plus one `hypothesis` syzygy edge from `INSIGHT_WRONG_CHORDS`, `2` adds lore. `TextOp.role`
   tags lore text.
 - **Tracker internals** (`tracker.ts`): `trackerGeometry` projects the Kalman readout (`position`,
   `velocity`, `residual`) and its `TrackerTrail` through `frame.cameraOp`; all of it is drawn with

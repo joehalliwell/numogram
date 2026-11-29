@@ -10,7 +10,7 @@ import {
 } from "../src/core/anim";
 import {
   LOOP_SECONDS,
-  PHASES,
+  CROSSING_PHASES,
 } from "../src/config";
 
 describe("loop-safe animation primitives", () => {
@@ -27,7 +27,7 @@ describe("loop-safe animation primitives", () => {
       expect(travel(0, c, 0.25)).toBeCloseTo(travel(1, c, 0.25), 10);
     }
     expect(LOOP_SECONDS).toBe(48);
-    expect(PHASES).toBe(9);
+    expect(CROSSING_PHASES).toBe(9);
   });
 
   it("activates phase windows only during their phase", () => {
@@ -52,7 +52,7 @@ describe("loop-safe animation primitives", () => {
     const s1 = Schedule.fromSeed(42);
     const s2 = Schedule.fromSeed(42);
     expect(s1).toEqual(s2);
-    expect(s1.crossings).toHaveLength(PHASES);
+    expect(s1.crossings).toHaveLength(CROSSING_PHASES);
     expect(
       s1.crossings.some(
         (d) => d.pair[0] === s1.dominant[0] && d.pair[1] === s1.dominant[1],
