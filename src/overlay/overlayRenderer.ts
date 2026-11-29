@@ -17,7 +17,6 @@ import {
   resolveReticles,
 } from "./glitch";
 import { layoutHershey } from "./hersheyText";
-import { graticule } from "./graticule";
 import type { TrackerGeometry } from "./tracker";
 import {
   DOUBLE_GAP_PX,
@@ -265,19 +264,6 @@ function drawTracker(ctx: CanvasRenderingContext2D, h: number, g: TrackerGeometr
   );
 }
 
-let gratCache: { key: string; path: Path2D } | null = null;
-function graticulePath(w: number, h: number): Path2D {
-  const key = `${w}x${h}`;
-  if (gratCache?.key !== key) {
-    const g = graticule(w, h);
-    const path = new Path2D();
-    for (const [x, y] of g.dots) path.rect(x, y, 1, 1);
-    for (const [x, y, rw, rh] of g.ticks) path.rect(x, y, rw, rh);
-    gratCache = { key, path };
-  }
-  return gratCache.path;
-}
-
 /** Current-frame anchors joined with the (async, possibly older) live telemetry counts. */
 function currentZones(
   frame: SceneFrame,
@@ -365,15 +351,9 @@ export function renderOverlay(
   seed: number,
   clear = true,
   tracker: TrackerGeometry | null = null,
-  grid = false,
 ): void {
   if (clear) {
     ctx.clearRect(0, 0, width, height);
-  }
-  if (grid) {
-    // On the glass: drawn first, screen-fixed, whether or not the analysis holds lock
-    ctx.fillStyle = ORANGE_CSS;
-    ctx.fill(graticulePath(width, height));
   }
   const h = height;
   const aspect = width / height;

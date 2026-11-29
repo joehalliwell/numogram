@@ -18,7 +18,6 @@ export interface ExportStillOptions {
   warmSeconds?: number;
   densityScale?: number;
   config: SwarmConfig;
-  grid?: boolean; // draw the oscilloscope graticule
   onProgress?: (msg: string) => void;
   signal?: AbortSignal;
 }
@@ -33,7 +32,6 @@ export interface ExportVideoOptions {
   densityScale?: number;
   bitrate?: number;
   config: SwarmConfig;
-  grid?: boolean; // draw the oscilloscope graticule
   onProgress?: (msg: string) => void;
   signal?: AbortSignal;
 }
@@ -176,8 +174,6 @@ export async function exportStillPng(
           telemetry,
           opts.config.seed,
           false,
-          null,
-          opts.grid ?? false,
         );
       }
     }
@@ -363,7 +359,6 @@ export async function exportVideoMp4(
         opts.config.seed,
         false,
         scope.step(frame, telemetry.centroid, 1 / fps),
-        opts.grid ?? false,
       );
 
       const vf = new VideoFrame(pipe.compCanvas, {

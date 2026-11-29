@@ -25,10 +25,10 @@ deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
 
 ### Controls
 - `Tab` — toggle the diagnostic & export drawer (transport, particle density, shade mode, `FLICKER`,
-  `INSIGHT`, `GRID`, `FLASH`, `AUDIO`, scrubber, PNG still / short clip / seamless loop MP4 export)
+  `INSIGHT`, `FLASH`, `AUDIO`, scrubber, PNG still / short clip / seamless loop MP4 export)
 - `Space` — pause / resume
 - Click / device shake — mechanical isolation-chamber shock & re-lock
-- URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`, `grid`,
+- URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`,
   `insight=full|staged` (defaults in `DEFAULTS`)
 
 ---
@@ -61,9 +61,6 @@ crisp analysis superimposed.** Two layers, never confused:
 ### Not Hollywood
 - Plain 1px computer-vision detections rather than glossy HUD furniture.
 - A little messiness in the labels is good for verité; overlaps are allowed.
-- **Graticule:** an oscilloscope grid on the glass, fixed to the screen, not the space: dotted
-  division lines and minor ticks on the centre axes, dim by dot pitch alone (still opaque orange).
-  It is not the rejected Amber CRT (no bloom, scanlines or chromatic offset).
 - **One case:** everything the overlay writes is lower case; fields are separated by spaces and each
   field is one underscore-joined segment (`mesh_30 8::2 nammamad`, `keeper_of_old_terrors`,
   `time_circuit`, `gt_36`). `overlayCase` lower-cases and turns word hyphens into `_` at draw time;
@@ -100,6 +97,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 
 ### Rejected along the way
 - **Amber CRT** (bloom, scanlines, chromatic offset): handsome but hackneyed.
+- **Oscilloscope graticule** (dotted division grid on the glass): better without it.
 - **Flat 1-bit dither**: no particle conservation.
 - **Flow advection**: screen-fixed line rasterisation caused ±1-cell churn and grey haze.
 - **Superimposed coronal rays / synthetic vortex pull** on activating zones: looked superimposed

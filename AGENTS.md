@@ -31,10 +31,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   shading is optical depth capped below white; `densityScale` sets particle count while the viewport
   cell count stays constant).
 - Toggles live in the `Tab` debug pane; app defaults are in `DEFAULTS`. Audio and mid-loop gain
-  flicker (`FLICKER`) default **OFF**; full insight, white flashes (`FLASH`, `?flash=0` to disable) and
-  the graticule (`GRID`) default **ON**. `BloomScene` itself defaults `whiteFlash` off (tests rely on it).
-- **Graticule:** an oscilloscope grid on the glass (`graticule.ts`): screen-fixed, drawn first and even
-  without lock, dim only by dot pitch (opaque 1px dots, never alpha).
+  flicker (`FLICKER`) default **OFF**; full insight and white flashes (`FLASH`, `?flash=0` to disable)
+  default **ON**. `BloomScene` itself defaults `whiteFlash` off (tests rely on it).
 - **Active zone:** outside startup exactly one zone anchor is `active` every frame and its reticle is
   always shown (even with the overlay unlocked); a full-loop test enforces it.
 - **Photosensitivity:** `FLASH` (`BloomScene.whiteFlash`) gates every 1-frame white frame (cold boot,

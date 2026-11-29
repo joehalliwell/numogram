@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BPM,
+  DEFAULTS,
   LOOP_BEATS,
   LOOP_SECONDS,
   SEG_BEATS,
@@ -8,6 +9,13 @@ import {
   STAGE_ANGLES,
   TARGET_FPS,
 } from "../src/config";
+
+describe("config: app defaults", () => {
+  it("shows the full insight overlay and the white flash by default", () => {
+    expect(DEFAULTS.insightFull).toBe(true);
+    expect(DEFAULTS.flash).toBe(true);
+  });
+});
 
 describe("config: loop & pacing agree with each other", () => {
   it("LOOP_SECONDS is LOOP_BEATS at BPM, and an exact number of frames", () => {
