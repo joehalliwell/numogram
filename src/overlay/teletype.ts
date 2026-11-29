@@ -6,7 +6,7 @@
 
 import { telemetryLost } from "../core/dropout";
 import type { SceneFrame } from "../core/types";
-import { TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_TEXT } from "../config";
+import { TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_PREFIX, TELETYPE_SUBSYSTEM, TELETYPE_TEXT } from "../config";
 import { overlayLocked } from "./glitch";
 import { activeZoneLore } from "./overlayRenderer";
 
@@ -52,9 +52,10 @@ export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number
   return out;
 }
 
-/** The event's line: its TELETYPE_TEXT template with the fields filled in. */
+/** The event's line: its subsystem's prefix, then its TELETYPE_TEXT template with the fields filled in. */
 export function teletypeLine(e: TeletypeEvent): string {
-  return Object.entries(e.fields).reduce<string>((s, [k, v]) => s.replaceAll(`{${k}}`, v), TELETYPE_TEXT[e.kind]);
+  const text = Object.entries(e.fields).reduce<string>((s, [k, v]) => s.replaceAll(`{${k}}`, v), TELETYPE_TEXT[e.kind]);
+  return `${TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[e.kind]]} ${text}`;
 }
 
 /** The typing head: queued lines type out in order, one character step per tick. */

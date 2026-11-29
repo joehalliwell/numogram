@@ -4,7 +4,7 @@ import type { SceneFrame, WormholeFlow } from "../src/core/types";
 import { Teletype, frameEvents, teletypeLine } from "../src/overlay/teletype";
 import { activeZoneLore } from "../src/overlay/overlayRenderer";
 import { telemetryDropouts } from "../src/core/dropout";
-import { OVERLAY_MIN_GAIN, TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_TEXT } from "../src/config";
+import { OVERLAY_MIN_GAIN, TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_PREFIX, TELETYPE_SUBSYSTEM, TELETYPE_TEXT } from "../src/config";
 
 const scene = new BloomScene(0);
 const k = 900;
@@ -54,9 +54,14 @@ describe("teletype events: what changed between two frames", () => {
 });
 
 describe("teletype lines and typing", () => {
-  it("fills the event's template from TELETYPE_TEXT", () => {
-    const e = { kind: "land" as const, fields: { zone: "9" } };
-    expect(teletypeLine(e)).toBe(TELETYPE_TEXT.land.replace("{zone}", "9"));
+  it("prefixes every line by its subsystem, then fills the event's template", () => {
+    for (const kind of Object.keys(TELETYPE_TEXT) as (keyof typeof TELETYPE_TEXT)[]) {
+      const prefix = TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[kind]];
+      expect(prefix).toBeDefined();
+      const e = { kind, fields: { zone: "9", name: "z_09 tn x", mesh: "mesh_30 8::2" } };
+      const filled = TELETYPE_TEXT[kind].replace("{zone}", "9").replace("{name}", "z_09 tn x").replace("{mesh}", "mesh_30 8::2");
+      expect(teletypeLine(e)).toBe(`${prefix} ${filled}`);
+    }
   });
   it("types each line out in order, the next waiting for the last, keeping the last TELETYPE_LINES", () => {
     const tt = new Teletype();

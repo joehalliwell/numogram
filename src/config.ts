@@ -262,18 +262,30 @@ export const TEXT_MIN: Partial<Record<TextRole, number>> = {
   region: 0.012,
 };
 // ── Teletype: the instrument's log (behind LOG), typed out line by line ──────────────────────
-// What it prints for each event: lower case at draw time; {zone} (number), {name} (the zone's lore
+// What it prints for each event (after its subsystem's prefix): lower case at draw time; {zone} (number), {name} (the zone's lore
 // name, as on the active reticle) and {mesh} are filled in.
 export const TELETYPE_TEXT = {
-  dive: "+++dive {name}",
+  dive: "dive {name}",
   land: "land {name}",
-  trackingLost: "+++tracking lost",
-  tracking: "+++tracking",
-  refocus: "+++refocusing",
-  rxLost: "+++rx lost",
-  rx: "+++rx",
+  trackingLost: "tracking lost",
+  tracking: "tracking",
+  refocus: "refocusing",
+  rxLost: "rx lost",
+  rx: "rx",
   meshLost: "{mesh} lost",
 } as const;
+// Which part of the instrument reports each event, and the prefix each subsystem's lines carry
+export const TELETYPE_SUBSYSTEM = {
+  dive: "drive",
+  land: "drive",
+  trackingLost: "analysis",
+  tracking: "analysis",
+  meshLost: "analysis",
+  refocus: "optics",
+  rxLost: "link",
+  rx: "link",
+} as const satisfies Record<keyof typeof TELETYPE_TEXT, string>;
+export const TELETYPE_PREFIX = { analysis: "+++", drive: ">>>", link: "///", optics: "***" } as const;
 export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport heights); the teletype stacks above it
 export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)
 export const TELETYPE_CHARS_PER_FRAME = 1; // typing speed: higher = faster
