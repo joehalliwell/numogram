@@ -532,7 +532,7 @@ async function main(): Promise<void> {
     const trackerGeom = measured
       ? trackerGeometry(
           lastFrame,
-          { pos: liveKalman.position, vel: liveKalman.velocity, sigma: liveKalman.sigma },
+          { pos: liveKalman.position, vel: liveKalman.velocity, residual: liveKalman.residual },
           liveTrail.points,
         )
       : null;

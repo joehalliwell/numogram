@@ -176,7 +176,7 @@ function dot(ctx: CanvasRenderingContext2D, h: number, x: number, y: number): vo
   ctx.fillRect(Math.floor(x * h), Math.floor(y * h), 1, 1);
 }
 
-/** Kalman internals: 1px trail dots, +-k sigma crosshair with end ticks, dotted lead to a small box. */
+/** Kalman internals: 1px trail dots, +-k residual crosshair with end ticks, dotted lead to a small box. */
 function drawTracker(ctx: CanvasRenderingContext2D, h: number, g: TrackerGeometry): void {
   ctx.fillStyle = ORANGE_CSS;
   for (let i = 0; i < g.trail.length; i += TRACKER_TRAIL_STRIDE) dot(ctx, h, g.trail[i][0], g.trail[i][1]);
@@ -208,7 +208,7 @@ function drawTracker(ctx: CanvasRenderingContext2D, h: number, g: TrackerGeometr
   drawText(
     ctx,
     h,
-    `kf ${g.sigma.toFixed(3)}`,
+    `kf ${g.residual.toFixed(3)}`,
     g.centre[0] + g.arm + 0.006,
     g.centre[1] - 0.006,
     T_LABEL,

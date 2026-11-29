@@ -91,6 +91,7 @@ import {
   TRACK_FLOOR,
   TRACK_RAMP_BEATS,
   TRACK_RAMP_START,
+  TRACKER_RESIDUAL_TAU,
   WRONG_CHORDS,
 } from "../config";
 
@@ -185,6 +186,7 @@ export class KalmanTracker2D {
   private p00 = 0.0012;
   private p01 = 0.001;
   private p11 = 0.006;
+  private innov2 = 0;
   private readonly qAcc: number;
   private readonly rMeas: number;
 
@@ -203,6 +205,7 @@ export class KalmanTracker2D {
     this.p00 = 0.0012;
     this.p01 = 0.001;
     this.p11 = 0.006;
+    this.innov2 = 0;
   }
 
   get position(): Vec2 {
@@ -211,9 +214,16 @@ export class KalmanTracker2D {
   get velocity(): Vec2 {
     return [this.vx, this.vy];
   }
-  /** Position standard deviation (the filter shares one covariance across both axes). */
+  /**
+   * Model position standard deviation (one covariance shared by both axes). With fixed Q, R and a
+   * steady update rate it converges to a data-independent fixed point: a property of the tuning.
+   */
   get sigma(): number {
     return Math.sqrt(Math.max(0, this.p00));
+  }
+  /** Exponentially smoothed RMS innovation (measurement minus prediction): the observed tracking error. */
+  get residual(): number {
+    return Math.sqrt(this.innov2);
   }
   /** Move the tracked point (e.g. onto where the landing flow put the mass) keeping its velocity & covariance. */
   moveTo(x: number, y: number): void {
@@ -251,6 +261,8 @@ export class KalmanTracker2D {
     const k1 = this.p01 / s;
     const rx = mx - this.x;
     const ry = my - this.y;
+    const a = 1 - Math.exp(-Math.max(1e-4, dt) / TRACKER_RESIDUAL_TAU);
+    this.innov2 += a * (rx * rx + ry * ry - this.innov2);
     this.x += k0 * rx;
     this.y += k0 * ry;
     this.vx += k1 * rx;

@@ -6,7 +6,7 @@ import {
   TRACKER_ARM_MAX,
   TRACKER_ARM_MIN,
   TRACKER_LEAD_SECONDS,
-  TRACKER_SIGMA_K,
+  TRACKER_ERR_K,
   TRACKER_TRAIL_FRAMES,
 } from "../src/config";
 
@@ -29,6 +29,23 @@ describe("Kalman tracker exposes its internals", () => {
     expect(sCoast).toBeGreaterThan(s0);
     kf.update(0.5, 0.5, 1 / 30);
     expect(kf.sigma).toBeLessThan(sCoast);
+  });
+  it("residual (smoothed innovation RMS) reads the tracking error, unlike the converged covariance", () => {
+    const still = new KalmanTracker2D(0.5, 0.5, 0.28, 0.2);
+    const jitter = new KalmanTracker2D(0.5, 0.5, 0.28, 0.2);
+    for (let i = 0; i < 120; i++) {
+      still.update(0.5, 0.5, 1 / 30);
+      jitter.update(0.5 + (i % 2 ? 0.04 : -0.04), 0.5, 1 / 30);
+    }
+    // Same tuning, same update rate: the covariance has converged to the same fixed point...
+    expect(jitter.sigma).toBeCloseTo(still.sigma, 9);
+    // ...but the residual tells a still mass from a jittering one
+    expect(still.residual).toBeLessThan(1e-6);
+    expect(jitter.residual).toBeGreaterThan(0.03);
+    // and it relaxes once the measurement settles
+    const r0 = jitter.residual;
+    for (let i = 0; i < 60; i++) jitter.update(0.5, 0.5, 1 / 30);
+    expect(jitter.residual).toBeLessThan(r0 / 2);
   });
   it("velocity follows a moving measurement", () => {
     const kf = new KalmanTracker2D(0, 0, 0.28, 0.2);
@@ -56,7 +73,7 @@ describe("tracker overlay geometry", () => {
   const k = 900; // settled, overlay locked
   const base = scene.buildFrame(k / 1440, k, 16 / 9, 2, false);
   const frame: SceneFrame = { ...base, cameraOp: affine(2, 0.1, -0.05) };
-  const readout = { pos: [0.4, 0.5] as [number, number], vel: [0.2, -0.1] as [number, number], sigma: 0.01 };
+  const readout = { pos: [0.4, 0.5] as [number, number], vel: [0.2, -0.1] as [number, number], residual: 0.01 };
 
   it("projects estimate, lead and trail from chamber space through the camera", () => {
     const g = trackerGeometry(frame, readout, [
@@ -72,13 +89,13 @@ describe("tracker overlay geometry", () => {
     expect(g.trail[0][0]).toBeCloseTo(2 * 0.3 + 0.1, 12);
   });
 
-  it("draws the arms at k sigma in screen units, clamped to a legible range", () => {
+  it("draws the arms at k residuals in screen units, clamped to a legible range", () => {
     expect(trackerGeometry(frame, readout, [])!.arm).toBeCloseTo(
-      Math.min(TRACKER_ARM_MAX, Math.max(TRACKER_ARM_MIN, TRACKER_SIGMA_K * 0.01 * 2)),
+      Math.min(TRACKER_ARM_MAX, Math.max(TRACKER_ARM_MIN, TRACKER_ERR_K * 0.01 * 2)),
       12,
     );
-    expect(trackerGeometry(frame, { ...readout, sigma: 1e-6 }, [])!.arm).toBe(TRACKER_ARM_MIN);
-    expect(trackerGeometry(frame, { ...readout, sigma: 10 }, [])!.arm).toBe(TRACKER_ARM_MAX);
+    expect(trackerGeometry(frame, { ...readout, residual: 1e-6 }, [])!.arm).toBe(TRACKER_ARM_MIN);
+    expect(trackerGeometry(frame, { ...readout, residual: 10 }, [])!.arm).toBe(TRACKER_ARM_MAX);
   });
 
   it("disappears with the rest of the overlay (lost lock, boot)", () => {

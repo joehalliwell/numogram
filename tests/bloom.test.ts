@@ -265,7 +265,7 @@ describe("bloom garden and scene", () => {
     expect(fEarly.wholes[0].flareEnv).toBeGreaterThan(0.05);
     expect(fEarly.wholes[0].flareEnv).toBeLessThan(0.45);
     expect(fEarly.targetPull).not.toBeNull();
-    expect(fEarly.targetPull!.strength).toBeGreaterThan(0.08);
+    expect(fEarly.targetPull!.strength / fEarly.regime.pull).toBeGreaterThan(0.08); // base peel, as below
     expect(fEarly.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
 
     const tCrisis = (baseBeat + 23.0) / LOOP_BEATS;
@@ -277,8 +277,10 @@ describe("bloom garden and scene", () => {
     expect(fCrisis.turbulence).toBeGreaterThan(0.2);
     // By Bar 6, peripheral tracking loss + suction is already clearly underway (> 0.35)
     expect(fCrisis.targetPull).not.toBeNull();
-    expect(fCrisis.targetPull!.strength).toBeGreaterThan(0.35);
-    expect(fCrisis.targetPull!.strength).toBeLessThan(0.75);
+    // (base peel envelope: outside the Bar 8 coil the regime scales it by exactly regime.pull)
+    const basePeel = fCrisis.targetPull!.strength / fCrisis.regime.pull;
+    expect(basePeel).toBeGreaterThan(0.35);
+    expect(basePeel).toBeLessThan(0.75);
     expect(fCrisis.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
 
     // Pure 1:1 Kalman tracking centers the active crisis node right near screen center before launch (no fake partial pan)

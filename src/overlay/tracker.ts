@@ -6,7 +6,7 @@ import {
   TRACKER_ARM_MAX,
   TRACKER_ARM_MIN,
   TRACKER_LEAD_SECONDS,
-  TRACKER_SIGMA_K,
+  TRACKER_ERR_K,
   TRACKER_TRAIL_FRAMES,
 } from "../config";
 import { KalmanTracker2D } from "../core/bloom";
@@ -18,17 +18,18 @@ import { overlayLocked } from "./glitch";
 export interface TrackerReadout {
   readonly pos: Vec2;
   readonly vel: Vec2;
-  readonly sigma: number;
+  /** Observed tracking error (KalmanTracker2D.residual), chamber units. */
+  readonly residual: number;
 }
 
 /** Screen-space (viewport-height units) geometry for one frame. */
 export interface TrackerGeometry {
   readonly centre: Vec2;
-  /** Crosshair half-length: TRACKER_SIGMA_K sigma, clamped. */
+  /** Crosshair half-length: TRACKER_ERR_K residuals, clamped. */
   readonly arm: number;
   readonly lead: Vec2;
   readonly trail: readonly Vec2[];
-  readonly sigma: number;
+  readonly residual: number;
 }
 
 /** Ring of the last TRACKER_TRAIL_FRAMES estimates (chamber space), oldest first. */
@@ -55,13 +56,13 @@ export function trackerGeometry(
   const cam = frame.cameraOp;
   const proj = (p: Vec2): Vec2 => applyXfOp(cam, p[0], p[1]);
   const scale = Math.sqrt(Math.abs(cam.m00 * cam.m11 - cam.m01 * cam.m10));
-  const arm = Math.min(TRACKER_ARM_MAX, Math.max(TRACKER_ARM_MIN, TRACKER_SIGMA_K * r.sigma * scale));
+  const arm = Math.min(TRACKER_ARM_MAX, Math.max(TRACKER_ARM_MIN, TRACKER_ERR_K * r.residual * scale));
   return {
     centre: proj(r.pos),
     arm,
     lead: proj([r.pos[0] + r.vel[0] * TRACKER_LEAD_SECONDS, r.pos[1] + r.vel[1] * TRACKER_LEAD_SECONDS]),
     trail: trail.map(proj),
-    sigma: r.sigma,
+    residual: r.residual,
   };
 }
 
@@ -87,7 +88,7 @@ export class TrackerScope {
     this.trail.push(this.kf.position);
     return trackerGeometry(
       frame,
-      { pos: this.kf.position, vel: this.kf.velocity, sigma: this.kf.sigma },
+      { pos: this.kf.position, vel: this.kf.velocity, residual: this.kf.residual },
       this.trail.points,
     );
   }
