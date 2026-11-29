@@ -1,6 +1,8 @@
 /** Pure audio score: what plays on each eighth and how hard the drone is driven, derived from the segment table. */
 
 import {
+  BASS_SWING,
+  BPM,
   DIVE_BEATS,
   DRONE_BUILD_CURVE,
   DRONE_SEMITONES,
@@ -81,6 +83,65 @@ export function worldZone(beat: number): number {
 /** Drone pitch: the world's zone as a pitch class in the drone octave; it retunes only on landings. */
 export function droneHz(beat: number): number {
   return DRONE_HZ * 2 ** (MINOR_PENTATONIC[worldZone(beat) % 5] / 12);
+}
+
+// ── Bass score ───────────────────────────────────────────────────────────────────────────────
+/** One bass hit: semitones from the world's bass root, velocity, and whether it glides in (tied). */
+export interface BassNote {
+  readonly semis: number;
+  readonly vel: number;
+  readonly slide: boolean;
+}
+
+const A = 1.0; // accent
+const N = 0.72; // normal
+const G = 0.38; // ghost
+const n = (semis: number, vel = N, slide = false): BassNote => ({ semis, vel, slide });
+type Bar = readonly (BassNote | null)[];
+const _ = null;
+
+/**
+ * One bar each, 16 sixteenths; the kick owns every downbeat so the bass never does. Degrees of the
+ * minor pentatonic around the root (0, 3, 5, 7, 10, octave 12, the flat seven below at -2).
+ */
+// prettier-ignore
+const BAR_GROOVE: Bar = [
+  _, _, n(0, A), n(0, G),         _, n(-2), n(12, A, true), n(10, G),
+  _, n(7), n(0, A), n(3, N, true), _, n(5, G), n(12, A), n(10, N, true),
+];
+/** Bar 4: the same call, a climbing answer. */
+// prettier-ignore
+const BAR_TURN: Bar = [
+  _, _, n(0, A), n(0, G),         _, n(-2), n(12, A, true), n(10, G),
+  _, n(7), n(10, N, true), n(12, A, true), _, n(15, G), n(12), n(7, N, true),
+];
+/** Bar 8: a run up into the coil; Beat 4 (the dive) is silence. */
+// prettier-ignore
+const BAR_FILL: Bar = [
+  _, _, n(0, A), n(3),            _, n(5), n(7, N, true), n(10, A, true),
+  _, n(12, A), n(15, N, true), n(12, G), _, _, _, _,
+];
+const PHRASE_BARS: readonly Bar[] = [
+  BAR_GROOVE, BAR_GROOVE, BAR_GROOVE, BAR_TURN, BAR_GROOVE, BAR_GROOVE, BAR_GROOVE, BAR_FILL,
+];
+
+/** The bass note on loop sixteenth `s`, or null: silent through the intro and the dive. */
+export function bassNote(s: number): BassNote | null {
+  const i = wrap(s, LOOP_BEATS * 4);
+  const { seg, x } = segAt(i / 4);
+  const p = x - (SEG_BEATS[seg] - PHRASE_BEATS);
+  if (p < 0 || x >= SEG_BEATS[seg] - DIVE_BEATS) return null;
+  return PHRASE_BARS[Math.floor(p / 4)][Math.round((p % 4) * 4)];
+}
+
+/** Bass pitch: the world's root an octave above the drone, `semis` up from it. */
+export function bassHz(s: number, semis: number): number {
+  return droneHz(wrap(s, LOOP_BEATS * 4) / 4) * 2 * 2 ** (semis / 12);
+}
+
+/** How late sixteenth `s` lands (s): the off-sixteenths drag, MPC-style. */
+export function bassSwing(s: number): number {
+  return wrap(s, 2) === 1 ? (BASS_SWING * 15) / BPM : 0; // a sixteenth is 15/BPM s
 }
 
 /** The acoustic of the world playing at this beat (from its SEGMENTS entry). */

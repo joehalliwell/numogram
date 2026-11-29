@@ -10,6 +10,9 @@ import {
   MINOR_PENTATONIC,
   droneDrive,
   droneHz,
+  bassHz,
+  bassNote,
+  bassSwing,
   duckGain,
   impulseResponse,
   stepEvent,
@@ -257,5 +260,86 @@ describe("each world has its own acoustic, switched on the landing cut", () => {
     expect(hfRatio(impulseResponse(1.5, 0.8, sr, 1)[0])).toBeLessThan(
       hfRatio(impulseResponse(1.5, 0.0, sr, 1)[0]),
     );
+  });
+});
+
+describe("Detroit bassline: syncopated 16ths in the world's minor pentatonic", () => {
+  const SIXTEENTHS = LOOP_BEATS * 4;
+  const notes = Array.from({ length: SIXTEENTHS }, (_, s) => bassNote(s));
+  const played = notes.flatMap((n, s) => (n ? [s] : []));
+  const barOf = (s: number) => {
+    const beat = s / 4;
+    const seg = segStarts.findIndex((b, i) => beat >= b && beat < segStarts[i + 1]);
+    const phraseStart = segStarts[seg + 1] - PHRASE_BEATS;
+    return { seg, bar: Math.floor((beat - phraseStart) / 4), phraseStart };
+  };
+  const barPattern = (seg: number, bar: number) => {
+    const start = (segStarts[seg + 1] - PHRASE_BEATS + 4 * bar) * 4;
+    return JSON.stringify(notes.slice(start, start + 16));
+  };
+
+  it("sidesteps the kick: never sounds on a downbeat sixteenth", () => {
+    expect(played.length).toBeGreaterThan(0);
+    for (const s of played) expect(s % 4).not.toBe(0);
+  });
+
+  it("is syncopated: a good share of notes land on the 'e' and 'a' sixteenths", () => {
+    const odd = played.filter((s) => s % 2 === 1).length;
+    expect(odd / played.length).toBeGreaterThanOrEqual(0.4);
+  });
+
+  it("stays in the world's minor pentatonic, rooted an octave above the drone", () => {
+    for (const s of played) {
+      const n = notes[s]!;
+      expect(MINOR_PENTATONIC as readonly number[]).toContain(((n.semis % 12) + 12) % 12);
+      expect(bassHz(s, n.semis)).toBeCloseTo(droneHz(s / 4) * 2 * 2 ** (n.semis / 12), 9);
+    }
+  });
+
+  it("is silent through the cold-boot intro and the dive, and plays every bar of each phrase", () => {
+    for (const s of played) {
+      const { seg, phraseStart } = barOf(s);
+      expect(s / 4).toBeGreaterThanOrEqual(phraseStart);
+      expect(s / 4).toBeLessThan(segStarts[seg + 1] - DIVE_BEATS);
+    }
+    for (let seg = 0; seg < SEG_BEATS.length; seg++) {
+      for (let bar = 0; bar < 8; bar++) {
+        expect(played.some((s) => barOf(s).seg === seg && barOf(s).bar === bar)).toBe(true);
+      }
+    }
+  });
+
+  it("turns around at Bar 4 and fills in Bar 8", () => {
+    for (let seg = 0; seg < SEG_BEATS.length; seg++) {
+      expect(barPattern(seg, 1)).toBe(barPattern(seg, 0));
+      expect(barPattern(seg, 3)).not.toBe(barPattern(seg, 0));
+      expect(barPattern(seg, 7)).not.toBe(barPattern(seg, 0));
+      expect(barPattern(seg, 7)).not.toBe(barPattern(seg, 3));
+    }
+  });
+
+  it("only slides from a note on the sixteenth before (a tie, 303-style)", () => {
+    for (const s of played) if (notes[s]!.slide) expect(notes[s - 1]).not.toBeNull();
+  });
+
+  it("has dynamics: accents, normal hits and ghost notes", () => {
+    const vels = new Set(played.map((s) => notes[s]!.vel));
+    expect(vels.size).toBeGreaterThanOrEqual(3);
+    for (const v of vels) {
+      expect(v).toBeGreaterThan(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("swings the off-sixteenths late by less than half a sixteenth", () => {
+    expect(bassSwing(0)).toBe(0);
+    expect(bassSwing(2)).toBe(0);
+    expect(bassSwing(1)).toBeGreaterThan(0);
+    expect(bassSwing(1)).toBeLessThan(BEAT_SECONDS / 8);
+  });
+
+  it("wraps onto the loop", () => {
+    expect(bassNote(SIXTEENTHS + 6)).toEqual(bassNote(6));
+    expect(bassNote(-1)).toEqual(bassNote(SIXTEENTHS - 1));
   });
 });

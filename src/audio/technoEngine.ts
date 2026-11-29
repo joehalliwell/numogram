@@ -17,6 +17,14 @@ import {
   LOOP_BEATS,
   LOOP_SECONDS,
   STAB_CUTOFF_HZ,
+  BASS_CUTOFF_HZ,
+  BASS_ENV_DECAY,
+  BASS_ENV_OCTAVES,
+  BASS_GATE,
+  BASS_LEVEL,
+  BASS_RESONANCE,
+  BASS_SLIDE,
+  BASS_SUB,
   STAB_DECAY,
   HAT_ECHO_SEND,
   ROOM_SENDS,
@@ -34,6 +42,9 @@ import {
   stepEvent,
   worldAcoustic,
   zoneSemitones,
+  bassHz,
+  bassNote,
+  bassSwing,
 } from "./pattern";
 
 type Voice = keyof typeof ROOM_SENDS;
@@ -88,6 +99,13 @@ export class TechnoEngine {
   private droneFilter: BiquadFilterNode | null = null;
   private droneOscs: OscillatorNode[] = [];
   private space: Space | null = null;
+  private bass: {
+    saw: OscillatorNode;
+    sub: OscillatorNode;
+    filter: BiquadFilterNode;
+    env: GainNode;
+  } | null = null;
+  private bassLastHz = 0;
   private lastActiveZone: number | null = null;
   private timerId: number | null = null;
 
@@ -143,6 +161,7 @@ export class TechnoEngine {
     this.noiseBuf = nBuf;
     this.space = this.buildSpace(ctx, filter);
     this.buildDrone(ctx);
+    this.buildBass(ctx);
     this.applyAcoustic(ctx.currentTime, 0);
     return ctx;
   }
@@ -293,6 +312,13 @@ export class TechnoEngine {
       o.frequency.setValueAtTime(hz, now);
     }
     this.applyAcoustic(now, loopSec / BEAT_SECONDS);
+    if (this.bass) {
+      this.bass.env.gain.cancelScheduledValues(now);
+      this.bass.env.gain.setValueAtTime(0, now);
+      for (const p of [this.bass.saw.frequency, this.bass.sub.frequency, this.bass.filter.frequency]) {
+        p.cancelScheduledValues(now);
+      }
+    }
     this.droneDuck?.gain.cancelScheduledValues(now);
     this.droneDuck?.gain.setValueAtTime(1, now);
   }
@@ -422,6 +448,10 @@ export class TechnoEngine {
       }
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
+      for (let j = 0; j < 2; j++) {
+        const s = this.stepIdx * 2 + j;
+        this.playBass(this.nextStepTime + (j * EIGHTH_SECONDS) / 2 + bassSwing(s), s);
+      }
       this.nextStepTime += EIGHTH_SECONDS;
       this.stepIdx = (this.stepIdx + 1) % totalEighths;
     }
@@ -484,6 +514,64 @@ export class TechnoEngine {
     }
     lp.connect(env);
     this.route(env, "stab");
+  }
+
+  /** Mono bass voice: saw + square an octave down -> resonant lowpass -> amp envelope. */
+  private buildBass(ctx: AudioContext): void {
+    const saw = ctx.createOscillator();
+    saw.type = "sawtooth";
+    const sub = ctx.createOscillator();
+    sub.type = "square";
+    const subGain = ctx.createGain();
+    subGain.gain.value = BASS_SUB;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.Q.value = BASS_RESONANCE;
+    filter.frequency.value = BASS_CUTOFF_HZ[0];
+    const env = ctx.createGain();
+    env.gain.value = 0;
+    saw.connect(filter);
+    sub.connect(subGain);
+    subGain.connect(filter);
+    filter.connect(env);
+    this.route(env, "bass");
+    saw.start();
+    sub.start();
+    this.bass = { saw, sub, filter, env };
+  }
+
+  /**
+   * Play loop sixteenth `s` at `time`: slides glide in and stay tied (no amp or filter retrigger),
+   * a note followed by a slide holds through to it, everything else is gated short.
+   */
+  private playBass(time: number, s: number): void {
+    const note = bassNote(s);
+    if (!this.bass || !note) return;
+    const { saw, sub, filter, env } = this.bass;
+    const hz = bassHz(s, note.semis);
+    if (note.slide && this.bassLastHz > 0) {
+      saw.frequency.setValueAtTime(this.bassLastHz, time);
+      saw.frequency.exponentialRampToValueAtTime(hz, time + BASS_SLIDE);
+      sub.frequency.setValueAtTime(this.bassLastHz / 2, time);
+      sub.frequency.exponentialRampToValueAtTime(hz / 2, time + BASS_SLIDE);
+    } else {
+      saw.frequency.setValueAtTime(hz, time);
+      sub.frequency.setValueAtTime(hz / 2, time);
+    }
+    this.bassLastHz = hz;
+
+    const peak = BASS_LEVEL * note.vel;
+    const [c0, c1] = BASS_CUTOFF_HZ;
+    const floor = c0 * (c1 / c0) ** droneDrive(s / 4);
+    if (note.slide) {
+      env.gain.setTargetAtTime(peak, time, 0.01);
+    } else {
+      env.gain.setTargetAtTime(peak, time, 0.002);
+      filter.frequency.setValueAtTime(Math.min(18000, floor * 2 ** (BASS_ENV_OCTAVES * note.vel)), time);
+      filter.frequency.setTargetAtTime(floor, time, BASS_ENV_DECAY);
+    }
+    const sixteenth = EIGHTH_SECONDS / 2;
+    if (!bassNote(s + 1)?.slide) env.gain.setTargetAtTime(0, time + BASS_GATE * sixteenth, 0.012);
   }
 
   private triggerKick(time: number, accent = false): void {

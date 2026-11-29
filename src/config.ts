@@ -179,9 +179,20 @@ export const STAB_SEMITONES = -14; // Zone 0's stab pitch, semitones from A4 (sa
 export const STAB_LEVEL = 0.22; // stab peak gain
 export const STAB_DECAY = 0.32; // stab amplitude and filter decay (s)
 export const STAB_CUTOFF_HZ = [380, 3200] as const; // stab lowpass after the pluck and at the hit
+// ── Audio bass (mono saw + square sub, resonant lowpass; the score lives in audio/pattern.ts) ─
+export const BASS_LEVEL = 0.34; // bass peak gain (accented note)
+export const BASS_SUB = 0.45; // level of the square an octave below, relative to the saw
+export const BASS_GATE = 0.62; // note length as a fraction of a sixteenth (ties hold to the next)
+export const BASS_SLIDE = 0.045; // glide time into a slid note (s)
+export const BASS_SWING = 0.16; // how late the off-sixteenths land (fraction of a sixteenth)
+export const BASS_CUTOFF_HZ = [260, 900] as const; // filter floor at rest and at the phrase peak (follows the drone build)
+export const BASS_ENV_OCTAVES = 2.6; // filter envelope sweep above the floor on an accent (octaves)
+export const BASS_ENV_DECAY = 0.07; // filter envelope time constant (s): lower = snappier pluck
+export const BASS_RESONANCE = 9; // filter Q: higher = more squelch
+
 export const STAB_ECHO_SEND = 1.0; // how much of the stab goes into the world's dub echo
 export const HAT_ECHO_SEND = 0.12; // ...and of the open hat (so the slapback world chatters)
-export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35 } as const; // per-voice room sends, scaled by the world's roomMix
+export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35, bass: 0.08 } as const; // per-voice room sends, scaled by the world's roomMix
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
