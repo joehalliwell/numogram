@@ -152,6 +152,10 @@ describe("audio engine against a strict Web Audio stand-in", () => {
         return 1;
       },
       clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
     };
     const engine = new TechnoEngine();
     for (let zone = 0; zone < 10; zone++) {

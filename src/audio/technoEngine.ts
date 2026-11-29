@@ -176,8 +176,11 @@ interface Chain {
   airLow: BiquadFilterNode;
   airHigh: BiquadFilterNode;
   wobbleDepth: GainNode;
-  rooms: GainNode[];
+  /** One room: on a landing it loads the new world's impulse response, cutting the old world's tail. */
+  room: { send: GainNode; conv: ConvolverNode; acoustic: Acoustic | null };
   roomSend: Record<string, GainNode>;
+  /** The echo's return (muted across a landing so the old world's repeats drain out unheard). */
+  echoOut: GainNode;
   echoSend: Record<string, GainNode>;
   echoDelay: DelayNode;
   echoTone: BiquadFilterNode;
@@ -197,7 +200,7 @@ interface Space {
   bigVerb: GainNode;
 }
 
-/** Every distinct acoustic, world and score: one room impulse response each. */
+/** Every distinct acoustic, world and score (its index seeds its room's impulse response). */
 const ACOUSTICS = [...new Set(Object.values(ZONES).flatMap((e) => [e.acoustic, e.score ?? e.acoustic]))];
 
 export { stepKind, type StepKind } from "./pattern";
@@ -246,6 +249,7 @@ export class TechnoEngine {
   private groanCurve: Float32Array<ArrayBuffer> | null = null;
   private hooverCurve: Float32Array<ArrayBuffer> | null = null;
   private hooverBus: GainNode | null = null;
+  private irCache = new Map<Acoustic, AudioBuffer>();
   private hooverDuck: GainNode | null = null;
   private hooverEnv: GainNode | null = null; // the sounding stab, choked by the next (monophonic)
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
@@ -398,15 +402,8 @@ export class TechnoEngine {
     labIn.connect(master);
     const instrumentIn = ctx.createGain();
     instrumentIn.connect(out);
-    const irs = ACOUSTICS.map((a, i) => {
-      const ir = impulseResponse(a.roomSeconds, a.roomDamp, ctx.sampleRate, 0x900d + i);
-      const buf = ctx.createBuffer(2, ir[0].length, ctx.sampleRate);
-      buf.copyToChannel(ir[0], 0);
-      buf.copyToChannel(ir[1], 1);
-      return buf;
-    });
-    const world = this.buildChain(ctx, out, irs, ROOM_SENDS, ECHO_SENDS);
-    const score = this.buildChain(ctx, out, irs, SCORE_ROOM_SENDS, SCORE_ECHO_SENDS);
+    const world = this.buildChain(ctx, out, ROOM_SENDS, ECHO_SENDS);
+    const score = this.buildChain(ctx, out, SCORE_ROOM_SENDS, SCORE_ECHO_SENDS);
 
     const bigVerb = ctx.createGain();
     bigVerb.gain.value = BIG_VERB_MIX;
@@ -432,7 +429,6 @@ export class TechnoEngine {
   private buildChain(
     ctx: AudioContext,
     out: AudioNode,
-    irs: AudioBuffer[],
     roomSends: Readonly<Record<string, number>>,
     echoSends: Readonly<Record<string, number>>,
   ): Chain {
@@ -464,16 +460,13 @@ export class TechnoEngine {
       g.connect(roomBus);
       roomSend[v] = g;
     }
-    const rooms = irs.map((buf) => {
-      const conv = ctx.createConvolver();
-      conv.buffer = buf;
-      const send = ctx.createGain();
-      send.gain.value = 0;
-      roomBus.connect(send);
-      send.connect(conv);
-      conv.connect(input);
-      return send;
-    });
+    const conv = ctx.createConvolver();
+    const send = ctx.createGain();
+    send.gain.value = 0;
+    roomBus.connect(send);
+    send.connect(conv);
+    conv.connect(input);
+    const room = { send, conv, acoustic: null as Acoustic | null };
 
     const echoIn = ctx.createGain();
     const echoDelay = ctx.createDelay(4);
@@ -484,7 +477,9 @@ export class TechnoEngine {
     echoDelay.connect(echoTone);
     echoTone.connect(echoFb);
     echoFb.connect(echoDelay);
-    echoTone.connect(input);
+    const echoOut = ctx.createGain();
+    echoTone.connect(echoOut);
+    echoOut.connect(input);
     const echoSend: Record<string, GainNode> = {};
     for (const [v, level] of Object.entries(echoSends)) {
       const g = ctx.createGain();
@@ -492,7 +487,7 @@ export class TechnoEngine {
       g.connect(echoIn);
       echoSend[v] = g;
     }
-    return { in: input, airLow, airHigh, wobbleDepth, rooms, roomSend, echoSend, echoDelay, echoTone, echoFb };
+    return { in: input, airLow, airHigh, wobbleDepth, room, roomSend, echoOut, echoSend, echoDelay, echoTone, echoFb };
   }
 
   /**
@@ -522,14 +517,46 @@ export class TechnoEngine {
 
   /** Set a chain to an acoustic at `time` (a cut). */
   private setChain(c: Chain, a: Acoustic, time: number): void {
-    const i = ACOUSTICS.indexOf(a);
     c.wobbleDepth.gain.setValueAtTime(a.wobble * WOBBLE_DEPTH, time);
-    c.rooms.forEach((g, k) => g.gain.setValueAtTime(k === i ? a.roomMix : 0, time));
+    c.room.send.gain.setValueAtTime(a.roomMix, time);
+    if (c.room.acoustic !== a) {
+      // A new world: cut the old one's room and echo dead at `time`
+      const first = c.room.acoustic === null;
+      const old = c.room.acoustic;
+      c.room.acoustic = a;
+      const buf = this.roomIR(a);
+      const swap = () => {
+        c.room.conv.buffer = buf; // reloading the impulse response drops the old tail
+      };
+      const wait = first || !this.ctx ? 0 : Math.max(0, time - this.ctx.currentTime);
+      if (wait <= 0.002) swap();
+      else window.setTimeout(swap, wait * 1000);
+      if (old) {
+        const drain = old.echoBeats * BEAT_SECONDS + 0.02;
+        c.echoOut.gain.setValueAtTime(0, time);
+        c.echoOut.gain.setValueAtTime(1, time + drain);
+        c.echoFb.gain.setValueAtTime(0, time);
+        c.echoFb.gain.setValueAtTime(a.echoFeedback, time + drain);
+      } else c.echoFb.gain.setValueAtTime(a.echoFeedback, time);
+    } else c.echoFb.gain.setValueAtTime(a.echoFeedback, time);
     c.echoDelay.delayTime.setValueAtTime(a.echoBeats * BEAT_SECONDS, time);
-    c.echoFb.gain.setValueAtTime(a.echoFeedback, time);
     c.echoTone.frequency.setValueAtTime(a.echoToneHz, time);
     c.airLow.frequency.setValueAtTime(a.lowCutHz, time);
     c.airHigh.frequency.setValueAtTime(a.highCutHz, time);
+  }
+
+  /** An acoustic's room impulse response, built the first time a world needs it and kept. */
+  private roomIR(a: Acoustic): AudioBuffer {
+    const ctx = this.ctx!;
+    let buf = this.irCache.get(a);
+    if (!buf) {
+      const ir = impulseResponse(a.roomSeconds, a.roomDamp, ctx.sampleRate, 0x900d + ACOUSTICS.indexOf(a));
+      buf = ctx.createBuffer(2, ir[0].length, ctx.sampleRate);
+      buf.copyToChannel(ir[0], 0);
+      buf.copyToChannel(ir[1], 1);
+      this.irCache.set(a, buf);
+    }
+    return buf;
   }
 
   /** Switch both chains to the zone of the world playing at `beat`, at `time` (a cut, like the drone's). */
@@ -1821,6 +1848,7 @@ export class TechnoEngine {
     this.driveNode?.disconnect();
     this.masterFilter?.disconnect();
     this.masterGain?.disconnect();
+    this.irCache.clear();
     this.ctx?.close().catch(() => {});
     this.ctx = null;
   }
