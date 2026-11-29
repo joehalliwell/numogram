@@ -6,9 +6,9 @@ import {
   stepKind,
 } from "../src/audio/technoEngine";
 import {
-  droneActive,
   droneDrive,
   droneHz,
+  droneMode,
   bassHz,
   bassNote,
   stabMotif,
@@ -171,16 +171,16 @@ describe("drone automation", () => {
     expect(duckGain(BEAT_SECONDS)).toBeGreaterThan(0.99);
   });
 
-  it("gates the drone per zone via groove.drone", () => {
-    let on = 0;
-    let off = 0;
+  it("selects each zone's drone mode (build, floor, or off) via groove.drone", () => {
+    const seen = new Set<string>();
     for (let z = 0; z < 10; z++) {
-      expect(droneActive(4, z)).toBe(envOf(z).groove.drone);
-      if (droneActive(4, z)) on++;
-      else off++;
+      const m = droneMode(4, z);
+      expect(m).toBe(envOf(z).groove.drone);
+      seen.add(m);
     }
-    expect(on).toBeGreaterThan(0);
-    expect(off).toBeGreaterThan(0);
+    expect(seen.has("build")).toBe(true);
+    expect(seen.has("floor")).toBe(true);
+    expect(seen.has("off")).toBe(true);
   });
 });
 

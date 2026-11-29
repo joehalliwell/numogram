@@ -542,8 +542,8 @@ export function impulseResponse(
   return out;
 }
 
-/** Whether the continuous sawtooth drone is active in the world playing at `beat`. */
-export function droneActive(beat: number, zone = worldZone(beat)): boolean {
+/** Drone behaviour in the world playing at `beat`: builds over the phrase, holds at the low floor growl, or off. */
+export function droneMode(beat: number, zone = worldZone(beat)): "build" | "floor" | "off" {
   return envOf(zone).groove.drone;
 }
 
