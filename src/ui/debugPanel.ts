@@ -314,6 +314,11 @@ export class DebugPanel {
     this.btnRun.textContent = paused ? "RUN" : "HOLD";
   }
 
+  /** Reflect the log's state (toggled elsewhere, e.g. the L key) on its button. */
+  setLog(on: boolean): void {
+    this.btnLog.textContent = on ? "ON" : "OFF";
+  }
+
   setAudioActive(active: boolean): void {
     this.btnAudio.textContent = active ? "ON (140 BPM)" : "OFF";
   }

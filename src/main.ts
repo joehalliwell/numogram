@@ -508,6 +508,10 @@ async function main(): Promise<void> {
     if (e.key === "m" || e.key === "M") {
       void audio.toggle(currentLoopSec()).then((on) => panelRef?.setAudioActive(on));
     }
+    if (e.key === "l" || e.key === "L") {
+      log = !log;
+      panelRef?.setLog(log);
+    }
   });
 
   // Click a zone on the canvas -> steer there (clicking elsewhere does nothing: no chamber shock)

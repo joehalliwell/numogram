@@ -28,6 +28,7 @@ deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
   `INSIGHT`, `LOG`, `FLASH`, `AUDIO`, scrubber, PNG still / short clip / seamless loop MP4 export)
 - `Space` — pause / resume
 - `M` — audio on / off
+- `L` — the log (beat counter and teletype) on / off
 - `0`–`9` / click a zone — steer the next dive into that zone. The latest pick always wins: it lands at
   once while the pick window is open (once the landing has unfurled, right up to the dive), otherwise
   as soon as the next one opens (`Steering`); a pick after the crisis handover hands the crisis over again. Unsteered with gates open (the default), the route
@@ -287,7 +288,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   keeps a legible minimum size (`ACTIVE_MIN_R`), and is drawn as a double box (`ACTIVE_GAP_PX` apart).
 - **Instrument HUD** (`isHud`: the TX beat counter and teletype, the `kf` crosshair with its roll
   servo) is constant: drawn every frame at full strength, before and regardless of the lock below.
-  The beat count and teletype are behind `LOG` (default on); the crosshair is always on.
+  The beat count and teletype are behind `LOG` (default off; `L` toggles); the crosshair is always on.
 - **Teletype** (`teletype.ts`, behind `LOG`): the instrument's log, read off consecutive frames (dive,
   landing, the next hop (`next`, `frame.next`), the planner's new destination (`seek`, from
   `Itinerary.destination` via `frame.seek`), tracking

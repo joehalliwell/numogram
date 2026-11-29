@@ -301,16 +301,16 @@ export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport h
 // (a secondary copy): every line is UNVERIFIED against Ccru: Writings 1997-2003 until checked.
 export const TELETYPE_INTERCEPT_BEATS: readonly number[] = [6, 20];
 export const TELETYPE_INTERCEPTS: Readonly<Partial<Record<number, readonly string[]>>> = {
-  0: ["flatline", "absolute desolation", "dense void"],
-  1: ["collapsed gargle", "metaecstatic pod-deliria", "immortal-gateway"], //gl
-  2: ["crypt-navigation", "occulted cyberspace", "time fragmentation", "storm-worm cast"], //dt
-  3: ["zxxx", "nebulae", "xeno-pattern detected"], // zx
-  4: ["skritt", "terminal deliria", "geoconvulsions", "red-out"], //skr
-  5: ["kitty", "paravocal tic", "hyperborean", "wendigo mythology"],
-  6: ["bump-itch", "occulted undu", "turbular erosion", "the dead eye of the cyclone"],
-  7: ["pob", "compounded plosive", "emergence from the depths", "amphibious colonization"],
-  8: ["immmanent", "the diffuse subvocal hum", "limbic drift", "foetal sentience"],
-  9: ["tonal warp", "unutterable mystery", "vocal nullity", "the cthellloid metallic ocean of the earth's iron core"],
+  0: ["zero flatline", "absolute desolation", "dense void"],
+  1: ["collapsed gargle", "meta_ecstatic pod_deliria", "immortal gateway"], //gl
+  2: ["navigable crypt", "occulted cyberspace", "time fragmentation", "storm-worm cast"], //dt
+  3: ["zxxx zxxx", "signal nebulae", "xenoglottal pattern"], // zx
+  4: ["severed retina", "terminal deliria", "constant geoconvulsions", "airborne red-out"], //skr
+  5: ["marble cats-eye", "paravocal tic", "hyperborean architecture", "wendigo mythology"],
+  6: ["bumpy itch", "occulted undu", "turbular erosion", "dead eye-of-the-cyclone"],
+  7: ["lead plop", "compounded plosive", "depth emergence", "amphibious colonization"],
+  8: ["immmanent immanence", "diffuse subvocal_hum", "limbic drift", "foetal sentience"],
+  9: ["tonal warp", "unutterable mystery", "vocal nullity", "cthellloid ocean", "iron core"],
 };
 export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)
 export const TELETYPE_CHARS_PER_FRAME = 1; // typing speed: higher = faster
@@ -546,7 +546,7 @@ export const DEFAULTS = {
   speed: "0.1:0.4",
   density: 0.38,
   quantum: true, // ?quantum=0 draws the swarm classically (no superposition, no shot noise)
-  log: true, // ?log=0 hides the log: the TX beat count and the teletype
+  log: false, // ?log=1 (or the L key) shows the log: the TX beat count and the teletype
   insightFull: true, // ?insight=staged stages the analysis across the loop
   flash: true, // ?flash=0 disables white-rail flashes and visual kick-pump flicker (photosensitivity)
   flicker: true, // ?flicker=0 disables kick-locked visual gain pump independently of white flashes
