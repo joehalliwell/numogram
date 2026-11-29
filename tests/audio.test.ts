@@ -322,20 +322,23 @@ describe("Detroit bassline: syncopated 16ths in the world's minor pentatonic", (
     for (const s of played) if (notes[s]!.slide) expect(notes[s - 1]).not.toBeNull();
   });
 
-  it("has dynamics: accents, normal hits and ghost notes", () => {
+  it("is mechanical, not funky: accents and plain hits, no ghosts, a narrow palette, rare slides", () => {
     const vels = new Set(played.map((s) => notes[s]!.vel));
-    expect(vels.size).toBeGreaterThanOrEqual(3);
+    expect(vels.size).toBe(2);
     for (const v of vels) {
-      expect(v).toBeGreaterThan(0);
+      expect(v).toBeGreaterThan(0.5);
       expect(v).toBeLessThanOrEqual(1);
     }
+    const groove = played.filter((s) => barOf(s).bar < 7);
+    expect(new Set(groove.map((s) => notes[s]!.semis)).size).toBeLessThanOrEqual(5);
+    expect(played.filter((s) => notes[s]!.slide).length / played.length).toBeLessThan(0.05);
+    // Mostly the root: a machine pulse, not a melody
+    const roots = groove.filter((s) => notes[s]!.semis % 12 === 0).length;
+    expect(roots / groove.length).toBeGreaterThan(0.5);
   });
 
-  it("swings the off-sixteenths late by less than half a sixteenth", () => {
-    expect(bassSwing(0)).toBe(0);
-    expect(bassSwing(2)).toBe(0);
-    expect(bassSwing(1)).toBeGreaterThan(0);
-    expect(bassSwing(1)).toBeLessThan(BEAT_SECONDS / 8);
+  it("lands dead straight: no swing", () => {
+    for (let s = 0; s < 16; s++) expect(bassSwing(s)).toBe(0);
   });
 
   it("wraps onto the loop", () => {

@@ -94,32 +94,32 @@ export interface BassNote {
 }
 
 const A = 1.0; // accent
-const N = 0.72; // normal
-const G = 0.38; // ghost
+const N = 0.8; // plain hit (no ghosts: a machine, not a player)
 const n = (semis: number, vel = N, slide = false): BassNote => ({ semis, vel, slide });
 type Bar = readonly (BassNote | null)[];
 const _ = null;
 
 /**
- * One bar each, 16 sixteenths; the kick owns every downbeat so the bass never does. Degrees of the
- * minor pentatonic around the root (0, 3, 5, 7, 10, octave 12, the flat seven below at -2).
+ * Electro, not funk: straight paired root pulses on the "&"/"a" off the kick (the kick owns every
+ * downbeat), a narrow palette of the minor pentatonic around the root (octave 12, flat seven
+ * below -2, fifth below -5, flat three 3). One bar each, 16 sixteenths.
  */
 // prettier-ignore
 const BAR_GROOVE: Bar = [
-  _, _, n(0, A), n(0, G),         _, n(-2), n(12, A, true), n(10, G),
-  _, n(7), n(0, A), n(3, N, true), _, n(5, G), n(12, A), n(10, N, true),
+  _, _, n(0, A), n(0),  _, _, n(0, A), n(12),
+  _, _, n(0, A), n(0),  _, _, n(-2),   n(0),
 ];
-/** Bar 4: the same call, a climbing answer. */
+/** Bar 4: the pulse drops a minor third and sinks below the root. */
 // prettier-ignore
 const BAR_TURN: Bar = [
-  _, _, n(0, A), n(0, G),         _, n(-2), n(12, A, true), n(10, G),
-  _, n(7), n(10, N, true), n(12, A, true), _, n(15, G), n(12), n(7, N, true),
+  _, _, n(0, A), n(0),  _, _, n(0, A), n(12),
+  _, _, n(3, A), n(3),  _, _, n(-2),   n(-5),
 ];
-/** Bar 8: a run up into the coil; Beat 4 (the dive) is silence. */
+/** Bar 8: the pulse climbs into the coil, one glide; Beat 4 (the dive) is silence. */
 // prettier-ignore
 const BAR_FILL: Bar = [
-  _, _, n(0, A), n(3),            _, n(5), n(7, N, true), n(10, A, true),
-  _, n(12, A), n(15, N, true), n(12, G), _, _, _, _,
+  _, _, n(0, A), n(0),  _, _, n(3, A), n(3),
+  _, _, n(7, A), n(10, N, true), _, _, _, _,
 ];
 const PHRASE_BARS: readonly Bar[] = [
   BAR_GROOVE, BAR_GROOVE, BAR_GROOVE, BAR_TURN, BAR_GROOVE, BAR_GROOVE, BAR_GROOVE, BAR_FILL,
