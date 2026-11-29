@@ -29,6 +29,7 @@ import {
   WHINE_LEVEL,
   PAN_WHINE_LEVEL,
   MOTOR_STEREO,
+  MOTOR_TONE_HZ,
   DEEP_BUBBLE_LEVEL,
   DEEP_HUM_FORMANTS_HZ,
   DEEP_HUM_LEVEL,
@@ -700,7 +701,7 @@ export class TechnoEngine {
     }
     const bp = ctx.createBiquadFilter();
     bp.type = "bandpass";
-    bp.frequency.value = 1800;
+    bp.frequency.value = MOTOR_TONE_HZ;
     bp.Q.value = 0.8;
     const pan = ctx.createStereoPanner();
     pan.pan.value = stereo;
