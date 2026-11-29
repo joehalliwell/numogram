@@ -243,7 +243,7 @@ export const BASE_PARTICLES = 150_000; // particle count at the 1280x720 referen
 // ── Overlay ──────────────────────────────────────────────────────────────────────────────────
 export const ACCENT = "#ff9424"; // the one accent colour: every overlay line and label
 /** Exactly two label sizes (viewport heights): large zone numerals, medium for the rest. */
-export const HERSHEY_MONO_ADVANCE = 20; // the monospace cell every Hershey character takes (font units; cap height is 21)
+export const HERSHEY_MONO_ADVANCE = 20; // the cell every Hershey character takes when monospaced (DEFAULTS.mono; font units, cap height 21)
 export const TEXT_LARGE = 0.04;
 export const TEXT_MEDIUM = 0.017;
 export const TEXT_STROKE_PX = 1; // Hershey stroke width (px); 1 = hairline, like every other overlay line
@@ -546,6 +546,7 @@ export const DEFAULTS = {
   speed: "0.1:0.4",
   density: 0.38,
   quantum: true, // ?quantum=0 draws the swarm classically (no superposition, no shot noise)
+  mono: false, // ?mono=1 monospaces the Hershey face (HERSHEY_MONO_ADVANCE cells)
   log: false, // ?log=1 (or the L key) shows the log: the TX beat count and the event lines
   insightFull: true, // ?insight=staged stages the analysis across the loop
   flash: true, // ?flash=0 disables white-rail flashes and visual kick-pump flicker (photosensitivity)

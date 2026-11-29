@@ -29,6 +29,7 @@ deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
 - `Space` — pause / resume
 - `M` — audio on / off
 - `L` — the log (beat counter and event lines) on / off
+- URL `?mono=1` / `Tab` → `MONO` — monospaced Hershey text (default off)
 - `0`–`9` / click a zone — steer the next dive into that zone. The latest pick always wins: it lands at
   once while the pick window is open (once the landing has unfurled, right up to the dive), otherwise
   as soon as the next one opens (`Steering`); a pick after the crisis handover hands the crisis over again. Unsteered with gates open (the default), the route
@@ -277,7 +278,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 
 ### Overlay (`src/overlay/glitch.ts`, `src/overlay/overlayRenderer.ts`)
 - Pixel-snapped, opaque single-orange 1px boxes, graph edges, and upright screen-plane Hershey Simplex
-  stroke text (`hershey.ts`, laid out monospaced by `hersheyText.ts` in `HERSHEY_MONO_ADVANCE` cells, no bold; two sizes only: `TEXT_LARGE` zone
+  stroke text (`hershey.ts`, laid out by `hersheyText.ts`, proportional, or monospaced in `HERSHEY_MONO_ADVANCE` cells with `MONO` (`?mono=1`, default off), no bold; two sizes only: `TEXT_LARGE` zone
   numerals, `TEXT_MEDIUM` everything else) on a separate Canvas 2D layer driven by live GPU zone
   telemetry (confidence = `resolved / (resolved + flying)`).
 - **Active zone** (`ZoneAnchor.active`): outside startup there is always exactly one: the dive target

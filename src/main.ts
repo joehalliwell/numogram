@@ -12,6 +12,7 @@ import { type GpuContext, initWebGpu } from "./gpu/context";
 import { WebGpuSceneRenderer } from "./gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
 import { InstrumentLog } from "./overlay/log";
+import { setHersheyMono } from "./overlay/hersheyText";
 import { renderOverlay } from "./overlay/overlayRenderer";
 import { TrackerTrail, trackerGeometry } from "./overlay/tracker";
 import { observationWeights } from "./overlay/observe";
@@ -113,6 +114,8 @@ async function main(): Promise<void> {
   const startDefaults = resolveStartOptions(params);
   const initialFlicker = flag("flicker", DEFAULTS.flicker);
   const initialLog = flag("log", DEFAULTS.log);
+  let mono = flag("mono", DEFAULTS.mono);
+  setHersheyMono(mono);
   const initialQuantum = flag("quantum", DEFAULTS.quantum);
   const initialInsightFull = params.has("insight") ? params.get("insight") === "full" : DEFAULTS.insightFull;
 
@@ -303,6 +306,7 @@ async function main(): Promise<void> {
         insightFull,
         log,
         quantum,
+        mono,
         exportRes: "viewport",
       },
       {
@@ -323,6 +327,11 @@ async function main(): Promise<void> {
         onToggleLog: () => {
           log = !log;
           return log;
+        },
+        onToggleMono: () => {
+          mono = !mono;
+          setHersheyMono(mono);
+          return mono;
         },
         onToggleInsight: () => {
           insightFull = !insightFull;

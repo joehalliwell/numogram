@@ -33,30 +33,31 @@ describe("Hershey Simplex labels", () => {
 
   it("sits capitals on the baseline at the requested cap height, y down", () => {
     const px = 20;
-    const { strokes, width } = layoutHershey("E", px, "left");
+    const { strokes, width } = layoutHershey("E", px, "left", false);
     const b = bounds(strokes);
     const cap = HERSHEY_CAP_EM * px;
     expect(b.y1).toBeCloseTo(0, 6); // baseline
     expect(b.y0).toBeCloseTo(-cap, 6); // cap top above it
-    expect(width).toBeCloseTo((HERSHEY_MONO_ADVANCE * cap) / HERSHEY_CAP, 6); // one monospace cell
+    expect(width).toBeCloseTo((SIMPLEX["E".charCodeAt(0) - 32][0] * cap) / HERSHEY_CAP, 6); // proportional: its own advance
     // descenders drop below the baseline
     expect(bounds(layoutHershey("g", px, "left").strokes).y1).toBeGreaterThan(0);
   });
 
-  it("is monospaced: every character advances one cell and draws inside it", () => {
+  it("monospaced (the toggle): every character advances one cell and draws inside it", () => {
     const px = 20;
     const k = (HERSHEY_CAP_EM * px) / HERSHEY_CAP;
     const cell = HERSHEY_MONO_ADVANCE * k;
     for (let code = 33; code < 127; code++) {
       const ch = String.fromCharCode(code);
-      const { strokes, width } = layoutHershey(ch, px, "left");
+      const { strokes, width } = layoutHershey(ch, px, "left", true);
       expect(width).toBeCloseTo(cell, 9);
       if (strokes.length === 0) continue;
       const b = bounds(strokes);
       expect(b.x0).toBeGreaterThanOrEqual(-1e-9);
       expect(b.x1).toBeLessThanOrEqual(cell + 1e-9);
     }
-    expect(layoutHershey("mil 0123", px, "left").width).toBeCloseTo(8 * cell, 9);
+    expect(layoutHershey("mil 0123", px, "left", true).width).toBeCloseTo(8 * cell, 9);
+    expect(layoutHershey("mil", px, "left", false).width).not.toBeCloseTo(3 * cell, 3); // proportional differs
   });
 
   it("anchors left, middle, right and centre around the given point", () => {
