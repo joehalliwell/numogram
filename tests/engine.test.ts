@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { TechnoEngine } from "../src/audio/technoEngine";
 import { Itinerary } from "../src/core/itinerary";
-import { LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ } from "../src/config";
+import { KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS } from "../src/config";
 
 /**
  * A strict stand-in for Web Audio: every call the engine makes is checked the way a browser checks it
@@ -219,6 +219,46 @@ describe("audio engine against a strict Web Audio stand-in", () => {
       engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, Math.floor(t / LOOP_SECONDS));
     }
     engine.dispose();
+  });
+
+  it("a straight exit (zone 0) is silent machinery: no landing ker-chunk drags through its death", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    const itin = new Itinerary();
+    itin.pick(0, 0, 10); // world 1 is zone 0; it leaves (unsteered) into 9 at world 2's landing
+    engine.setItinerary(itin);
+    engine.setMuted(false);
+    const landings: number[] = [];
+    const eng = engine as unknown as { triggerKerchunk: (a: number, b: number) => void; stepIdx: number };
+    const orig = eng.triggerKerchunk.bind(engine);
+    eng.triggerKerchunk = (a: number, b: number) => {
+      landings.push((eng.stepIdx + KERCHUNK_DRAG_EIGHTHS) / 2);
+      orig(a, b);
+    };
+    expect(await engine.start(0)).toBe(true);
+    for (let t = 0; t < LOOP_SECONDS; t += 0.02) {
+      fake.currentTime = t;
+      tick!();
+      engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, 0);
+    }
+    engine.dispose();
+    const landingBeat = (s: number) => SEG_BEATS.slice(0, s).reduce((a, b) => a + b, 0);
+    expect(landings).toContain(landingBeat(1)); // an ordinary landing still drags its machinery
+    expect(landings).not.toContain(landingBeat(2)); // the cut out of zone 0 does not
   });
 
   it("pulls up the music (score) bus gain & LPF with swarm gain without ducking masterFilter", async () => {

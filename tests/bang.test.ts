@@ -40,11 +40,10 @@ describe("the snow world darkens into its crisis", () => {
 });
 
 describe("leaving the snow world is a big bang", () => {
-  it("the landing out of darkness holds its overdrive longer than a normal landing", () => {
+  it("the landing out of darkness releases its overdrive over BANG_BEATS", () => {
     const bang = viaSnow();
-    const plain = new BloomScene(0);
-    const b = 0.5 * (2 + BANG_BEATS);
-    expect(at(bang, 2, b).signalGain).toBeGreaterThan(at(plain, 2, b).signalGain);
+    expect(at(bang, 2, 0.5 * BANG_BEATS).signalGain).toBeGreaterThan(1.0);
+    expect(at(bang, 2, BANG_BEATS + 0.1).signalGain).toBeCloseTo(1.0, 9);
   });
 
   it("throws the swarm outward even with FLICKER off, only on the bang landing", () => {

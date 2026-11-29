@@ -783,8 +783,10 @@ export class TechnoEngine {
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
-      // The ker-chunk starts dragging KERCHUNK_DRAG_EIGHTHS before a landing and seats on it
-      if (stepEvent(this.stepIdx + KERCHUNK_DRAG_EIGHTHS).land) {
+      // The ker-chunk starts dragging KERCHUNK_DRAG_EIGHTHS before a landing and seats on it; a straight
+      // exit (a cut out of a dying world) has no machinery: it dies in silence
+      const leaving = this.stepZone ?? worldZone(this.stepIdx / 2);
+      if (stepEvent(this.stepIdx + KERCHUNK_DRAG_EIGHTHS).land && !envOf(leaving).straight) {
         this.triggerKerchunk(this.nextStepTime, this.nextStepTime + KERCHUNK_DRAG_EIGHTHS * EIGHTH_SECONDS);
       }
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
