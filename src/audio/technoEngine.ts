@@ -50,9 +50,8 @@ import {
   HOOVER_DRIVE,
   HOOVER_LEVEL,
   HOOVER_OCTAVES,
-  HOOVER_SAG,
-  HOOVER_WHOOP,
-  HOOVER_WHOOP_TIME,
+  HOOVER_FROM,
+  HOOVER_TO,
   BUZZ_LEVEL,
   BUZZ_OCTAVES,
   BUZZ_Q,
@@ -972,10 +971,10 @@ export class TechnoEngine {
       const o = ctx.createOscillator();
       o.type = "sawtooth";
       o.detune.value = cents;
-      o.frequency.setValueAtTime(f * 2 ** (-HOOVER_WHOOP / 12), time);
-      o.frequency.exponentialRampToValueAtTime(f, time + HOOVER_WHOOP_TIME);
-      o.frequency.setValueAtTime(f, time + HOOVER_DECAY * HOOVER_HOLD);
-      o.frequency.exponentialRampToValueAtTime(f * 2 ** (-HOOVER_SAG / 12), end);
+      // neeee (held high) ... yoooowww (swept down through the note, still loud)
+      o.frequency.setValueAtTime(f * 2 ** (HOOVER_FROM / 12), time);
+      o.frequency.setValueAtTime(f * 2 ** (HOOVER_FROM / 12), time + HOOVER_DECAY * HOOVER_HOLD);
+      o.frequency.exponentialRampToValueAtTime(f * 2 ** (HOOVER_TO / 12), end);
       const g = ctx.createGain();
       g.gain.value = sign * gain;
       o.connect(g);

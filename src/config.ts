@@ -93,7 +93,7 @@ export const ZONES: Readonly<Partial<Record<number, ZoneEnv>>> = {
   // 4: Mars and the volcanic jungles of the Tak Nma; riverine flow, delta-phase terminal deliria,
   // malarial nightmares, red-out, rabid predators; "the 'four-four beats' of rigidly metric
   // dance-music". A frantic, counter-handed, predatory swarm; a hot humid room with heat-haze
-  // wobble; the beat hard, tight and dry (its own score acoustic); dark hoover stabs
+  // wobble; the beat hard, tight and dry (its own score acoustic); dark, near-dry hoover stabs in the music
   4: {
     regime: { whorl: -1.2, speed: 1.7, pull: 1.0, spread: 1.1 },
     acoustic: { roomSeconds: 2.5, roomDamp: 0.7, roomMix: 0.25, echoBeats: 0.75, echoFeedback: 0.5, echoToneHz: 1500, lowCutHz: 30, highCutHz: 8000, wobble: 0.25 },
@@ -314,10 +314,9 @@ export const HOOVER_LEVEL = 0.14; // hoover stab peak gain
 export const HOOVER_DETUNE = 18; // spread of its PWM voices (cents either side)
 export const HOOVER_PWM_CENTS = 7; // detune within each inverted saw pair: the pulse-width sweep rate
 export const HOOVER_SUB = 0.5; // the sub-octave saw, relative to the stack
-export const HOOVER_WHOOP = 3; // how far below the note each stab blips up from (semitones)...
-export const HOOVER_WHOOP_TIME = 0.04; // ...and how fast (s)
-export const HOOVER_SAG = 17; // how far it dives as it releases (semitones)
-export const HOOVER_HOLD = 0.12; // fraction of the stab held on the note before the dive
+export const HOOVER_FROM = 12; // the 'neeee': how far above the note each stab starts and holds (semitones)
+export const HOOVER_TO = -12; // the 'yoooowww': where it sweeps down to, relative to the note (semitones)
+export const HOOVER_HOLD = 0.18; // fraction of the stab held high before the sweep down
 export const HOOVER_SUSTAIN = 0.75; // fraction of the stab kept at full level (through the dive) before it releases
 export const HOOVER_DECAY = 0.7; // stab length (s)
 export const HOOVER_DRIVE = 8; // hardness of its distortion
@@ -361,20 +360,20 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
  * Which bus each voice plays on:
  * - lab: the lab the worlds are watched from (zone motif, servo motors); outside everything,
  *   straight to the master gain, past the master filter and drive.
- * - score: the non-diegetic score (drone, kick, hat, snare, bass); its own FX chain, coloured per
+ * - score: the non-diegetic score (drone, kick, hat, snare, bass, hoover); its own FX chain, coloured per
  *   zone by the zone's score acoustic (by default the same settings as the world's, never its chain).
  * - zone: diegetic, the world's own sounds; through the world's air band, room, dub echo and wobble.
  * - machine: diegetic machinery; dry plus the heavy machinery reverb (low-passed return).
  */
 export const VOICE_BUS = {
   stab: "lab", servo: "lab",
-  drone: "score", kick: "score", hat: "score", snare: "score", bass: "score",
-  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", hoover: "zone",
+  drone: "score", kick: "score", hat: "score", snare: "score", bass: "score", hoover: "score",
+  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, hoover: 0.35 } as const; // zone voices' room sends, scaled by the world's roomMix
-export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, hoover: 0.2 } as const; // zone voices' sends into the world's dub echo
-export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08 } as const; // the score's room sends (its own chain)
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35 } as const; // zone voices' sends into the world's dub echo
+export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, hoover: 0.05 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
