@@ -73,8 +73,8 @@ crisp analysis superimposed.** Two layers, never confused:
 - **Claustrophobia.** Zone 0 has one numogram link, so one way out unsteered (the user's pick still
   wins); `regime.close` (scene zoom multiplier) presses the camera in and its crown is compact.
   A `straight` zone's exit does not dive: no wormhole, no twist, no spin. Through the dive beat the
-  world freezes at launch and dies to black (`descent().die`); the next world lands out of the black
-  as the big bang. The roll rides that dive's calm variant (no `ROLL_DIVE_TORQUE`), rejoining the
+  world freezes at launch and dies to black (`descent().die`) while its coil and focus pull ease to a
+  stop, and it keeps its material to the cut; the next world lands out of the black as the big bang. The roll rides that dive's calm variant (no `ROLL_DIVE_TORQUE`), rejoining the
   normal roll at the next launch.
 - **Darkness, then a big bang.** In a snow world the ground darkens into the crisis
   (`SNOW_CRISIS_DARK`; the overdrive never brightens it, blackout still does), and the landing out of

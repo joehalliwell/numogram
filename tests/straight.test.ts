@@ -40,6 +40,33 @@ describe("a straight-exit world's dive does not spin", () => {
     expect(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).signalGain).toBeGreaterThan(1.5);
   });
 
+  it("the coil grows smoothly and eases to a stop through the death beat: no stall, no shrink", () => {
+    const scene = viaConfined();
+    const zoom = (t: number) => {
+      const k = Math.round(t * LOOP_FRAMES);
+      scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false);
+      return scene["zoomStageAt"](k / LOOP_FRAMES, k).sceneZoom as number;
+    };
+    const t0 = launch(1) - 3 / LOOP_BEATS;
+    const zs: number[] = [];
+    for (let t = t0; t < SEG_BOUNDS[2] - 0.5 / LOOP_FRAMES; t += 1 / LOOP_FRAMES) zs.push(zoom(t));
+    for (let i = 1; i < zs.length; i++) expect(zs[i]).toBeGreaterThanOrEqual(zs[i - 1] - 1e-9);
+    // eases out: the last steps into the cut are the smallest of the death beat
+    const n = zs.length;
+    expect(zs[n - 1] - zs[n - 2]).toBeLessThan(0.25 * Math.max(...zs.slice(1).map((z, i) => z - zs[i])));
+  });
+
+  it("the world's material holds through the death beat and hands over at the cut", () => {
+    const scene = viaConfined();
+    const at = (t: number) => {
+      const k = Math.round(t * LOOP_FRAMES);
+      return scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).regime;
+    };
+    const before = at(launch(1) - 0.1 / LOOP_BEATS).close;
+    expect(at(SEG_BOUNDS[2] - 1 / LOOP_FRAMES).close).toBe(before);
+    expect(at(SEG_BOUNDS[2] + 1 / LOOP_FRAMES).close).toBe(at(SEG_BOUNDS[2] + 8 / LOOP_BEATS).close);
+  });
+
   it("an ordinary exit still dives", () => {
     const plain = new BloomScene(0);
     const t = launch(1) + 0.5 / LOOP_BEATS;

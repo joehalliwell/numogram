@@ -49,11 +49,14 @@ export function regimeAt(t: number, zoneOf: (seg: number) => number = loreZone):
     b - start < SNOW_RELEASE_BEATS
       ? R(s - 1).snow + (R(s).snow - R(s - 1).snow) * smooth((b - start) / SNOW_RELEASE_BEATS)
       : R(s).snow;
+  // A straight exit is a cut, not a dive: the dying world keeps its material to the end, and the
+  // next world's holds from the landing
+  const straight = (seg: number) => envOf(zoneOf((seg + n) % n)).straight === true;
   let r = R(s);
   if (b - start < REGIME_SETTLE_BEATS) {
-    r = mix(R(s - 1), R(s), smooth((b - start + DIVE_BEATS) / win));
+    if (!straight(s - 1)) r = mix(R(s - 1), R(s), smooth((b - start + DIVE_BEATS) / win));
   } else if (end - b < DIVE_BEATS) {
-    r = mix(R(s), R(s + 1), smooth((b - end + DIVE_BEATS) / win));
+    if (!straight(s)) r = mix(R(s), R(s + 1), smooth((b - end + DIVE_BEATS) / win));
   }
   return { ...r, snow };
 }

@@ -1373,13 +1373,18 @@ export class BloomScene implements Scene {
     // Accelerating Bar 8 pull-in crescendo (3.5 -> 0 beats before launch): draws camera into the
     // collapsing singularity and holds full zoom through the throat pinch before handing off to Zoom.child.
     const beatsBeforeLaunch = (SEG_HOLDS[seg] - u) * SEG_BEATS[seg];
+    // A straight exit's coil runs on through its death beat and eases to a stop at the cut
+    const die = this.descent(t).die; // a straight exit's death beat (0 otherwise)
+    const coilX = Math.min(1.0, Math.max(0.0, (3.5 - beatsBeforeLaunch + die * DIVE_BEATS) / (3.5 + DIVE_BEATS)));
     const camCoil =
       g > 0.0
         ? 1.0 - ramp(g, 0.45, 0.98)
-        : Math.pow(
-            Math.min(1.0, Math.max(0.0, (3.5 - beatsBeforeLaunch) / 3.5)),
-            2.0,
-          );
+        : this.straightExit(seg)
+          ? coilX * coilX * (3 - 2 * coilX)
+          : Math.pow(
+              Math.min(1.0, Math.max(0.0, (3.5 - beatsBeforeLaunch) / 3.5)),
+              2.0,
+            );
 
     const rot =
       this.cameraAngle(t) +
@@ -1451,6 +1456,9 @@ export class BloomScene implements Scene {
         1.0,
         (Math.hypot(px - cx, py - cy) * focusGate) / 0.28 + 0.25 * pre,
       );
+      // Through a straight exit's death beat the focus pull eases onto its maximum with the coil
+      const dieEase = die * die * (3 - 2 * die);
+      focusPull += (1.0 - focusPull) * dieEase;
     }
 
     const size0 =
