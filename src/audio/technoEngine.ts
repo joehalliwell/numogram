@@ -241,6 +241,7 @@ export class TechnoEngine {
   private groanCurve: Float32Array<ArrayBuffer> | null = null;
   private hooverCurve: Float32Array<ArrayBuffer> | null = null;
   private hooverBus: GainNode | null = null;
+  private hooverDuck: GainNode | null = null;
   private hooverEnv: GainNode | null = null; // the sounding stab, choked by the next (monophonic)
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
@@ -550,6 +551,8 @@ export class TechnoEngine {
     this.gateBuzz(now, Math.floor(loopSec / (EIGHTH_SECONDS / 2)), true);
     this.sweep?.duck.gain.cancelScheduledValues(now);
     this.sweep?.duck.gain.setValueAtTime(1, now);
+    this.hooverDuck?.gain.cancelScheduledValues(now);
+    this.hooverDuck?.gain.setValueAtTime(1, now);
     if (this.bass) {
       this.bass.env.gain.cancelScheduledValues(now);
       this.bass.env.gain.setValueAtTime(0, now);
@@ -738,7 +741,7 @@ export class TechnoEngine {
 
   /** Sidechain: the drone drops under each kick and releases (mirrors `duckGain`). */
   private duckDrone(time: number): void {
-    for (const duck of [this.droneDuck, this.sweep?.duck]) {
+    for (const duck of [this.droneDuck, this.sweep?.duck, this.hooverDuck]) {
       if (!duck) continue;
       duck.gain.setValueAtTime(1 - DUCK_DEPTH, time);
       duck.gain.setTargetAtTime(1, time, DUCK_RELEASE);
@@ -947,7 +950,10 @@ export class TechnoEngine {
       wet.connect(pan);
       pan.connect(out);
     });
-    this.route(out, "hoover");
+    const duck = ctx.createGain(); // the kick sidechain
+    out.connect(duck);
+    this.route(duck, "hoover");
+    this.hooverDuck = duck;
     this.hooverBus = input;
     return input;
   }
