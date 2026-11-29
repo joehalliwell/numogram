@@ -230,10 +230,16 @@ export const KLAXON_BEND = 4; // upward bend at the start of each blast (semiton
 export const KLAXON_OCTAVES = 1; // klaxon pitch above the drone's world root (octaves)
 export const KLAXON_LEVEL = 0.16; // klaxon peak gain
 export const KLAXON_SUB = 0.32; // clean sine an octave under the blast, past the drive and low cut (peak gain)
-export const KLAXON_VERB_SECONDS = 7; // the klaxon's own reverb (whatever the world's room): decay to -60 dB (s)...
-export const KLAXON_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
-export const KLAXON_VERB_MIX = 0.9; // ...send level...
-export const KLAXON_VERB_LOW_CUT_HZ = 300; // ...and the high-pass on its return (keeps it a wash, not mud)
+export const BIG_VERB_SECONDS = 7; // the big machine reverb (klaxon, landing ker-chunk; whatever the world's room): decay to -60 dB (s)...
+export const BIG_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
+export const BIG_VERB_MIX = 0.9; // ...send level...
+export const KERCHUNK_LEVEL = 0.5; // landing ker-chunk peak gain (giant machinery locking the new world in)
+export const KERCHUNK_GAP = 0.075; // from the 'ker' (scrape) to the 'chunk' (seat) (s)
+export const KERCHUNK_THUD_HZ = [70, 32] as const; // the chunk's sub thud: at the hit and after its fall
+export const KERCHUNK_CLANG_HZ = [97, 151, 223, 347, 509] as const; // inharmonic metal partials of the seat
+export const KERCHUNK_CLANG_DECAY = 0.7; // clang decay (s)
+export const KERCHUNK_VERB = 1.0; // send into the big machine reverb
+export const BIG_VERB_LOW_CUT_HZ = 300; // ...and the high-pass on its return (keeps it a wash, not mud)
 export const KLAXON_ATTACK = 0.002; // blast attack (s): shorter = more bite
 export const KLAXON_LOW_CUT_HZ = 150; // high-pass under the blast (clears mud below the stack)
 export const KLAXON_RASP_HZ = [11000, 3200] as const; // resonant low-pass at the hit and at the end of the blast

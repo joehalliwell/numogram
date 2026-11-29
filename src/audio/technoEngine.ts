@@ -57,10 +57,16 @@ import {
   KLAXON_OCTAVES,
   KLAXON_SECONDS,
   KLAXON_SUB,
-  KLAXON_VERB_DAMP,
-  KLAXON_VERB_LOW_CUT_HZ,
-  KLAXON_VERB_MIX,
-  KLAXON_VERB_SECONDS,
+  BIG_VERB_DAMP,
+  BIG_VERB_LOW_CUT_HZ,
+  BIG_VERB_MIX,
+  BIG_VERB_SECONDS,
+  KERCHUNK_CLANG_DECAY,
+  KERCHUNK_CLANG_HZ,
+  KERCHUNK_GAP,
+  KERCHUNK_LEVEL,
+  KERCHUNK_THUD_HZ,
+  KERCHUNK_VERB,
   SWEEP_HZ,
   SWEEP_LEVEL,
   SWEEP_Q,
@@ -108,8 +114,8 @@ interface Space {
   echoDelay: DelayNode;
   echoTone: BiquadFilterNode;
   echoFb: GainNode;
-  /** The klaxon's own massive reverb send, independent of the world's room. */
-  klaxonVerb: GainNode;
+  /** The big machine reverb send (klaxon, landing ker-chunk), independent of the world's room. */
+  bigVerb: GainNode;
   /** LFO depth into the master wobble delay (0 = none). */
   wobbleDepth: GainNode;
 }
@@ -351,9 +357,9 @@ export class TechnoEngine {
       g.connect(echoIn);
       echoSend[v] = g;
     }
-    const klaxonVerb = ctx.createGain();
-    klaxonVerb.gain.value = KLAXON_VERB_MIX;
-    const kir = impulseResponse(KLAXON_VERB_SECONDS, KLAXON_VERB_DAMP, ctx.sampleRate, 0x4b1a);
+    const bigVerb = ctx.createGain();
+    bigVerb.gain.value = BIG_VERB_MIX;
+    const kir = impulseResponse(BIG_VERB_SECONDS, BIG_VERB_DAMP, ctx.sampleRate, 0x4b1a);
     const kbuf = ctx.createBuffer(2, kir[0].length, ctx.sampleRate);
     kbuf.copyToChannel(kir[0], 0);
     kbuf.copyToChannel(kir[1], 1);
@@ -361,11 +367,11 @@ export class TechnoEngine {
     kconv.buffer = kbuf;
     const kcut = ctx.createBiquadFilter();
     kcut.type = "highpass";
-    kcut.frequency.value = KLAXON_VERB_LOW_CUT_HZ;
-    klaxonVerb.connect(kconv);
+    kcut.frequency.value = BIG_VERB_LOW_CUT_HZ;
+    bigVerb.connect(kconv);
     kconv.connect(kcut);
     kcut.connect(mixIn);
-    return { mixIn, airLow, airHigh, roomSend, worldRooms, echoIn, echoSend, echoDelay, echoTone, echoFb, klaxonVerb, wobbleDepth };
+    return { mixIn, airLow, airHigh, roomSend, worldRooms, echoIn, echoSend, echoDelay, echoTone, echoFb, bigVerb, wobbleDepth };
   }
 
   /** Connect a voice's output: dry, plus its room and echo sends. */
@@ -549,7 +555,10 @@ export class TechnoEngine {
       if (snareAt(this.eighthsPlayed, this.stepIdx)) this.triggerSnare(this.nextStepTime);
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
-      if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
+      if (ev.land) {
+        this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
+        this.triggerKerchunk(this.nextStepTime);
+      }
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveHum(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (klaxonAt(this.stepIdx, this.stepZone)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
@@ -760,7 +769,7 @@ export class TechnoEngine {
     rasp.connect(presence);
     presence.connect(env);
     this.route(env, "klaxon");
-    env.connect(this.space.klaxonVerb);
+    env.connect(this.space.bigVerb);
 
     // Sub: a clean sine an octave down, bypassing the drive and the low cut (dry only, no verb)
     const sub = ctx.createOscillator();
@@ -911,6 +920,82 @@ export class TechnoEngine {
     }
     const sixteenth = EIGHTH_SECONDS / 2;
     if (!bassNote(s + 1)?.slide) env.gain.setTargetAtTime(0, time + BASS_GATE * sixteenth, 0.012);
+  }
+
+  /**
+   * Landing ker-chunk: giant machinery shifting the new world into place. 'Ker': a scrape of
+   * band-passed noise over a falling knock; 'chunk', a beat later: a sub thud, an inharmonic metal
+   * clang and a dull transient. Dry through the world's air (muffled underwater), and always into
+   * the big machine reverb.
+   */
+  private triggerKerchunk(time: number): void {
+    if (!this.ctx || !this.space || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const out = ctx.createGain();
+    out.connect(this.space.mixIn);
+    const verb = ctx.createGain();
+    verb.gain.value = KERCHUNK_VERB;
+    out.connect(verb);
+    verb.connect(this.space.bigVerb);
+    const L = KERCHUNK_LEVEL;
+
+    const noise = (at: number, dur: number, type: BiquadFilterType, hz: number, q: number, peak: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = hz;
+      f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(peak, at + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      src.connect(f);
+      f.connect(g);
+      g.connect(out);
+      src.start(at, 0.31);
+      src.stop(at + dur + 0.02);
+    };
+    const tone = (at: number, type: OscillatorType, f0: number, f1: number, fall: number, dur: number, peak: number) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, at);
+      o.frequency.exponentialRampToValueAtTime(f1, at + fall);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(peak, at + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g);
+      g.connect(out);
+      o.start(at);
+      o.stop(at + dur + 0.02);
+    };
+
+    // Ker: the scrape and the knock of the mechanism catching
+    noise(time, 0.05, "bandpass", 1400, 2.5, L * 0.5);
+    tone(time, "triangle", 160, 80, 0.03, 0.05, L * 0.4);
+    // Chunk: the seat
+    const at = time + KERCHUNK_GAP;
+    tone(at, "sine", KERCHUNK_THUD_HZ[0], KERCHUNK_THUD_HZ[1], 0.25, 0.45, L);
+    noise(at, 0.09, "lowpass", 500, 0.7, L * 0.6);
+    const clang = ctx.createBiquadFilter();
+    clang.type = "lowpass";
+    clang.frequency.value = 1800;
+    clang.connect(out);
+    KERCHUNK_CLANG_HZ.forEach((hz, i) => {
+      const o = ctx.createOscillator();
+      o.type = i % 2 === 0 ? "square" : "sine";
+      o.frequency.value = hz;
+      const g = ctx.createGain();
+      const peak = (L * 0.18) / (1 + i * 0.4);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(peak, at + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + KERCHUNK_CLANG_DECAY / (1 + i * 0.3));
+      o.connect(g);
+      g.connect(clang);
+      o.start(at);
+      o.stop(at + KERCHUNK_CLANG_DECAY + 0.02);
+    });
   }
 
   /** Snappy snare: a high-passed noise crack over a short pitch-dropping tone body. */
