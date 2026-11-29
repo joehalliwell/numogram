@@ -43,6 +43,7 @@ import {
   HOOVER_CUTOFF_HZ,
   HOOVER_PWM_CENTS,
   HOOVER_SUB,
+  HOOVER_HOLD,
   HOOVER_DECAY,
   HOOVER_DETUNE,
   HOOVER_DRIVE,
@@ -972,7 +973,7 @@ export class TechnoEngine {
       o.detune.value = cents;
       o.frequency.setValueAtTime(f * 2 ** (-HOOVER_WHOOP / 12), time);
       o.frequency.exponentialRampToValueAtTime(f, time + HOOVER_WHOOP_TIME);
-      o.frequency.setValueAtTime(f, time + HOOVER_DECAY * 0.5);
+      o.frequency.setValueAtTime(f, time + HOOVER_DECAY * HOOVER_HOLD);
       o.frequency.exponentialRampToValueAtTime(f * 2 ** (-HOOVER_SAG / 12), end);
       const g = ctx.createGain();
       g.gain.value = sign * gain;
@@ -999,7 +1000,7 @@ export class TechnoEngine {
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
     env.gain.linearRampToValueAtTime(HOOVER_LEVEL * vel, time + 0.01);
-    env.gain.setValueAtTime(HOOVER_LEVEL * vel, time + HOOVER_DECAY * 0.5);
+    env.gain.setValueAtTime(HOOVER_LEVEL * vel, time + HOOVER_DECAY * HOOVER_HOLD);
     env.gain.exponentialRampToValueAtTime(0.0001, end);
     stack.connect(shaper);
     shaper.connect(lp);
