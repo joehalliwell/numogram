@@ -293,25 +293,23 @@ export const MOTOR_FILTER_HZ = [380, 650] as const; // heavy low-pass on every s
 export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 dB/octave)
 
 /**
- * Which bus each voice plays on. lab: the lab the worlds are watched from (the zone motif, the servo motors), outside
- * everything, straight to the master gain past the master filter and drive. instrument:
- * non-diegetic and dry (the drone), to the master bus. score: the non-diegetic rhythm track (kick, hat, snare, bass), through
- * its own FX chain, coloured per zone by the zone's score acoustic (not the world's chain, though by
- * default the same settings). zone: diegetic, the world's own sounds, through its air band, room,
- * dub echo and wobble. machine: diegetic
- * machinery, dry plus the heavy machinery reverb (low-passed return). The servo motors are outside
- * all of these.
+ * Which bus each voice plays on:
+ * - lab: the lab the worlds are watched from (zone motif, servo motors); outside everything,
+ *   straight to the master gain, past the master filter and drive.
+ * - score: the non-diegetic score (drone, kick, hat, snare, bass); its own FX chain, coloured per
+ *   zone by the zone's score acoustic (by default the same settings as the world's, never its chain).
+ * - zone: diegetic, the world's own sounds; through the world's air band, room, dub echo and wobble.
+ * - machine: diegetic machinery; dry plus the heavy machinery reverb (low-passed return).
  */
 export const VOICE_BUS = {
   stab: "lab", servo: "lab",
-  drone: "instrument",
-  kick: "score", hat: "score", snare: "score", bass: "score",
+  drone: "score", kick: "score", hat: "score", snare: "score", bass: "score",
   sweep: "zone", arp: "zone", deep: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
 export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8 } as const; // zone voices' room sends, scaled by the world's roomMix
 export const ECHO_SENDS = { arp: 0.45, deep: 0.3 } as const; // zone voices' sends into the world's dub echo
-export const SCORE_ROOM_SENDS = { kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08 } as const; // rhythm track's room sends (its own chain)
+export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
