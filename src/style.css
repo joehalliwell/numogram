@@ -44,30 +44,6 @@ body,
   pointer-events: none;
 }
 
-#about-link {
-  position: fixed;
-  right: calc(4vh - 8px);
-  bottom: calc(5.5vh - 8px);
-  z-index: 10;
-  padding: 8px;
-  color: transparent;
-  font-family: var(--mono);
-  font-size: max(8px, 1.6vh);
-  font-weight: 700;
-  line-height: 1;
-  white-space: pre;
-  text-decoration: none;
-  cursor: pointer;
-  user-select: none;
-  pointer-events: none;
-}
-
-#about-link:hover,
-#about-link:focus-visible {
-  text-decoration: none;
-  outline: none;
-}
-
 /* Out-of-band debug / oblique instrument panel */
 #debug-panel {
   position: fixed;
@@ -224,6 +200,17 @@ body,
   flex-direction: column;
   align-items: center;
   gap: 28px;
+}
+
+.start-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.start-title .start-label {
+  display: block;
 }
 
 .start-play {

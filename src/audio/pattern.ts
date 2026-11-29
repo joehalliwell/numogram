@@ -27,6 +27,9 @@ import {
   PAN_EFFORT_FULL,
   SCORE_SWARM_CUTOFF_HZ,
   SCORE_SWARM_GAIN_CURVE,
+  BASS_ENV_DECAY,
+  BASS_GATE,
+  BPM,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -79,6 +82,21 @@ function segAt(beat: number): { seg: number; x: number } {
 /** Segment index of a loop beat. */
 export function segmentOf(beat: number): number {
   return segAt(beat).seg;
+}
+
+/** Beats from a loop beat to the end of its segment (the next landing). */
+export function beatsToCut(beat: number): number {
+  const { seg, x } = segAt(beat);
+  return SEG_BEATS[seg] - x;
+}
+
+/**
+ * The bass envelope (s): note length (BASS_GATE of a sixteenth), release after it, and the filter
+ * pluck's time constant (BASS_ENV_DECAY), all scaled by the world's `groove.bassGate` (lower = tighter).
+ */
+export function bassEnvelope(zone?: number): { gate: number; release: number; decay: number } {
+  const k = zone === undefined ? 1 : (envOf(zone).groove.bassGate ?? 1);
+  return { gate: BASS_GATE * (15 / BPM) * k, release: 0.012 * k, decay: BASS_ENV_DECAY * k };
 }
 
 export function stepKind(eighthIdx: number): StepKind {
@@ -239,13 +257,13 @@ export function sweepFade(beat: number): number {
   return Math.min(1, segAt(beat).x / SWEEP_FADE_BEATS);
 }
 
-/** Klaxon blasts, in beats after landing. */
-const KLAXON_HITS = [0];
+/** Whale calls, in beats after landing. */
+const WHALE_CALLS = [0];
 
-/** Whether a klaxon blast starts on loop eighth `e`. */
-export function klaxonAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): boolean {
+/** Whether a whale call starts on loop eighth `e`. */
+export function whaleAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): boolean {
   const beat = wrap(e, LOOP_BEATS * 2) / 2;
-  return entryVoice(beat, zone) === "klaxon" && KLAXON_HITS.includes(segAt(beat).x);
+  return entryVoice(beat, zone) === "whale" && WHALE_CALLS.includes(segAt(beat).x);
 }
 
 /**
@@ -309,6 +327,17 @@ export function hatAt(played: number, e: number): boolean {
  * Whether the snare hits on loop eighth `e`, once `played` eighths of music have gone by since the
  * engine started: gated by the zone's groove profile and sitting on the bar backbeat.
  */
+/**
+ * Metronome: the instrument's clock, one click per beat ("tick" on each bar's downbeat, else "tock"),
+ * in worlds whose groove asks for it.
+ */
+export function metronomeAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): "tick" | "tock" | null {
+  if (!envOf(zone).groove.metronome) return null;
+  const i = wrap(e, LOOP_BEATS * 2);
+  if (i % 2 !== 0) return null;
+  return (i / 2) % 4 === 0 ? "tick" : "tock";
+}
+
 export function snareAt(
   played: number,
   e: number,
@@ -467,6 +496,11 @@ export function bassNote(
     return hnoise(0x0b55, i) > 0.48 ? { semis: hit.semis, vel: hit.vel * 0.78 } : null;
   }
   return hit;
+}
+
+/** Whether the Reese ducks under the bass on loop sixteenth `s`: on every bass note of a Reese world. */
+export function reeseDuckAt(s: number, zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4)): boolean {
+  return reeseLevel(wrap(s, LOOP_SIXTEENTHS) / 4, zone) !== null && bassNote(s, zone) !== null;
 }
 
 /** Bass pitch: the world's root an octave above the drone, `semis` up from it. */

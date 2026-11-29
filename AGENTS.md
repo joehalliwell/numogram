@@ -37,11 +37,13 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Toggles live in the `Tab` debug pane; app defaults are in `DEFAULTS`. Mid-loop gain flicker
   (`FLICKER`) defaults **OFF**; audio (`M` toggles, `?audio=0`), full insight and white flashes (`FLASH`, `?flash=0` to disable)
   default **ON**. `BloomScene` itself defaults `whiteFlash` off (tests rely on it).
-- **HUD is constant:** the beat counter, zone-path log and `kf` crosshair (`isHud`, tracker) never
+- **HUD is constant:** the beat counter, the event log and the `kf` crosshair (`isHud`, tracker) never
   drop out with the analysis (no lock gate, no text gate); a test sweeps the loop for it. The beat
-  count and zone path only draw with `LOG` on (`DEFAULTS.log`, off); the scene still emits them.
+  count and event log draw with `LOG` on (`DEFAULTS.log`, off; `L` toggles); the scene still emits the count.
 - **Active zone:** outside startup exactly one zone anchor is `active` every frame and its reticle is
-  always shown (even with the overlay unlocked); a full-loop test enforces it.
+  always shown (even with the overlay unlocked); a full-loop test enforces it. The one exception: a
+  world blind to the `analysis` (`ZoneEnv.blind`, zone 0) draws only its own reticle (`frame.sees`), so
+  after the handover the next zone's active reticle is hidden there (the anchor stays active).
 - **Photosensitivity:** `FLASH` (`BloomScene.whiteFlash`) gates every 1-frame white frame (cold boot,
   shock relock, dive landing). With it off, `signalGain` must never reach the white rail, even
   with `FLICKER` on; a test sweeps the whole loop to enforce it. Keep any new bright effect under it.
@@ -51,7 +53,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - **Insight:** the overlay's model grows per segment (`INSIGHT_STAGES`: detect → topology with one
   wrong `hypothesis` chord summing to 10 → lore). Tests about lore or edges themselves set
   `scene.insightStages = [2, 2, 2]`; staging is tested in `insight.test.ts`.
-- **Tracker internals:** the overlay draws the Kalman estimate (fixed-size crosshair, lead, trail)
+- **Tracker internals:** the overlay draws the Kalman estimate (fixed-size crosshair pinned to the
+  viewport centre, never perturbed by the camera; lead and trail relative to it)
   and the roll servo (`frame.roll`: horizon + square-up target) with 1px `fillRect`s/dots only. The
   `kf` readout is `residual` (observed innovation RMS), never `sigma`: the covariance converges to a
   data-independent constant. Clear the trail on every `kalmanReset` or tracker reset.
@@ -73,8 +76,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - **Audio buses (`VOICE_BUS`):** the zone's own (diegetic) voices go through the world's FX chain;
   the non-diegetic score (drone, kick, hat, snare, bass) goes through its own chain, coloured per
   zone by `ZoneEnv.score` (the world's acoustic by default), never the world's chain itself;
-  machinery is dry plus the low-passed machinery reverb. The lab (the zone motif and
-  the servo motors) is outside the worlds: straight to the master gain, no FX at all.
+  machinery is dry plus the low-passed machinery reverb. The lab (the zone motif,
+  the servo motors, and the metronome where a world's groove asks for it) is outside the worlds:
+  straight to the master gain, no FX at all.
 - **The one deliberate exception — observation:** the overlay's drawn reticles (`renderOverlay`'s
   return, one frame late, `observationWeights` → anchor `.w`) collapse the swarm's superposition. It
   touches only where particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or

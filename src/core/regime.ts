@@ -1,7 +1,7 @@
 /** World materials (from the zone each world lands in), crossfaded across each dive so the loop stays continuous. */
 import { frac } from "./anim";
 
-import { LOOP_BEATS, REGIME_SETTLE_BEATS, SEG_BEATS, SEG_BOUNDS, DIVE_BEATS, envOf } from "../config";
+import { LOOP_BEATS, REGIME_SETTLE_BEATS, SEG_BEATS, SEG_BOUNDS, DIVE_BEATS, SNOW_RELEASE_BEATS, envOf } from "../config";
 import { ROUTE } from "./droste";
 import type { Regime } from "./types";
 
@@ -23,6 +23,8 @@ function mix(a: Regime, b: Regime, w: number): Regime {
     shot: a.shot + (b.shot - a.shot) * w,
     sprouts: a.sprouts + (b.sprouts - a.sprouts) * w,
     pump: a.pump + (b.pump - a.pump) * w,
+    snow: a.snow + (b.snow - a.snow) * w,
+    close: a.close + (b.close - a.close) * w,
   };
 }
 
@@ -41,11 +43,18 @@ export function regimeAt(t: number, zoneOf: (seg: number) => number = loreZone):
   const start = SEG_BOUNDS[s] * LOOP_BEATS;
   const end = SEG_BOUNDS[s + 1] * LOOP_BEATS;
   const win = DIVE_BEATS + REGIME_SETTLE_BEATS;
+  const straight = (seg: number) => envOf(zoneOf((seg + n) % n)).straight === true;
+  // Snow keeps its own window: it holds through the dive and changes just after landing, so no light
+  // leaks in during a dive; out of a straight exit it is gone on the cut, so the next world lands lit
+  const snow =
+    b - start < SNOW_RELEASE_BEATS && !straight(s - 1)
+      ? R(s - 1).snow + (R(s).snow - R(s - 1).snow) * smooth((b - start) / SNOW_RELEASE_BEATS)
+      : R(s).snow;
+  let r = R(s);
   if (b - start < REGIME_SETTLE_BEATS) {
-    return mix(R(s - 1), R(s), smooth((b - start + DIVE_BEATS) / win));
+    r = mix(R(s - 1), R(s), smooth((b - start + DIVE_BEATS) / win));
+  } else if (end - b < DIVE_BEATS) {
+    r = mix(R(s), R(s + 1), smooth((b - end + DIVE_BEATS) / win));
   }
-  if (end - b < DIVE_BEATS) {
-    return mix(R(s), R(s + 1), smooth((b - end + DIVE_BEATS) / win));
-  }
-  return R(s);
+  return { ...r, snow };
 }

@@ -11,7 +11,11 @@ import { ROUTE } from "./droste";
 import { SYZYGIES, ZONES, current } from "./model";
 import { hopKind } from "./rites";
 
-export type ZoneStrategy = (landed: number, world: number) => number;
+/** Next zone for `world`, from where it `landed` and the zones landed in so far (`history`, oldest first). */
+export type ZoneStrategy = ((landed: number, world: number, history: readonly number[]) => number) & {
+  /** A planner's destination for a history (its ultimate target), if it has one. */
+  readonly target?: (history: readonly number[]) => number;
+};
 
 /** The lore's next zone from `zone`: the current of its syzygy (Warp and Plex loop on themselves). */
 export function loreNext(zone: number): number {
@@ -31,13 +35,48 @@ export function linkedZones(zone: number): readonly number[] {
   return nbrs;
 }
 
-/** Deterministic pseudo-random next linked zone (syzygy, current or gate), seeded via hnoise. */
-export function linkedNext(seed: number): ZoneStrategy {
-  return (landed: number, world: number) => {
-    const nbrs = linkedZones(landed);
-    const pick = Math.min(nbrs.length - 1, Math.floor(hnoise(seed, 0x501e, world) * nbrs.length));
-    return nbrs[pick];
-  };
+// Shortest numogram path lengths between zones, over the links (syzygy, current or gate, either way)
+const DIST: readonly (readonly number[])[] = ZONES.map((a) => {
+  const d = ZONES.map(() => Infinity);
+  d[a] = 0;
+  const queue = [a];
+  while (queue.length) {
+    const x = queue.shift()!;
+    for (const y of LINKED[x]) if (d[y] === Infinity) (d[y] = d[x] + 1), queue.push(y);
+  }
+  return d;
+});
+
+/** Number of numogram links on the shortest path from zone `a` to zone `b`. */
+export function zoneDistance(a: number, b: number): number {
+  return DIST[a][b];
+}
+
+/** The journey's target: a least-visited zone (in `history`) other than the current one; ties by `hnoise`. */
+export function novelTarget(history: readonly number[], seed: number): number {
+  const here = history[history.length - 1];
+  const count = ZONES.map((z) => history.filter((h) => h === z).length);
+  const min = Math.min(...ZONES.filter((z) => z !== here).map((z) => count[z]));
+  // Ties keyed by the visit level, so the target holds for the whole journey to it
+  const rank = (z: number) => hnoise(seed, 0x7a26, z, min);
+  return ZONES.filter((z) => z !== here && count[z] === min).sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/** One link along a shortest numogram path from `from` towards `to`; ties by `hnoise`. */
+export function pathStep(from: number, to: number, seed: number): number {
+  const rank = (y: number) => hnoise(seed, 0x9a74, from, to, y);
+  return LINKED[from].filter((y) => DIST[y][to] === DIST[from][to] - 1).sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/**
+ * Journeys: head for the least-visited zone (`novelTarget`) one link at a time (`pathStep`), and on
+ * arrival pick the next. A pure function of the history, so a pick simply becomes part of it.
+ */
+export function journeyNext(seed: number): ZoneStrategy {
+  return Object.assign(
+    (landed: number, _world: number, history: readonly number[]) => pathStep(landed, novelTarget(history, seed), seed),
+    { target: (history: readonly number[]) => novelTarget(history, seed) },
+  );
 }
 
 /**
@@ -71,6 +110,14 @@ export class Itinerary {
     this.dest.length = Math.min(this.dest.length, start);
   }
 
+  /** The planner's destination while world `w` plays (null if the strategy has none). */
+  destination(w: number): number | null {
+    const target = this.strategy.target;
+    if (!target) return null;
+    if (w > 0) this.to(w - 1);
+    return target([this.origin, ...this.dest.slice(0, Math.max(0, w))]);
+  }
+
   /** Zone world `w` lands in. */
   from(w: number): number {
     return w <= 0 ? this.origin : this.to(w - 1);
@@ -81,7 +128,7 @@ export class Itinerary {
     if (w < 0) return this.origin;
     for (let i = this.dest.length; i <= w; i++) {
       const landed = i === 0 ? this.origin : this.dest[i - 1];
-      this.dest.push(this.picks.get(i) ?? this.strategy(landed, i));
+      this.dest.push(this.picks.get(i) ?? this.strategy(landed, i, [this.origin, ...this.dest]));
     }
     return this.dest[w];
   }
@@ -104,5 +151,29 @@ export class Itinerary {
   /** Whether world `w` was steered (rather than following the lore). */
   picked(w: number): boolean {
     return this.picks.has(w);
+  }
+}
+
+/**
+ * The user's next-zone selection: it always takes precedence. A pick waits for the next open pick
+ * window (one made during a landing or a dive steers the first world whose window opens), and a newer
+ * pick always replaces an older one, queued or already applied.
+ */
+export class Steering {
+  private pending: number | null = null;
+
+  request(zone: number): void {
+    this.pending = zone;
+  }
+
+  /** Apply the pending pick to world `w` (segment `seg`, `x` beats after landing) if its window is open. */
+  apply(itinerary: Itinerary, w: number, seg: number, x: number): number | null {
+    if (this.pending === null) return null;
+    const win = pickWindow(seg);
+    if (x < win.from || x >= win.until) return null;
+    const zone = this.pending;
+    this.pending = null;
+    itinerary.pick(w, zone, x);
+    return zone;
   }
 }

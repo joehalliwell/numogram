@@ -15,6 +15,7 @@ export interface DebugPanelState {
   gatesOpen: boolean;
   insightFull: boolean;
   log: boolean;
+  mono: boolean;
   quantum: boolean;
   exportRes: "viewport" | "720p" | "1080p" | "1440p";
 }
@@ -25,6 +26,7 @@ export interface DebugPanelCallbacks {
   onToggleGainFlicker(): boolean;
   onToggleInsight(): boolean;
   onToggleLog(): boolean;
+  onToggleMono(): boolean;
   onToggleQuantum(): boolean;
   onToggleWhiteFlash(): boolean;
   onToggleGates(): boolean;
@@ -54,6 +56,7 @@ export class DebugPanel {
   private readonly btnFlicker: HTMLButtonElement;
   private readonly btnInsight: HTMLButtonElement;
   private readonly btnLog: HTMLButtonElement;
+  private readonly btnMono: HTMLButtonElement;
   private readonly btnQuantum: HTMLButtonElement;
   private readonly btnFlash: HTMLButtonElement;
   private readonly btnGates: HTMLButtonElement;
@@ -154,6 +157,10 @@ export class DebugPanel {
         <button id="dbg-log" class="dbg-btn" type="button">${initial.log ? "ON" : "OFF"}</button>
       </div>
       <div class="dbg-row">
+        <label>MONO</label>
+        <button id="dbg-mono" class="dbg-btn" type="button">${initial.mono ? "ON" : "OFF"}</button>
+      </div>
+      <div class="dbg-row">
         <label>FLASH</label>
         <button id="dbg-flash" class="dbg-btn" type="button">${initial.whiteFlash ? "ON" : "OFF"}</button>
       </div>
@@ -190,6 +197,7 @@ export class DebugPanel {
     this.btnFlicker = root.querySelector("#dbg-flicker")!;
     this.btnInsight = root.querySelector("#dbg-insight")!;
     this.btnLog = root.querySelector("#dbg-log")!;
+    this.btnMono = root.querySelector("#dbg-mono")!;
     this.btnQuantum = root.querySelector("#dbg-quantum")!;
     this.btnFlash = root.querySelector("#dbg-flash")!;
     this.btnGates = root.querySelector("#dbg-gates")!;
@@ -225,6 +233,9 @@ export class DebugPanel {
     });
     this.btnQuantum.addEventListener("click", () => {
       this.btnQuantum.textContent = this.cb.onToggleQuantum() ? "ON" : "OFF";
+    });
+    this.btnMono.addEventListener("click", () => {
+      this.btnMono.textContent = this.cb.onToggleMono() ? "ON" : "OFF";
     });
     this.btnLog.addEventListener("click", () => {
       this.btnLog.textContent = this.cb.onToggleLog() ? "ON" : "OFF";
@@ -312,6 +323,11 @@ export class DebugPanel {
 
   setPaused(paused: boolean): void {
     this.btnRun.textContent = paused ? "RUN" : "HOLD";
+  }
+
+  /** Reflect the log's state (toggled elsewhere, e.g. the L key) on its button. */
+  setLog(on: boolean): void {
+    this.btnLog.textContent = on ? "ON" : "OFF";
   }
 
   setAudioActive(active: boolean): void {

@@ -29,6 +29,9 @@ import {
   TEXT_STROKE_PX,
   RITE_DOT_PX,
   TRACKER_TRAIL_STRIDE,
+  TEXT_SIZE,
+  HUD_BASELINE_Y,
+  LOG_LINE_SPACING,
 } from "../config";
 
 const T_LABEL = TEXT_MEDIUM;
@@ -319,7 +322,7 @@ function drawTracker(ctx: CanvasRenderingContext2D, h: number, g: TrackerGeometr
 
 /** Instrument HUD text (beat counter, zone path): drawn every frame, whatever the analysis' lock. */
 export function isHud(op: TextOp): boolean {
-  return op.role === "counter" || op.role === "timeloop";
+  return op.role === "counter";
 }
 
 /** Current-frame anchors joined with the (async, possibly older) live telemetry counts. */
@@ -438,6 +441,7 @@ export function renderOverlay(
   clear = true,
   tracker: TrackerGeometry | null = null,
   log = false,
+  logLines: readonly string[] = [],
 ): ZoneAnchor[] {
   // The anchors whose reticles get drawn: what the detector is observing this frame
   const observed: ZoneAnchor[] = [];
@@ -447,11 +451,22 @@ export function renderOverlay(
   const h = height;
   const aspect = width / height;
   const k = frame.frameIdx;
-  const zonesNow = currentZones(frame, telemetry);
+  // A blind world draws only the zones it sees: not even the next zone's (active) reticle
+  const sees = frame.sees;
+  const zonesNow = currentZones(frame, telemetry).filter((zm) => !sees || sees.includes(zm.anchor.zone));
+  const insight = sees ? Math.min(1, frame.insight) : frame.insight; // no reticle lore when blind
 
   // The instrument's HUD never drops out with the analysis
   for (const op of frame.texts) {
     if (log && isHud(op)) drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.anchor, op.halo);
+  }
+  // The log's event lines, stacked up from just above the beat counter
+  if (log) {
+    const size = TEXT_SIZE.counter; // the log's size, shared with the beat counter
+    logLines.forEach((line, i) => {
+      const y = HUD_BASELINE_Y - (logLines.length - i) * size * LOG_LINE_SPACING;
+      drawText(ctx, h, line, 0.04, y, size, 1, "left", true);
+    });
   }
   if (tracker) drawTracker(ctx, h, tracker);
 
@@ -466,7 +481,7 @@ export function renderOverlay(
         frame.signalGain,
         false,
       )) {
-        drawReticle(ctx, h, item, false, frame.insight);
+        drawReticle(ctx, h, item, false, insight);
         observed.push(item.anchor);
       }
     }
@@ -504,13 +519,13 @@ export function renderOverlay(
       k,
       frame.signalGain,
     )) {
-      drawReticle(ctx, h, item, true, frame.insight);
+      drawReticle(ctx, h, item, true, insight);
       observed.push(item.anchor);
     }
 
     // Spurious sprout detections
     const k3 = Math.floor(k / 3);
-    for (let j = 0; j < frame.sproutAnchors.length; j++) {
+    for (let j = 0; !sees && j < frame.sproutAnchors.length; j++) {
       const sp = frame.sproutAnchors[j];
       if (hnoise(seed, 77, j, k3) < 0.06 && sp.r < 0.2 && sp.alpha >= 0.5) {
         const conf = 0.15 + 0.4 * hnoise(seed, 78, j, k3);

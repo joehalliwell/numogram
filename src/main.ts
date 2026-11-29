@@ -6,12 +6,13 @@ import {
   KalmanTracker2D,
 } from "./core/bloom";
 import { defaultParticles } from "./core/cpuSwarm";
-import type { ShadeMode, SwarmConfig, SwarmTelemetry, TransportKind } from "./core/types";
+import type { SceneFrame, ShadeMode, SwarmConfig, SwarmTelemetry, TransportKind } from "./core/types";
 import { exportStillPng, exportVideoMp4 } from "./export/exporter";
 import { type GpuContext, initWebGpu } from "./gpu/context";
 import { WebGpuSceneRenderer } from "./gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
-import { overlayLocked } from "./overlay/glitch";
+import { InstrumentLog } from "./overlay/log";
+import { setHersheyMono } from "./overlay/hersheyText";
 import { renderOverlay } from "./overlay/overlayRenderer";
 import { TrackerTrail, trackerGeometry } from "./overlay/tracker";
 import { observationWeights } from "./overlay/observe";
@@ -32,7 +33,7 @@ import {
   FPS,
 } from "./config";
 import { TelemetryLink, telemetryLost } from "./core/dropout";
-import { Itinerary, linkedNext, loreNext, pickWindow } from "./core/itinerary";
+import { Itinerary, Steering, journeyNext, loreNext } from "./core/itinerary";
 
 const STEP_MS = 1000 / FPS;
 const TOTAL_LOOP_FRAMES = FPS * LOOP_SECONDS;
@@ -73,7 +74,6 @@ declare global {
 async function main(): Promise<void> {
   const gpuCanvas = document.getElementById("gpu-canvas") as HTMLCanvasElement;
   const overlayCanvas = document.getElementById("overlay-canvas") as HTMLCanvasElement;
-  const aboutLink = document.getElementById("about-link") as HTMLAnchorElement | null;
   const overlayCtx = overlayCanvas.getContext("2d");
   if (!gpuCanvas || !overlayCanvas || !overlayCtx) {
     showFatal("NUMOGRAM // CANVAS INIT FAILED");
@@ -114,6 +114,8 @@ async function main(): Promise<void> {
   const startDefaults = resolveStartOptions(params);
   const initialFlicker = flag("flicker", DEFAULTS.flicker);
   const initialLog = flag("log", DEFAULTS.log);
+  let mono = flag("mono", DEFAULTS.mono);
+  setHersheyMono(mono);
   const initialQuantum = flag("quantum", DEFAULTS.quantum);
   const initialInsightFull = params.has("insight") ? params.get("insight") === "full" : DEFAULTS.insightFull;
 
@@ -226,7 +228,7 @@ async function main(): Promise<void> {
 
   const audio = new TechnoEngine();
 
-  // The itinerary: linked numogram edges with gates open, primary currents only when closed; user picks always override.
+  // The itinerary: journeys to the least-visited zone with gates open, primary currents only when closed; user picks always override.
   // Shared by the scene and the audio so both play the same world. A fresh one on seek / reseed.
   const currentWorldIdx = (): number => {
     const t = (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES;
@@ -235,7 +237,7 @@ async function main(): Promise<void> {
     while (seg > 0 && beat < SEG_BOUNDS[seg] * LOOP_BEATS) seg--;
     return Math.max(0, loopCount) * SEG_BEATS.length + seg;
   };
-  const nextZoneStrategy = () => (gatesOpen ? linkedNext(itinerarySeed) : loreNext);
+  const nextZoneStrategy = () => (gatesOpen ? journeyNext(itinerarySeed) : loreNext);
   let itinerary = new Itinerary(undefined, nextZoneStrategy());
   const resetItinerary = () => {
     itinerary = new Itinerary(undefined, nextZoneStrategy());
@@ -244,18 +246,26 @@ async function main(): Promise<void> {
   };
   resetItinerary();
 
-  /** Steer the current world into `zone`, if its pick window is open (blocked through transitions). */
-  const tryPick = (zone: number): boolean => {
+  // The instrument's log, read off consecutive frames
+  const instrumentLog = new InstrumentLog();
+  let logPrev: SceneFrame | null = null;
+
+  // The user's next-zone selection always wins: queued until a pick window opens, latest pick kept
+  const steering = new Steering();
+  const applySteering = (): void => {
     const t = (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES;
     const beat = t * LOOP_BEATS;
     let seg = SEG_BEATS.length - 1;
     while (seg > 0 && beat < SEG_BOUNDS[seg] * LOOP_BEATS) seg--;
     const x = beat - SEG_BOUNDS[seg] * LOOP_BEATS;
-    const win = pickWindow(seg);
-    if (x < win.from || x >= win.until) return false;
-    itinerary.pick(Math.max(0, loopCount) * SEG_BEATS.length + seg, zone, x);
+    const w = Math.max(0, loopCount) * SEG_BEATS.length + seg;
+    steering.apply(itinerary, w, seg, x);
+  };
+  /** Steer the next dive into `zone`: lands at once if the pick window is open, else as soon as one opens. */
+  const tryPick = (zone: number): void => {
+    steering.request(zone);
     audio.announce(zone);
-    return true;
+    applySteering();
   };
 
   // 0-9 -> steer the next dive into that zone
@@ -296,6 +306,7 @@ async function main(): Promise<void> {
         insightFull,
         log,
         quantum,
+        mono,
         exportRes: "viewport",
       },
       {
@@ -317,6 +328,11 @@ async function main(): Promise<void> {
           log = !log;
           return log;
         },
+        onToggleMono: () => {
+          mono = !mono;
+          setHersheyMono(mono);
+          return mono;
+        },
         onToggleInsight: () => {
           insightFull = !insightFull;
           scene.insightStages = insightFull ? [2, 2, 2] : INSIGHT_STAGES;
@@ -336,6 +352,8 @@ async function main(): Promise<void> {
         },
         onSeek: (t) => {
           frameIdx = Math.floor(frac(t) * TOTAL_LOOP_FRAMES);
+          instrumentLog.clear();
+          logPrev = null;
           resetItinerary();
           liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
           liveTrail.clear();
@@ -499,25 +517,23 @@ async function main(): Promise<void> {
     if (e.key === "m" || e.key === "M") {
       void audio.toggle(currentLoopSec()).then((on) => panelRef?.setAudioActive(on));
     }
+    if (e.key === "l" || e.key === "L") {
+      log = !log;
+      panelRef?.setLog(log);
+    }
   });
 
-  // Click anywhere on the canvas -> mechanical rig shock ("door slam" hitting the isolation chamber)
+  // Click a zone on the canvas -> steer there (clicking elsewhere does nothing: no chamber shock)
   gpuCanvas.addEventListener("pointerdown", (ev) => {
     if (!started) return;
     const rect = gpuCanvas.getBoundingClientRect();
-    const nx = rect.width > 0 ? (ev.clientX - rect.left) / rect.width : 0.5;
-    const ny = rect.height > 0 ? (ev.clientY - rect.top) / rect.height : 0.5;
-    // On a zone (anchors are in viewport-height units): steer there, or nothing while blocked
+    // Anchors are in viewport-height units
     const hx = rect.height > 0 ? (ev.clientX - rect.left) / rect.height : 0;
     const hy = rect.height > 0 ? (ev.clientY - rect.top) / rect.height : 0;
     const hit = lastZoneAnchors
       .filter((a) => !a.diveTarget && a.alpha > 0.05 && Math.hypot(a.x - hx, a.y - hy) <= Math.max(a.r, 0.03) * 1.2)
       .sort((a, b) => Math.hypot(a.x - hx, a.y - hy) - Math.hypot(b.x - hx, b.y - hy))[0];
-    if (hit) {
-      tryPick(hit.zone);
-      return;
-    }
-    triggerChamberShock(nx, ny);
+    if (hit) tryPick(hit.zone);
   });
 
   // Device shake (mobile accelerometer) -> same chamber shock & signal re-lock
@@ -573,6 +589,7 @@ async function main(): Promise<void> {
     const aspect = width / height;
 
     // Async Kalman step: update ONLY when a fresh GPU centroid packet arrives, predict smoothly in between
+    if (!paused) applySteering(); // a queued pick lands as soon as its window opens
     const linkLost = telemetryLost((frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES, scene.seed);
     const link = lastTelemetry ? telemetryLink.receive(lastTelemetry, linkLost) : null;
     const measured = link?.packet.centroid;
@@ -622,6 +639,8 @@ async function main(): Promise<void> {
       sceneRenderer.encode(enc, scene, lastFrame);
       swarm.encodeStep(enc, t, k, FPS, lastFrame.zoneAnchors, {
         regime: lastFrame.regime,
+        defocus: lastFrame.defocus,
+        snowGround: lastFrame.snowGround,
         quantum,
         observation: observationWeights(lastFrame.zoneAnchors, observed),
         allowLose: !paused && !lastFrame.inBoot,
@@ -666,7 +685,11 @@ async function main(): Promise<void> {
       : null;
     // Through a stall the detector reads the last packet that got through
     const shownTelemetry = linkLost && link ? link.packet : telemetry;
-    observed = renderOverlay(overlayCtx, width, height, lastFrame, shownTelemetry, config.seed, true, trackerGeom, log);
+    if (!paused) {
+      instrumentLog.step(logPrev, lastFrame, scene.seed);
+      logPrev = lastFrame;
+    }
+    observed = renderOverlay(overlayCtx, width, height, lastFrame, shownTelemetry, config.seed, true, trackerGeom, log, instrumentLog.lines());
     audio.updateSync(
       lastFrame.t * LOOP_SECONDS,
       paused,
@@ -685,13 +708,6 @@ async function main(): Promise<void> {
       y: tracking ? measured![1] - trackedCentroid![1] : 0,
       tracking,
     });
-    if (aboutLink) {
-      const txt = overlayLocked(lastFrame) ? lastFrame.timeloopText : null;
-      if (aboutLink.textContent !== (txt ?? "")) {
-        aboutLink.textContent = txt ?? "";
-      }
-      aboutLink.style.pointerEvents = txt ? "auto" : "none";
-    }
 
     const elapsed = performance.now() - tStart;
     smoothFrameMs = smoothFrameMs === 0 ? elapsed : smoothFrameMs * 0.9 + elapsed * 0.1;

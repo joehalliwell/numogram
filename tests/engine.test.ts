@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { TechnoEngine } from "../src/audio/technoEngine";
 import { Itinerary } from "../src/core/itinerary";
-import { LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ } from "../src/config";
+import { zoneWhere } from "./zoneFlags";
+import { deathLevel } from "../src/core/death";
+
+const STRAIGHT = zoneWhere((e) => e.straight === true);
+const SNOW = zoneWhere((e) => e.regime.snow > 0);
+import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS } from "../src/config";
+
+const EIGHTH = 30 / BPM;
 
 /**
  * A strict stand-in for Web Audio: every call the engine makes is checked the way a browser checks it
@@ -219,6 +226,147 @@ describe("audio engine against a strict Web Audio stand-in", () => {
       engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, Math.floor(t / LOOP_SECONDS));
     }
     engine.dispose();
+  });
+
+  it.skipIf(STRAIGHT === undefined)("a straight exit is silent machinery: no landing ker-chunk drags through its death", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    const itin = new Itinerary();
+    itin.pick(0, STRAIGHT!, 10); // world 1 is a straight-exit world; it leaves (unsteered) at world 2's landing
+    engine.setItinerary(itin);
+    engine.setMuted(false);
+    const landings: number[] = [];
+    const eng = engine as unknown as { triggerKerchunk: (a: number, b: number) => void; stepIdx: number };
+    const orig = eng.triggerKerchunk.bind(engine);
+    eng.triggerKerchunk = (a: number, b: number) => {
+      landings.push((eng.stepIdx + KERCHUNK_DRAG_EIGHTHS) / 2);
+      orig(a, b);
+    };
+    expect(await engine.start(0)).toBe(true);
+    for (let t = 0; t < LOOP_SECONDS; t += 0.02) {
+      fake.currentTime = t;
+      tick!();
+      engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, 0);
+    }
+    engine.dispose();
+    const landingBeat = (s: number) => SEG_BEATS.slice(0, s).reduce((a, b) => a + b, 0);
+    expect(landings).toContain(landingBeat(1)); // an ordinary landing still drags its machinery
+    expect(landings).not.toContain(landingBeat(2)); // the cut out of the straight world does not
+  });
+
+  it.skipIf(SNOW === undefined)("smashes on a landing out of a snow world (its swell SMASH_SWELL_EIGHTHS early), and on no other", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    const itin = new Itinerary();
+    itin.pick(0, SNOW!, 10); // world 1 is a snow world; it leaves (unsteered) at world 2's landing
+    engine.setItinerary(itin);
+    engine.setMuted(false);
+    const smashes: number[] = [];
+    const eng = engine as unknown as { triggerSmash: (t: number, land: number, w: number) => void; stepIdx: number };
+    const orig = eng.triggerSmash.bind(engine);
+    eng.triggerSmash = (t: number, land: number, w: number) => {
+      expect(land - t).toBeCloseTo(SMASH_SWELL_EIGHTHS * EIGHTH, 9); // swells for SMASH_SWELL_EIGHTHS, hits on the landing
+      smashes.push((eng.stepIdx + SMASH_SWELL_EIGHTHS) / 2); // the beat it hits on
+      orig(t, land, w);
+    };
+    const dips: [number, number][] = [];
+    const lands: number[] = [];
+    const engD = engine as unknown as { triggerDip: (start: number, land: number) => void };
+    const origDip = engD.triggerDip.bind(engine);
+    engD.triggerDip = (start: number, land: number) => {
+      dips.push([start, land]);
+      origDip(start, land);
+    };
+    const origSmash = eng.triggerSmash;
+    eng.triggerSmash = (t: number, land: number, w: number) => {
+      lands.push(land);
+      origSmash(t, land, w);
+    };
+    expect(await engine.start(0)).toBe(true);
+    for (let t = 0; t < LOOP_SECONDS; t += 0.02) {
+      fake.currentTime = t;
+      tick!();
+      engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, 0);
+    }
+    engine.dispose();
+    const landingBeat = (s: number) => SEG_BEATS.slice(0, s).reduce((a, b) => a + b, 0);
+    expect(smashes).toEqual([landingBeat(2)]);
+    // one dip per smash, SMASH_DIP_EIGHTHS long, ending on the landing
+    expect(dips).toHaveLength(1);
+    expect(dips[0][1]).toBeCloseTo(lands[0], 9);
+    expect(dips[0][1] - dips[0][0]).toBeCloseTo(SMASH_DIP_EIGHTHS * EIGHTH, 9);
+  });
+
+  it.skipIf(STRAIGHT === undefined)("the dying world's sound tapers with its death, DEATH_AUDIO_LAG_BEATS behind the picture; every other world stays at full", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    const itin = new Itinerary();
+    itin.pick(0, STRAIGHT!, 10); // world 1 is a straight-exit world
+    engine.setItinerary(itin);
+    engine.setMuted(false);
+    const levels: [number, number][] = [];
+    const eng = engine as unknown as { duckWorld: (t: number, l: number, cut: boolean) => void; stepIdx: number };
+    const orig = eng.duckWorld.bind(engine);
+    eng.duckWorld = (t: number, l: number, cut: boolean) => {
+      levels.push([eng.stepIdx / 2, l]);
+      orig(t, l, cut);
+    };
+    expect(await engine.start(0)).toBe(true);
+    for (let t = 0; t < LOOP_SECONDS; t += 0.02) {
+      fake.currentTime = t;
+      tick!();
+      engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, 0);
+    }
+    engine.dispose();
+    const cut = SEG_BEATS[0] + SEG_BEATS[1];
+    for (const [beat, l] of levels) {
+      const inDying = beat >= SEG_BEATS[0] && beat < cut;
+      const want = inDying ? DEATH_AUDIO_FLOOR + (1 - DEATH_AUDIO_FLOOR) * deathLevel(cut - beat + DEATH_AUDIO_LAG_BEATS) : 1;
+      expect(l).toBeCloseTo(want, 9);
+    }
+    expect(levels.length).toBeGreaterThan(0);
   });
 
   it("pulls up the music (score) bus gain & LPF with swarm gain without ducking masterFilter", async () => {

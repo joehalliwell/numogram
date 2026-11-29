@@ -24,7 +24,7 @@ export type XfOp =
     };
 
 export type TextAnchor = "left" | "middle" | "centre" | "right";
-export const TEXT_ROLES = ["zone", "gate", "demon", "mesh", "epithet", "region", "counter", "timeloop"] as const;
+export const TEXT_ROLES = ["zone", "gate", "demon", "mesh", "epithet", "region", "counter"] as const;
 export type TextRole = (typeof TEXT_ROLES)[number];
 
 export interface TextOp {
@@ -154,6 +154,10 @@ export interface Regime {
   readonly shot: number;
   /** Background non-crisis sprout abundance multiplier (0 = barren, higher = denser). */
   readonly sprouts: number;
+  /** Black snow: 0 = particles emit light, 1 = they absorb it from a grey ground. */
+  readonly snow: number;
+  /** Camera closeness: scene zoom multiplier (higher = the walls press in). */
+  readonly close: number;
   /** Kick-pump visual gain and swarm perturbation intensity multiplier (0 = calm, higher = harder thump). */
   readonly pump: number;
 }
@@ -189,6 +193,10 @@ export interface GrooveProfile {
   readonly micro: null | { readonly cycle: number; readonly kind: "rim" | "clave" | "tom" };
   /** Whether the sparse dark dub stab plays in this zone. */
   readonly chord: boolean;
+  /** Whether the instrument's metronome (tick on each bar's downbeat, tock on the rest) keeps the beat here. */
+  readonly metronome?: boolean;
+  /** Scales the whole bass envelope (note length, release, filter pluck): below 1 = tighter, more clipped. */
+  readonly bassGate?: number;
 }
 
 /** A zone's environment: what the world entered through it is made of and sounds like. */
@@ -203,10 +211,17 @@ export interface ZoneEnv {
   readonly voice?: EntryVoice;
   /** How the zone colours the non-diegetic rhythm track (its own FX chain); the world's acoustic if absent. */
   readonly score?: Acoustic;
+  /**
+   * What the analysis cannot read in this world: gate labels, rite traces, or (`analysis`) everything
+   * but its own current and its own reticle (not even the next zone's active reticle).
+   */
+  readonly blind?: readonly ("gates" | "rites" | "analysis")[];
+  /** Its exits are straight: the dive out of it does not spin. */
+  readonly straight?: boolean;
 }
 
 /** A sound that announces and inhabits the world entered through a given zone. */
-export type EntryVoice = "sweep" | "klaxon" | "arp" | "deep" | "breath" | "buzz" | "eye" | "reese" | "core" | "void";
+export type EntryVoice = "sweep" | "whale" | "arp" | "deep" | "breath" | "buzz" | "eye" | "reese" | "core" | "void";
 
 /** A world's acoustic space. */
 export interface Acoustic {
@@ -240,6 +255,10 @@ export interface SceneFrame {
   readonly bootReveal: number;
   readonly turbulence: number;
   readonly regime: Regime;
+  /** Display blur from focus hunting (Gaussian sigma, cells; 0 = sharp). */
+  readonly defocus: number;
+  /** Black snow ground level this frame (darkens into the crisis). */
+  readonly snowGround: number;
   readonly roll: RollState;
   /** Analysis insight stage (INSIGHT_STAGES): 0 detect, 1 topology, 2 lore. */
   readonly insight: number;
@@ -272,10 +291,17 @@ export interface SceneFrame {
   readonly zoneAnchors: readonly ZoneAnchor[];
   readonly sproutAnchors: readonly SproutAnchor[];
   readonly graphEdges: readonly GraphEdgeOverlay[];
-  readonly timeloopText: string | null;
   /** A crossing demon's rite, traced (screen space) up to `progress` (lore stage only). */
   readonly rite: { readonly pts: readonly Vec2[]; readonly progress: number } | null;
   readonly texts: readonly TextOp[];
+  /** The planner's destination for the current world (live itinerary with a planner; else null). */
+  readonly seek: number | null;
+  /** The zone this world dives into next (the steered target live, the lore's otherwise). */
+  readonly next: number;
+  /** The zone of the world playing (its environment: regime, acoustic, intercepts). */
+  readonly world: number;
+  /** The only zones whose reticles the analysis may draw, the active one included (null = all). */
+  readonly sees: readonly number[] | null;
 }
 
 export interface Scene {

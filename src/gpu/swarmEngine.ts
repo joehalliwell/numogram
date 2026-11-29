@@ -30,7 +30,7 @@ import {
 } from "./shaders/swarmRadixShaders";
 import stepWgsl from "./shaders/swarm_step.wgsl?raw";
 import displayWgsl from "./shaders/swarm_display.wgsl?raw";
-import { CHAMBER_OVERSCAN, KICK_SWARM_CELLS, QUANTUM_SMEAR_CELLS, QUANTUM_SHOT_PHOTONS, VISIBLE } from "../config";
+import { CHAMBER_OVERSCAN, KICK_SWARM_CELLS, QUANTUM_SMEAR_CELLS, QUANTUM_SHOT_PHOTONS, SNOW_GROUND, SNOW_INK, VISIBLE } from "../config";
 
 const TELEMETRY_U32 = 80;
 const TELEMETRY_BYTES = TELEMETRY_U32 * 4;
@@ -219,7 +219,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     this.pairUniBuf = mkBuf(16, U_DST);
     device.queue.writeBuffer(this.pairUniBuf, 0, new Uint32Array([particleCount, 0, 0, 0]));
     this.stepUniBuf = mkBuf(160, U_DST);
-    this.displayUniBuf = mkBuf(64, U_DST);
+    this.displayUniBuf = mkBuf(80, U_DST);
     device.queue.writeBuffer(this.displayUniBuf, 0, new Float32Array(12));
 
     this.radixUniBufsIdle = Array.from({ length: 6 }, (_, pass) => {
@@ -544,6 +544,10 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       observation?: readonly number[];
       /** Kick-locked swarm perturbation impulse on kick onset frames (0..1). */
       kickImpulse?: number;
+      /** Display blur from focus hunting (Gaussian sigma, cells). */
+      defocus?: number;
+      /** Black snow ground level (darkens into the crisis). */
+      snowGround?: number;
     },
   ): void {
     const allowLose = options?.allowLose ?? true;
@@ -660,7 +664,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       tx: 0,
       ty: 0,
     };
-    const dispAb = new ArrayBuffer(64);
+    const dispAb = new ArrayBuffer(80);
     const dispU32 = new Uint32Array(dispAb);
     const dispF32 = new Float32Array(dispAb);
     dispU32[0] = this.gridWidth;
@@ -677,6 +681,11 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     dispF32[11] = OVERSCAN;
     dispF32[12] = options?.quantum ? QUANTUM_SHOT_PHOTONS * (options?.regime?.shot ?? 1.0) : 0;
     dispU32[13] = frameIdx >>> 0;
+    // Optics: focus-hunt blur and black snow (display-only)
+    dispF32[16] = options?.defocus ?? 0;
+    dispF32[17] = options?.regime?.snow ?? 0;
+    dispF32[18] = options?.snowGround ?? SNOW_GROUND;
+    dispF32[19] = SNOW_INK;
     this.device.queue.writeBuffer(this.displayUniBuf, 0, dispAb);
 
     const toGridY = (chY: number) => ((chY - 0.5) / OVERSCAN + 0.5) * this.gridHeight;

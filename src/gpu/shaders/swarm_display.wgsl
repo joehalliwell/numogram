@@ -9,6 +9,7 @@ struct DisplayUniforms {
   camInv0: vec4<f32>, // m00, m01, tx, aspect
   camInv1: vec4<f32>, // m10, m11, ty, overscan
   shot: vec4<f32>,    // x = photons per unit density (0 = no shot noise), y = frame key (bitcast u32)
+  optics: vec4<f32>,  // x = focus-hunt blur sigma (cells), y = black snow (0..1), z = snow ground level, w = snow ink
 };
 
 fn hashD(a: u32, b: u32, c: u32) -> f32 {
@@ -67,6 +68,31 @@ fn vs_fullscreen(@builtin(vertex_index) vid: u32) -> VsOut {
   return out;
 }
 
+
+fn cellDensity(x: i32, y: i32) -> f32 {
+  if (x < 0 || y < 0 || x >= i32(u.w) || y >= i32(u.h)) { return 0.0; }
+  return f32(displayGrid[u32(y) * u.w + u32(x)]) / 1000.0;
+}
+
+// Blur window (cells) each side: holds 3 sigma of FOCUS_HUNT_CELLS (config.ts; focus.test.ts checks)
+const DEFOCUS_WINDOW_CELLS: i32 = 5;
+
+// Normalised Gaussian mean of the density (sigma in cells): continuous in sigma, so the hunt racks smoothly
+fn blurDensity(cx: i32, cy: i32, sigma: f32) -> f32 {
+  let r = clamp(i32(ceil(3.0 * sigma)), 1, DEFOCUS_WINDOW_CELLS);
+  let k = -0.5 / max(sigma * sigma, 1e-4);
+  var acc = 0.0;
+  var wsum = 0.0;
+  for (var dy = -r; dy <= r; dy++) {
+    for (var dx = -r; dx <= r; dx++) {
+      let w = exp(k * f32(dx * dx + dy * dy));
+      acc += w * cellDensity(cx + dx, cy + dy);
+      wsum += w;
+    }
+  }
+  return acc / max(wsum, 1e-6);
+}
+
 @fragment
 fn fs_display(in: VsOut) -> @location(0) vec4<f32> {
   let aspect = u.camInv0.w;
@@ -80,18 +106,24 @@ fn fs_display(in: VsOut) -> @location(0) vec4<f32> {
   let gy = ((chY - 0.5) / overscan + 0.5) * f32(u.h);
 
   var lvl: f32 = 0.0;
+  var snowLvl: f32 = 0.0;
   if (gx >= 0.0 && gx < f32(u.w) && gy >= 0.0 && gy < f32(u.h)) {
     let cx = u32(gx);
     let cy = u32(gy);
     let raw = displayGrid[cy * u.w + cx];
     if (u.displayMode == 1u) {
       var density = f32(raw) / 1000.0;
+      if (u.optics.x > 1e-3) {
+        density = blurDensity(i32(cx), i32(cy), u.optics.x);
+      }
       if (u.shot.x > 0.0) {
         density = shotNoise(density, u.shot.x, cy * u.w + cx, bitcast<u32>(u.shot.y));
       }
       // Crisp optical-depth density: settled/tracked particles hit bright silver-white (up to 0.88),
       // while flying trails remain delicately translucent and orange overlay still pops cleanly on top.
       lvl = 0.88 * (1.0 - exp(-2.05 * density));
+      // Black snow: particles absorb light from a grey ground instead of emitting it
+      snowLvl = u.optics.z * exp(-u.optics.w * density);
     } else {
       lvl = f32(raw & 0xFFu) / 255.0;
     }
@@ -100,6 +132,7 @@ fn fs_display(in: VsOut) -> @location(0) vec4<f32> {
   // Normal AGC overshoots (1.0..1.85) brighten particles on black;
   // preamp rail hit (g >= 2.0, peaking 3.0) saturates the entire screen to white.
   let rail = clamp(g - 2.0, 0.0, 1.0);
-  lvl = clamp(lvl * g + rail, 0.0, 1.0);
+  // Black snow (weight u.optics.y): blackout still darkens the ground, overdrive never brightens it
+  lvl = clamp(mix(lvl * g, snowLvl * min(g, 1.0), u.optics.y) + rail, 0.0, 1.0);
   return vec4<f32>(lvl, lvl, lvl, 1.0);
 }

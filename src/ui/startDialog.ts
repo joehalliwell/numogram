@@ -28,7 +28,7 @@ export const PLAY_TRIANGLE: readonly (readonly [number, number])[] = [
   [17, 36],
 ];
 
-const LABEL_PX = 18;
+const LABEL_PX = 27; // one size for every label in the dialog, title included
 const HERSHEY_ASCENT_UNITS = 22;
 const HERSHEY_DESCENT_UNITS = 7;
 
@@ -118,7 +118,7 @@ export class StartDialogController {
 }
 
 function renderHersheyLabel(text: string): string {
-  const { d, width, height } = hersheySvg(text, LABEL_PX);
+  const { d, width, height } = hersheySvg(text);
   const w = width.toFixed(2);
   const h = height.toFixed(2);
   return (
@@ -142,6 +142,8 @@ function renderCheckbox(id: string, text: string, checked: boolean): string {
   );
 }
 
+const TITLE = ["ccru", "numogram"] as const; // one line each
+
 export class StartDialog {
   private readonly root: HTMLDivElement;
   private readonly controller: StartDialogController;
@@ -157,9 +159,10 @@ export class StartDialog {
     root.id = "start-dialog";
     root.setAttribute("role", "dialog");
     root.setAttribute("aria-modal", "true");
-    root.setAttribute("aria-label", "numogram");
+    root.setAttribute("aria-label", TITLE.join(" "));
     root.innerHTML =
       `<form class="start-box">` +
+      `<div class="start-title">${TITLE.map(renderHersheyLabel).join("")}</div>` +
       `<button type="submit" class="start-play" aria-label="play">` +
       `<svg class="start-play-icon" viewBox="0 0 ${PLAY_VIEWBOX} ${PLAY_VIEWBOX}" width="${PLAY_VIEWBOX}" height="${PLAY_VIEWBOX}" aria-hidden="true">` +
       `<polygon points="${playPoints}" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="miter" vector-effect="non-scaling-stroke" />` +

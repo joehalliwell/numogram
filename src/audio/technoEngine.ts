@@ -18,9 +18,7 @@ import {
   LOOP_SECONDS,
   BASS_CUTOFF_HZ,
   BASS_DARK_CUTOFF_SCALE,
-  BASS_ENV_DECAY,
   BASS_ENV_OCTAVES,
-  BASS_GATE,
   BASS_LEVEL,
   BASS_RESONANCE,
   BASS_SUB,
@@ -51,6 +49,14 @@ import {
   REESE_CUTOFF_HZ,
   REESE_DETUNE_CENTS,
   REESE_DRIVE,
+  WHALE_FORMANT_HZ,
+  WHALE_GLIDE_SEMIS,
+  WHALE_LEVEL,
+  WHALE_OCTAVES,
+  WHALE_SECONDS,
+  WHALE_VIBRATO,
+  REESE_BASS_DUCK,
+  REESE_DUCK_RELEASE,
   REESE_LEVEL,
   REESE_LFO_CYCLES,
   REESE_OCTAVES,
@@ -98,20 +104,6 @@ import {
   ARP_DECAY,
   ARP_LEVEL,
   ARP_OCTAVES,
-  KLAXON_BEND,
-  KLAXON_ATTACK,
-  KLAXON_LOW_CUT_HZ,
-  KLAXON_PRESENCE_DB,
-  KLAXON_PRESENCE_HZ,
-  KLAXON_RASP_HZ,
-  KLAXON_RASP_Q,
-  KLAXON_DETUNE_CENTS,
-  KLAXON_DRIVE,
-  KLAXON_DRIVE_CURVE,
-  KLAXON_LEVEL,
-  KLAXON_OCTAVES,
-  KLAXON_SECONDS,
-  KLAXON_SUB,
   BIG_VERB_DAMP,
   BIG_VERB_LOW_CUT_HZ,
   BIG_VERB_MIX,
@@ -126,6 +118,21 @@ import {
   KERCHUNK_GROAN_HZ,
   KERCHUNK_JUDDER,
   KERCHUNK_LEVEL,
+  METRONOME_HZ,
+  METRONOME_LEVEL,
+  SMASH_BIG_VERB,
+  SMASH_BLAST_HZ,
+  SMASH_BLAST_SECONDS,
+  SMASH_BOOM_HZ,
+  SMASH_BOOM_LEVEL,
+  SMASH_BOOM_SECONDS,
+  SMASH_LEVEL,
+  SMASH_SECONDS,
+  DEATH_AUDIO_FLOOR,
+  DEATH_AUDIO_LAG_BEATS,
+  SMASH_DIP_EIGHTHS,
+  SMASH_DIP_LEVEL,
+  SMASH_SWELL_EIGHTHS,
   KERCHUNK_RATTLE,
   KERCHUNK_SCREECH_HZ,
   KERCHUNK_SCREECH_Q,
@@ -139,6 +146,7 @@ import {
   STAB_SEMITONES,
 } from "../config";
 import { hnoise } from "../core/anim";
+import { deathLevel } from "../core/death";
 import type { Itinerary } from "../core/itinerary";
 import type { Acoustic } from "../core/types";
 import {
@@ -156,6 +164,9 @@ import {
   bassHz,
   bassNote,
   segmentOf,
+  beatsToCut,
+  bassEnvelope,
+  reeseDuckAt,
   arpNote,
   phraseProgress,
   bubbleAt,
@@ -176,7 +187,8 @@ import {
   entryVoice,
   hatAt,
   snareAt,
-  klaxonAt,
+  metronomeAt,
+  whaleAt,
   sweepFade,
   sweepPos,
   stabMotif,
@@ -218,12 +230,15 @@ interface Space {
   labIn: GainNode;
   /** The world's own (diegetic) sounds. */
   world: Chain;
+  /** The world chain's output duck (a dying world tapers out), and the point after it. */
+  worldDuck: GainNode;
+  worldPost: AudioNode;
   /** The non-diegetic rhythm track: its own chain, coloured per zone. */
   score: Chain;
   /** Low-pass filter and gain on the music (score) bus driven by visual swarm gain. */
   scoreSwarmFilter: BiquadFilterNode;
   scoreSwarmGain: GainNode;
-  /** The big machine reverb send (klaxon, landing ker-chunk), independent of the world's room. */
+  /** The big reverb send (landing ker-chunk, the smash), independent of the world's room. */
   bigVerb: GainNode;
 }
 
@@ -258,6 +273,7 @@ function makeDriveCurve(amount = 14): Float32Array<ArrayBuffer> {
 export class TechnoEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private dipGain: GainNode | null = null;
   private masterFilter: BiquadFilterNode | null = null;
   private driveNode: WaveShaperNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
@@ -279,13 +295,16 @@ export class TechnoEngine {
   private reeseCurve: Float32Array<ArrayBuffer> | null = null;
   private irCache = new Map<Acoustic, AudioBuffer>();
   private openHatEnv: GainNode | null = null; // ringing open hat, choked by closed hi-hat hits
-  private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
+  private smashCurve: Float32Array<ArrayBuffer> | null = null;
+  private smashBlastCurve: Float32Array<ArrayBuffer> | null = null;
   // Zone voices: built when their world starts, stopped and dropped on the landing out of it
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private reese: {
     oscs: OscillatorNode[];
     filter: BiquadFilterNode;
     duck: GainNode;
+    /** Sidechain to the bass: dips under each bass note. */
+    bassDuck: GainNode;
     level: GainNode;
     sources: AudioScheduledSourceNode[];
   } | null = null;
@@ -346,10 +365,14 @@ export class TechnoEngine {
 
     const master = ctx.createGain();
     master.gain.value = this.muted ? 0 : 0.44;
+    // The dip before a smash: its own stage after the master, so it never fights mute or pause
+    const dip = ctx.createGain();
+    dip.gain.value = 1;
 
     filter.connect(drive);
     drive.connect(master);
-    master.connect(ctx.destination);
+    master.connect(dip);
+    dip.connect(ctx.destination);
 
     // Pre-generate 0.6 s white noise buffer for sizzling open hi-hat body
     const len = Math.floor(ctx.sampleRate * 0.6);
@@ -361,6 +384,7 @@ export class TechnoEngine {
     this.masterFilter = filter;
     this.driveNode = drive;
     this.masterGain = master;
+    this.dipGain = dip;
     this.noiseBuf = nBuf;
     this.space = this.buildSpace(ctx, filter, master);
     this.buildDrone(ctx);
@@ -433,7 +457,10 @@ export class TechnoEngine {
     labIn.connect(master);
     const instrumentIn = ctx.createGain();
     instrumentIn.connect(out);
-    const world = this.buildChain(ctx, out, ROOM_SENDS, ECHO_SENDS);
+    // The world's chain ends in a duck: a straight exit's dying world tapers out with its death
+    const worldDuck = ctx.createGain();
+    worldDuck.connect(out);
+    const world = this.buildChain(ctx, worldDuck, ROOM_SENDS, ECHO_SENDS);
     const scoreSwarmFilter = ctx.createBiquadFilter();
     scoreSwarmFilter.type = "lowpass";
     scoreSwarmFilter.Q.value = 0.7;
@@ -463,7 +490,7 @@ export class TechnoEngine {
     kconv.connect(kcut);
     kcut.connect(khi);
     khi.connect(instrumentIn); // machinery reverb is not the zone's: no air band, no wobble
-    return { instrumentIn, labIn, world, score, scoreSwarmFilter, scoreSwarmGain, bigVerb };
+    return { instrumentIn, labIn, world, worldDuck, worldPost: out, score, scoreSwarmFilter, scoreSwarmGain, bigVerb };
   }
 
   private buildChain(
@@ -780,11 +807,25 @@ export class TechnoEngine {
         this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
       if (snareAt(played, this.stepIdx, this.stepZone)) this.triggerSnare(this.nextStepTime);
+      const click = metronomeAt(this.stepIdx, this.stepZone);
+      if (click) this.triggerMetronome(this.nextStepTime, click === "tick");
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
-      // The ker-chunk starts dragging KERCHUNK_DRAG_EIGHTHS before a landing and seats on it
-      if (stepEvent(this.stepIdx + KERCHUNK_DRAG_EIGHTHS).land) {
+      // A straight exit's dying world tapers out with its death (deathLevel), back at the cut
+      const leaving = this.stepZone ?? worldZone(this.stepIdx / 2);
+      // The sound outlives the light: the same fade, DEATH_AUDIO_LAG_BEATS later
+      const alive = envOf(leaving).straight ? deathLevel(beatsToCut(this.stepIdx / 2) + DEATH_AUDIO_LAG_BEATS) : 1;
+      this.duckWorld(this.nextStepTime, DEATH_AUDIO_FLOOR + (1 - DEATH_AUDIO_FLOOR) * alive, ev.land);
+      // A landing out of a snow world smashes, as hard as that world was snowed in: its swell starts
+      // SMASH_SWELL_EIGHTHS early (still in the dying world) and it releases on the landing
+      if (stepEvent(this.stepIdx + SMASH_SWELL_EIGHTHS).land) {
+        const snow = envOf(this.stepZone ?? worldZone(this.stepIdx / 2)).regime.snow;
+        if (snow > 0) this.triggerSmash(this.nextStepTime, this.nextStepTime + SMASH_SWELL_EIGHTHS * EIGHTH_SECONDS, snow);
+      }
+      // The ker-chunk starts dragging KERCHUNK_DRAG_EIGHTHS before a landing and seats on it; a straight
+      // exit (a cut out of a dying world) has no machinery: it dies in silence
+      if (stepEvent(this.stepIdx + KERCHUNK_DRAG_EIGHTHS).land && !envOf(leaving).straight) {
         this.triggerKerchunk(this.nextStepTime, this.nextStepTime + KERCHUNK_DRAG_EIGHTHS * EIGHTH_SECONDS);
       }
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
@@ -793,7 +834,7 @@ export class TechnoEngine {
       this.driveEye(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveTextures(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveBreath(this.nextStepTime, this.stepIdx / 2, ev.land);
-      if (klaxonAt(this.stepIdx, this.stepZone)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
+      if (whaleAt(this.stepIdx, this.stepZone)) this.triggerWhale(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
         const t16 = this.nextStepTime + (j * EIGHTH_SECONDS) / 2;
@@ -1090,14 +1131,17 @@ export class TechnoEngine {
     lfoDepth.connect(filter.frequency);
     lfo.start();
     const duck = ctx.createGain();
+    // Sidechained to the bass: dips under every bass note, swells back in the gaps
+    const bassDuck = ctx.createGain();
     const level = ctx.createGain();
     level.gain.value = 0;
     stack.connect(shaper);
     shaper.connect(filter);
     filter.connect(duck);
-    duck.connect(level);
+    duck.connect(bassDuck);
+    bassDuck.connect(level);
     this.route(level, "reese");
-    return { oscs, filter, duck, level, sources: [...oscs, lfo] };
+    return { oscs, filter, duck, bassDuck, level, sources: [...oscs, lfo] };
   }
 
   /** Ramp the single-note Reese's level and filter creep each eighth; jump/dismiss on landing. */
@@ -1607,78 +1651,57 @@ export class TechnoEngine {
   }
 
   /**
-   * A dive klaxon blast: a wide-detuned saw/square stack with a sub-octave saw and detuned octave and
-   * twelfth above, bent up into pitch,
-   * slammed through its own waveshaper, then high-pass -> snapping resonant low-pass -> presence peak.
+   * A whale call: a soft triangle + sine voice that swells in, moans up WHALE_GLIDE_SEMIS and sags
+   * half that below over WHALE_SECONDS, with a slow vibrato, through a vowel band opening and closing.
+   * Quiet, and in the world's own room.
    */
-  private triggerKlaxon(time: number, beat: number): void {
+  private triggerWhale(time: number, beat: number): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
-    const hz = droneHz(beat, this.stepZone) * 2 ** KLAXON_OCTAVES;
-    const d = KLAXON_DETUNE_CENTS;
-    const voices: [OscillatorType, number, number][] = [
-      ["sawtooth", 1, -d],
-      ["sawtooth", 1, d],
-      ["square", 1, -d / 2],
-      ["square", 1, d / 2],
-      ["sawtooth", 0.5, 0],
-      // Harmonic spread above the fundamental: octave and twelfth, detuned against each other
-      ["sawtooth", 2, -d * 1.5],
-      ["sawtooth", 2, d * 1.5],
-      ["square", 3, d],
-    ];
-    const pre = ctx.createGain();
-    pre.gain.value = KLAXON_DRIVE / voices.length;
-    const shaper = ctx.createWaveShaper();
-    shaper.curve = (this.klaxonCurve ??= makeDriveCurve(KLAXON_DRIVE_CURVE));
-    shaper.oversample = "4x";
-    const lowCut = ctx.createBiquadFilter();
-    lowCut.type = "highpass";
-    lowCut.frequency.value = KLAXON_LOW_CUT_HZ;
-    const rasp = ctx.createBiquadFilter();
-    rasp.type = "lowpass";
-    rasp.Q.value = KLAXON_RASP_Q;
-    rasp.frequency.setValueAtTime(KLAXON_RASP_HZ[0], time);
-    rasp.frequency.exponentialRampToValueAtTime(KLAXON_RASP_HZ[1], time + KLAXON_SECONDS);
-    const presence = ctx.createBiquadFilter();
-    presence.type = "peaking";
-    presence.frequency.value = KLAXON_PRESENCE_HZ;
-    presence.gain.value = KLAXON_PRESENCE_DB;
+    const T = WHALE_SECONDS;
+    const hz = droneHz(beat, this.stepZone) * 2 ** WHALE_OCTAVES;
+    const g = WHALE_GLIDE_SEMIS;
+    const bend = (semis: number) => hz * 2 ** (semis / 12);
+    const vib = ctx.createOscillator();
+    vib.frequency.value = WHALE_VIBRATO[0];
+    const vibDepth = ctx.createGain();
+    vibDepth.gain.setValueAtTime(0, time);
+    vibDepth.gain.linearRampToValueAtTime(WHALE_VIBRATO[1], time + 0.5 * T); // the vibrato blooms
+    vib.connect(vibDepth);
+    const formant = ctx.createBiquadFilter();
+    formant.type = "bandpass";
+    formant.Q.value = 2.5;
+    formant.frequency.setValueAtTime(WHALE_FORMANT_HZ[0], time);
+    formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[1], time + 0.4 * T);
+    formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[0], time + T);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(KLAXON_LEVEL, time + KLAXON_ATTACK);
-    env.gain.setValueAtTime(KLAXON_LEVEL, time + KLAXON_SECONDS * 0.8);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + KLAXON_SECONDS);
-    for (const [type, mult, cents] of voices) {
+    env.gain.exponentialRampToValueAtTime(WHALE_LEVEL, time + 0.3 * T);
+    env.gain.setValueAtTime(WHALE_LEVEL, time + 0.6 * T);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + T);
+    for (const [type, mult, cents, lvl] of [
+      ["triangle", 1, -6, 1],
+      ["triangle", 1, 6, 1],
+      ["sine", 2, 0, 0.35],
+    ] as [OscillatorType, number, number, number][]) {
       const o = ctx.createOscillator();
       o.type = type;
       o.detune.value = cents;
-      o.frequency.setValueAtTime(hz * mult * 2 ** (-KLAXON_BEND / 12), time);
-      o.frequency.exponentialRampToValueAtTime(hz * mult, time + KLAXON_SECONDS * 0.3);
-      o.connect(pre);
+      o.frequency.setValueAtTime(bend(-2) * mult, time);
+      o.frequency.exponentialRampToValueAtTime(bend(g) * mult, time + 0.4 * T);
+      o.frequency.exponentialRampToValueAtTime(bend(-g / 2) * mult, time + T);
+      vibDepth.connect(o.detune);
+      const og = ctx.createGain();
+      og.gain.value = lvl;
+      o.connect(og);
+      og.connect(formant);
       o.start(time);
-      o.stop(time + KLAXON_SECONDS + 0.02);
+      o.stop(time + T + 0.05);
     }
-    pre.connect(shaper);
-    shaper.connect(lowCut);
-    lowCut.connect(rasp);
-    rasp.connect(presence);
-    presence.connect(env);
-    this.route(env, "klaxon");
-
-    // Sub: a clean sine an octave down, bypassing the drive and the low cut (dry only, no verb)
-    const sub = ctx.createOscillator();
-    sub.frequency.setValueAtTime((hz / 2) * 2 ** (-KLAXON_BEND / 12), time);
-    sub.frequency.exponentialRampToValueAtTime(hz / 2, time + KLAXON_SECONDS * 0.3);
-    const subEnv = ctx.createGain();
-    subEnv.gain.setValueAtTime(0.0001, time);
-    subEnv.gain.linearRampToValueAtTime(KLAXON_SUB, time + 0.01);
-    subEnv.gain.setValueAtTime(KLAXON_SUB, time + KLAXON_SECONDS * 0.8);
-    subEnv.gain.exponentialRampToValueAtTime(0.0001, time + KLAXON_SECONDS);
-    sub.connect(subEnv);
-    subEnv.connect(this.space.instrumentIn);
-    sub.start(time);
-    sub.stop(time + KLAXON_SECONDS + 0.02);
+    formant.connect(env);
+    this.route(env, "whale");
+    vib.start(time);
+    vib.stop(time + T + 0.05);
   }
 
   /**
@@ -1743,6 +1766,23 @@ export class TechnoEngine {
   }
 
   /** The active zone's note: a plucked saw pair with a sub, into the dub echo. */
+  /** The metronome: a short, quiet piezo-square click, higher on the bar's downbeat; the lab's, no FX. */
+  private triggerMetronome(time: number, tick: boolean): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    o.type = "square";
+    o.frequency.setValueAtTime(tick ? METRONOME_HZ[0] : METRONOME_HZ[1], time);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(METRONOME_LEVEL, time + 0.001);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.08);
+    o.connect(env);
+    this.route(env, "metronome");
+    o.start(time);
+    o.stop(time + 0.1);
+  }
+
   private triggerStab(time: number, zone: number): void {
     for (const n of stabMotif(zone)) this.triggerBeep(time + n.at * BEAT_SECONDS, n.degree, n.vel);
   }
@@ -1804,8 +1844,14 @@ export class TechnoEngine {
     const sweepOct = BASS_ENV_OCTAVES * (dark ? 0.45 : 1);
     env.gain.setTargetAtTime(BASS_LEVEL * note.vel, time, 0.002);
     filter.frequency.setValueAtTime(Math.min(18000, floor * 2 ** (sweepOct * note.vel)), time);
-    filter.frequency.setTargetAtTime(floor, time, BASS_ENV_DECAY);
-    env.gain.setTargetAtTime(0, time + BASS_GATE * (EIGHTH_SECONDS / 2), 0.012);
+    const adsr = bassEnvelope(z);
+    filter.frequency.setTargetAtTime(floor, time, adsr.decay);
+    env.gain.setTargetAtTime(0, time + adsr.gate, adsr.release);
+    if (this.reese && reeseDuckAt(s, this.stepZone)) {
+      const g = this.reese.bassDuck.gain;
+      g.setTargetAtTime(REESE_BASS_DUCK, time, 0.003);
+      g.setTargetAtTime(1, time + adsr.gate, REESE_DUCK_RELEASE);
+    }
   }
 
   /**
@@ -2148,6 +2194,151 @@ export class TechnoEngine {
     click.stop(time + 0.02);
   }
 
+  /**
+   * Smash: an explosion bringing a new universe into being, plosive: a pressure swell (sub rising, air
+   * opening) from `start` that peaks and cuts on `time` (the landing), where it releases a driven sub boom dropping in pitch
+   * (SMASH_BOOM_HZ), a short noise blast whose low-pass slams open and rolls away (SMASH_BLAST_HZ),
+   * and a big splash of white noise tailing down over SMASH_SECONDS. All scaled by SMASH_LEVEL and
+   * the left world's snow (`weight`).
+   */
+  /** Ramp the world chain's duck to `level` by `time` (or set it there on a landing cut). */
+  private duckWorld(time: number, level: number, cut: boolean): void {
+    if (!this.space) return;
+    const g = this.space.worldDuck.gain;
+    if (cut) g.setValueAtTime(level, time);
+    else g.linearRampToValueAtTime(level, time);
+  }
+
+  /** Dip the whole mix to SMASH_DIP_LEVEL from `start`, snapping back on `land` (the burst). */
+  private triggerDip(start: number, land: number): void {
+    if (!this.dipGain) return;
+    const g = this.dipGain.gain;
+    g.cancelScheduledValues(start);
+    g.setValueAtTime(1, start);
+    g.linearRampToValueAtTime(SMASH_DIP_LEVEL, Math.min(land - 0.004, start + 0.03));
+    g.setValueAtTime(SMASH_DIP_LEVEL, land - 0.003);
+    g.linearRampToValueAtTime(1, land);
+  }
+
+  private triggerSmash(start: number, time: number, weight: number): void {
+    if (!this.ctx || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const out = ctx.createGain();
+    out.gain.value = SMASH_LEVEL * weight;
+    this.route(out, "smash");
+    // ...and into the big reverb, independent of the world's room: a huge space opening
+    if (this.space) {
+      const big = ctx.createGain();
+      big.gain.value = SMASH_BIG_VERB;
+      out.connect(big);
+      big.connect(this.space.bigVerb);
+    }
+
+    // Swell: the pressure building, a sub rising into the boom and air opening up, cut dead on the hit
+    const swellSub = ctx.createOscillator();
+    swellSub.type = "sine";
+    swellSub.frequency.setValueAtTime(SMASH_BOOM_HZ[1], start);
+    swellSub.frequency.exponentialRampToValueAtTime(SMASH_BOOM_HZ[0], time);
+    const swellAir = ctx.createBufferSource();
+    swellAir.buffer = this.noiseBuf;
+    swellAir.loop = true;
+    const swellLp = ctx.createBiquadFilter();
+    swellLp.type = "lowpass";
+    swellLp.frequency.setValueAtTime(200, start);
+    swellLp.frequency.exponentialRampToValueAtTime(7000, time);
+    const swellAirGain = ctx.createGain();
+    swellAirGain.gain.value = 0.5;
+    // It peaks as the mix dips (SMASH_DIP_EIGHTHS before the landing), then the hole, then the burst
+    const dipStart = time - SMASH_DIP_EIGHTHS * EIGHTH_SECONDS;
+    const swellPeak = Math.max(start + 0.01, dipStart);
+    const swellEnv = ctx.createGain();
+    swellEnv.gain.setValueAtTime(0.0001, start);
+    swellEnv.gain.exponentialRampToValueAtTime(1.0, swellPeak);
+    swellEnv.gain.linearRampToValueAtTime(0.0001, swellPeak + 0.012);
+    swellSub.connect(swellEnv);
+    swellAir.connect(swellLp);
+    swellLp.connect(swellAirGain);
+    swellAirGain.connect(swellEnv);
+    // The swell falls in the dying world's black: straight past its duck, dry (zone 0's dead air)
+    const swellOut = ctx.createGain();
+    swellOut.gain.value = SMASH_LEVEL * weight;
+    swellEnv.connect(swellOut);
+    if (this.space) swellOut.connect(this.space.worldPost);
+    swellSub.start(start);
+    swellSub.stop(swellPeak + 0.03);
+    swellAir.start(start);
+    swellAir.stop(swellPeak + 0.03);
+    if (SMASH_DIP_EIGHTHS > 0) this.triggerDip(dipStart, time);
+
+    // Boom: a sine dropping through the sub, driven for grit
+    const boomT = SMASH_BOOM_SECONDS;
+    const boom = ctx.createOscillator();
+    boom.type = "sine";
+    // a kick-like punch (a fast drop from well above) into the long sub fall
+    boom.frequency.setValueAtTime(SMASH_BOOM_HZ[0] * 3, time);
+    boom.frequency.exponentialRampToValueAtTime(SMASH_BOOM_HZ[0], time + 0.045);
+    boom.frequency.exponentialRampToValueAtTime(SMASH_BOOM_HZ[1], time + 0.6 * boomT);
+    const boomDrive = ctx.createWaveShaper();
+    boomDrive.curve = (this.smashCurve ??= makeDriveCurve(6));
+    const boomEnv = ctx.createGain();
+    boomEnv.gain.setValueAtTime(0.0001, time);
+    boomEnv.gain.linearRampToValueAtTime(SMASH_BOOM_LEVEL, time + 0.004);
+    boomEnv.gain.exponentialRampToValueAtTime(0.0001, time + boomT);
+    boom.connect(boomDrive);
+    boomDrive.connect(boomEnv);
+    boomEnv.connect(out);
+    boom.start(time);
+    boom.stop(time + boomT + 0.05);
+
+    // Blast: noise through a low-pass that slams open and closes as the shockwave rolls away
+    const blastT = SMASH_BLAST_SECONDS;
+    const blast = ctx.createBufferSource();
+    blast.buffer = this.noiseBuf;
+    blast.loop = true;
+    const blastLp = ctx.createBiquadFilter();
+    blastLp.type = "lowpass";
+    blastLp.Q.setValueAtTime(0.9, time);
+    blastLp.frequency.setValueAtTime(SMASH_BLAST_HZ[0], time);
+    blastLp.frequency.exponentialRampToValueAtTime(SMASH_BLAST_HZ[1], time + blastT);
+    const blastEnv = ctx.createGain();
+    blastEnv.gain.setValueAtTime(0.0001, time);
+    blastEnv.gain.linearRampToValueAtTime(1.0, time + 0.004);
+    blastEnv.gain.exponentialRampToValueAtTime(0.25, time + 0.3 * blastT);
+    blastEnv.gain.exponentialRampToValueAtTime(0.0001, time + blastT);
+    const blastDrive = ctx.createWaveShaper();
+    blastDrive.curve = (this.smashBlastCurve ??= makeDriveCurve(5));
+    blast.connect(blastLp);
+    blastLp.connect(blastDrive);
+    blastDrive.connect(blastEnv);
+    blastEnv.connect(out);
+    blast.start(time);
+    blast.stop(time + blastT + 0.05);
+
+    // Splash: a big wash of white noise, bright at the hit, tailing down as its low-pass closes
+    const tail = SMASH_SECONDS;
+    const splash = ctx.createBufferSource();
+    splash.buffer = this.noiseBuf;
+    splash.loop = true;
+    const splashHp = ctx.createBiquadFilter();
+    splashHp.type = "highpass";
+    splashHp.frequency.setValueAtTime(400, time);
+    const splashLp = ctx.createBiquadFilter();
+    splashLp.type = "lowpass";
+    splashLp.frequency.setValueAtTime(16000, time);
+    splashLp.frequency.exponentialRampToValueAtTime(1200, time + tail);
+    const splashEnv = ctx.createGain();
+    splashEnv.gain.setValueAtTime(0.0001, time);
+    splashEnv.gain.linearRampToValueAtTime(0.9, time + 0.005);
+    splashEnv.gain.exponentialRampToValueAtTime(0.35, time + 0.2 * tail);
+    splashEnv.gain.exponentialRampToValueAtTime(0.0001, time + tail);
+    splash.connect(splashHp);
+    splashHp.connect(splashLp);
+    splashLp.connect(splashEnv);
+    splashEnv.connect(out);
+    splash.start(time);
+    splash.stop(time + tail + 0.05);
+  }
+
   private triggerOpenHat(time: number, phraseEnd = false): void {
     if (!this.ctx || !this.masterFilter || !this.noiseBuf) return;
     const ctx = this.ctx;
@@ -2214,6 +2405,7 @@ export class TechnoEngine {
     this.driveNode?.disconnect();
     this.masterFilter?.disconnect();
     this.masterGain?.disconnect();
+    this.dipGain?.disconnect();
     this.irCache.clear();
     this.noiseLoops.clear();
     this.openHatEnv = null;

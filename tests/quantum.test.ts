@@ -105,8 +105,8 @@ describe("quantum display (GPU): only where particles are drawn changes, never w
   it("swarmEngine writes observation weights, smear and photon count", () => {
     expect(engineSrc).toMatch(/ancData\[4 \* i \+ 3\]\s*=\s*options\?\.observation\?\.\[i\]\s*\?\?\s*0/);
     expect(engineSrc).toMatch(/f32\[38\]\s*=/);
-    expect(engineSrc).toMatch(/new ArrayBuffer\(64\)/);
-    expect(engineSrc).toMatch(/mkBuf\(64, U_DST\)/);
+    expect(engineSrc).toMatch(/new ArrayBuffer\(80\)/);
+    expect(engineSrc).toMatch(/mkBuf\(80, U_DST\)/);
   });
 
   it("is on by default, with a real smear and photon budget", () => {

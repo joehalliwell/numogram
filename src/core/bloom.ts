@@ -1,6 +1,8 @@
 /** Bloom scene: every zone sprouts copies of the whole, which bud copies of their own. */
 
 import { telemetryLost } from "./dropout";
+import { deathLevel } from "./death";
+import { defocusAt } from "./focus";
 import {
   Schedule,
   SeededRng,
@@ -104,6 +106,10 @@ import {
   KICK_PUMP_BOOST,
   KICK_PUMP_DECAY,
   KICK_PUMP_DIP,
+  envOf,
+  SNOW_CRISIS_DARK,
+  HUD_BASELINE_Y,
+  SNOW_GROUND,
 } from "../config";
 
 // Peripheral outer vertices of the stamp for clean, non-overlapping recursive tree branching
@@ -766,6 +772,7 @@ export class BloomScene implements Scene {
   private kalmanResets = new Set<number>(); // track samples where the tracker re-seeds (landings)
   private alignTrack: number[] = []; // per-frame camera roll from the inertial square-up spring
   private servoTrack: number[] = []; // per-frame servo engagement (0..1) of that spring
+  private calmAlign: Map<number, number>[] = []; // per segment: the roll if its dive pumps no spin
 
   constructor(seed = 0, gainFlicker = false, whiteFlash = false) {
     this.seed = seed;
@@ -859,10 +866,6 @@ export class BloomScene implements Scene {
     const prev = this.live.get((seg + n - 1) % n);
     if (prev) return prev.to;
     return this.remergeZone(seg);
-  }
-
-  private destOf(w: number): number {
-    return this.itinerary ? this.itinerary.to(w) : ROUTE[((w % ROUTE.length) + ROUTE.length) % ROUTE.length];
   }
 
   private remergeZone(seg: number): number {
@@ -1171,6 +1174,17 @@ export class BloomScene implements Scene {
     return ZONE_STAGE_ANGLES[this.worldZoneOfSeg(((seg % n) + n) % n)];
   }
 
+  /** Whether segment `seg`'s exit is straight: the world dies to black, dives unseen without spin, then cuts. */
+  private straightExit(seg: number): boolean {
+    const n = SEG_BEATS.length;
+    return envOf(this.worldZoneOfSeg(((seg % n) + n) % n)).straight === true;
+  }
+
+  /** Net view rotation across segment `seg`'s dive: stage cant change less the Droste child's cant. */
+  protected twistOf(seg: number, target = this.remergeZone((seg + 1) % SEG_BEATS.length)): number {
+    return this.stageOf(seg + 1) - this.stageOf(seg) - this.zoom.zoneAngle(target);
+  }
+
   /**
    * Precomputes the camera roll as one physical system per frame: the dive pumps angular momentum in
    * (ROLL_DIVE_TORQUE, in the dive's twist direction), the roll coasts through the landing with light
@@ -1192,38 +1206,70 @@ export class BloomScene implements Scene {
     let v = 0;
     const out: number[] = new Array(N);
     const servoOut: number[] = new Array(N);
+    const vel: number[] = new Array(N);
+    const step = (i: number, a: number, v: number, calm: number | null): { a: number; v: number; servo: number } => {
+      const d = this.descent(i / N);
+      const segBeats = SEG_BEATS[d.seg];
+      const b = d.u * segBeats;
+      const launchB = SEG_HOLDS[d.seg] * segBeats;
+      const s0 = ROLL_SERVO_FRAC * segBeats;
+      // Servo engages late, then releases over the last 1.5 beats so the dive spins freely
+      const servo =
+        d.g > 0.0
+          ? 0.0
+          : ramp(b, s0, s0 + 2.0) * (1.0 - ramp(b, launchB - 1.5, launchB));
+      const k = ROLL_SERVO_OMEGA * ROLL_SERVO_OMEGA * servo;
+      const c = ROLL_FRICTION + (cServo - ROLL_FRICTION) * servo;
+      // No kick on the dive into the first segment: the loop (like a cold boot) starts with the roll at rest;
+      // none either on a straight exit (the calm variant of that segment's dive)
+      const intoFirst = (d.seg + 1) % SEG_BEATS.length === 0;
+      const tau =
+        d.g > 0.0 && !intoFirst && d.seg !== calm
+          ? ROLL_DIVE_TORQUE *
+            twistSign(d.seg) *
+            Math.sin(Math.PI * Math.min(1.0, (b - launchB) / DIVE_BEATS))
+          : 0.0;
+      const acc = k * (servoTarget(a, this.alignTarget()) - a) - c * v + tau;
+      const v1 = v + acc * dtB;
+      return { a: a + v1 * dtB, v: v1, servo };
+    };
     for (let lap = 0; lap < 4; lap++) {
       for (let i = 0; i < N; i++) {
-        const d = this.descent(i / N);
-        const segBeats = SEG_BEATS[d.seg];
-        const b = d.u * segBeats;
-        const launchB = SEG_HOLDS[d.seg] * segBeats;
-        const s0 = ROLL_SERVO_FRAC * segBeats;
-        // Servo engages late, then releases over the last 1.5 beats so the dive spins freely
-        const servo =
-          d.g > 0.0
-            ? 0.0
-            : ramp(b, s0, s0 + 2.0) * (1.0 - ramp(b, launchB - 1.5, launchB));
-        const k = ROLL_SERVO_OMEGA * ROLL_SERVO_OMEGA * servo;
-        const c = ROLL_FRICTION + (cServo - ROLL_FRICTION) * servo;
-        // No kick on the dive into the first segment: the loop (like a cold boot) starts with the roll at rest
-        const intoFirst = (d.seg + 1) % SEG_BEATS.length === 0;
-        const tau =
-          d.g > 0.0 && !intoFirst
-            ? ROLL_DIVE_TORQUE *
-              twistSign(d.seg) *
-              Math.sin(Math.PI * Math.min(1.0, (b - launchB) / DIVE_BEATS))
-            : 0.0;
-        const acc =
-          k * (servoTarget(a, this.alignTarget()) - a) - c * v + tau;
-        v += acc * dtB;
-        a += v * dtB;
+        const r = step(i, a, v, null);
+        a = r.a;
+        v = r.v;
         if (lap === 3) {
           out[i] = a;
-          servoOut[i] = servo;
+          vel[i] = v;
+          servoOut[i] = r.servo;
         }
       }
     }
+    // Calm variants: segment s's dive pumps no spin. Each runs from that dive's launch to the next
+    // segment's launch, by which time the servo has squared both rolls up (mod 2 pi) again.
+    const launchIdx = SEG_BEATS.map((_, s) => {
+      for (let i = 0; i < N; i++) {
+        const d = this.descent(i / N);
+        if (d.seg === s && d.g > 0.0) return i;
+      }
+      return 0;
+    });
+    this.calmAlign = SEG_BEATS.map((_, s) => {
+      const from = launchIdx[s];
+      const to = launchIdx[(s + 1) % SEG_BEATS.length];
+      const len = (to - from + N) % N || N;
+      const track = new Map<number, number>();
+      let ca = out[(from - 1 + N) % N];
+      let cv = vel[(from - 1 + N) % N];
+      for (let j = 0; j < len; j++) {
+        const i = (from + j) % N;
+        const r = step(i, ca, cv, s);
+        ca = r.a;
+        cv = r.v;
+        track.set(i, ca);
+      }
+      return track;
+    });
     this.alignTrack = out;
     this.servoTrack = servoOut;
   }
@@ -1236,8 +1282,11 @@ export class BloomScene implements Scene {
     const i0 = Math.floor(u) % N;
     const f = u - Math.floor(u);
     // The roll may wind whole turns over the loop: unwrap across the seam so it never jumps by 2 pi
-    const a0 = this.alignTrack[i0];
-    const a1 = a0 + wrapPi(this.alignTrack[(i0 + 1) % N] - a0);
+    // A straight exit's dive (and the coast after it) rides that segment's calm roll
+    const calm = this.calmAlign.find((tr, s) => tr.has(i0) && this.straightExit(s));
+    const at = (i: number) => calm?.get(i) ?? this.alignTrack[i];
+    const a0 = at(i0);
+    const a1 = a0 + wrapPi(at((i0 + 1) % N) - a0);
     return a0 + (a1 - a0) * f;
   }
 
@@ -1305,16 +1354,9 @@ export class BloomScene implements Scene {
     const nStage = SEG_BEATS.length;
     const prevSeg = (seg + nStage - 1) % nStage;
     const prevTarget = this.remergeZone(seg); // the zone the previous dive passed through
-    const prevTwist =
-      this.stageOf(seg) -
-      this.stageOf(prevSeg) -
-      this.zoom.zoneAngle(prevTarget);
-    const prevSign = prevTwist >= 0 ? 1 : -1;
-    const nextTwist =
-      this.stageOf(seg + 1) -
-      this.stageOf(seg) -
-      this.zoom.zoneAngle(target);
-    const nextSign = nextTwist >= 0 ? 1 : -1;
+    // Twist kicks at the landing and the coil, signed by the dive's twist
+    const prevSign = this.twistOf(prevSeg, prevTarget) >= 0 ? 1 : -1;
+    const nextSign = this.twistOf(seg, target) >= 0 ? 1 : -1;
 
     // Accelerating Bar 8 pull-in crescendo (3.5 -> 0 beats before launch): draws camera into the
     // collapsing singularity and holds full zoom through the throat pinch before handing off to Zoom.child.
@@ -1420,6 +1462,7 @@ export class BloomScene implements Scene {
     // Chamber-space scene zoom: constant particle size on screen, higher real grid detail on zoom-in!
     const sceneZoom =
       expand *
+      this.closeAt(t) *
       (restZoom +
         0.24 * focusPull +
         0.78 * camCoil +
@@ -1457,6 +1500,11 @@ export class BloomScene implements Scene {
       sceneZoom,
       zoomPivot: [cx + panOffX, cy + panOffY],
     };
+  }
+
+  /** The world's camera closeness (regime.close) at phase t, steered zones included. */
+  protected closeAt(t: number): number {
+    return regimeAt(t, (s) => this.worldZoneOfSeg(s)).close;
   }
 
   /** Chamber-space geometry transform (stage + pre-swarm scene zoom) at phase t, as buildFrame forms it. */
@@ -1561,6 +1609,9 @@ export class BloomScene implements Scene {
       coldBoot && loopCount === 0 ? ramp(elapsedSec, 0, BOOT_SECONDS) : 1.0;
 
     const { seg, target, u, g, pre, lock } = this.descent(t);
+    const worldZone = this.worldZoneOfSeg(seg);
+    const blind = envOf(worldZone).blind ?? [];
+    const blindAll = blind.includes("analysis");
     const domKey = syzygyKey(this.schedule.dominant);
     const domIdx = SYZYGIES.findIndex((s) => syzygyKey(s) === domKey);
     const phaseK = Math.floor(t * CROSSING_PHASES) % CROSSING_PHASES;
@@ -1869,7 +1920,7 @@ export class BloomScene implements Scene {
         zoneScreenR,
       });
 
-      if (detail > 0 && insight >= 2) {
+      if (detail > 0 && insight >= 2 && !blind.includes("gates")) {
         for (const [n, path] of this.lay.gates) {
           const [bx, by] = TScreen.pt(path.at(0.5));
           const br = this.lay.r * 0.42 * sigma;
@@ -1905,7 +1956,7 @@ export class BloomScene implements Scene {
         }
       }
 
-      if (depth === 0 && insight >= 2 && detail > 0.5 && crossingEnv >= 0.5) {
+      if (depth === 0 && insight >= 2 && detail > 0.5 && crossingEnv >= 0.5 && !blind.includes("rites")) {
         // The crossing demon's rite, performed over its window (one of its rites per crossing)
         const rites = DEMONS[crossing.mesh].rites;
         if (rites.length > 0) {
@@ -2289,56 +2340,8 @@ export class BloomScene implements Scene {
       );
     }
 
-    // Portal-driven timeloop log:
-    // Nothing is shown before the first dive crosses zone 7's rim. Once g >= 0.45 enters a portal,
-    // all prior segments are locked in by the journey (constant prefix & width); ONLY the final
-    // bracketed slot varies via classification uncertainty ([_] / twin [9-z] / [z]) until g >= 0.85.
-    const diveIdx = Math.max(0, loopCount) * SEG_HOLDS.length + seg;
-    const prevDive = diveIdx - 1;
-    const gb = frameIdx;
-    const gh = (i: number) => hnoise(this.seed, 901, gb, i);
-
-    const shownStep = g < 0.45 ? prevDive : diveIdx;
-    let currentGlyph: string | null = null;
-    if (shownStep >= 0) {
-      const zCur = this.destOf(shownStep);
-      if (g < 0.45 || g >= 0.85) {
-        currentGlyph = String(zCur);
-      } else {
-        // Crossing the portal rim: uncertainty decays 1 -> 0 as g goes 0.45 -> 0.85
-        const unc = 1.0 - (g - 0.45) / 0.4;
-        const r = gh(0);
-        if (r < unc * 0.55) {
-          currentGlyph = "_"; // portal entered, classifier not yet locked
-        } else if (r < unc * 0.85) {
-          currentGlyph = String(9 - zCur); // syzygetic twin misread
-        } else {
-          currentGlyph = String(zCur);
-        }
-      }
-    }
-
-    let rawTimeloop: string | null = null;
-    if (shownStep >= 0 && currentGlyph !== null) {
-      const trailLen = Math.min(4, shownStep + 1);
-      const trailStart = shownStep - trailLen + 1;
-      const routeParts: string[] = [];
-      for (let sIdx = trailStart; sIdx <= shownStep; sIdx++) {
-        if (sIdx === shownStep) {
-          routeParts.push(`[${currentGlyph}]`);
-        } else {
-          routeParts.push(String(this.destOf(sIdx)));
-        }
-      }
-      rawTimeloop = routeParts.join(" > ");
-    } else if (!coldBoot || elapsedSec >= 2.5) {
-      rawTimeloop = "[?]";
-    }
-
-    const timeloopText = rawTimeloop && textGate >= 0.5 ? rawTimeloop : null;
     // The instrument's beat counter, in Tic Xenotation (beat 1 is the empty product)
-    pushHud(tx(Math.floor(t * LOOP_BEATS) + 1), 0.04, 0.945, "left", "counter");
-    if (rawTimeloop) pushHud(rawTimeloop, aspect - 0.04, 0.945, "right", "timeloop");
+    pushHud(tx(Math.floor(t * LOOP_BEATS) + 1), 0.04, HUD_BASELINE_Y, "left", "counter");
 
     // Everything crescendos monotonically across the section AND through the 1-beat dive right up to
     // Beat 1 of the next 32-beat segment, when all tension suddenly releases into the stiff spring catch.
@@ -2353,7 +2356,11 @@ export class BloomScene implements Scene {
       this.gainFlicker && !inBoot && g <= 0.0
         ? kickImpulse(globalBeats, t * LOOP_BEATS, worldZ, regime.pump)
         : 0.0;
-    const climaxG = climaxGain(
+    // A straight exit fades to black over DEATH_FADE_BEATS, then holds pure black for DEATH_DARK_BEATS
+    // (never less than the dive, which runs unseen in the black) up to the cut; overdrive capped at 1
+    const beatsToCut = (SEG_BOUNDS[seg + 1] - frac(t)) * LOOP_BEATS;
+    const death = this.straightExit(seg) ? deathLevel(beatsToCut) : 1;
+    const climaxG = death < 1 ? death * Math.min(1, climaxGain(beatsToLaunch, u * SEG_BEATS[seg], g, allowBounce, this.seed + seg * 131, false, this.whiteFlash)) : climaxGain(
       beatsToLaunch,
       u * SEG_BEATS[seg],
       g,
@@ -2385,6 +2392,9 @@ export class BloomScene implements Scene {
       bootReveal,
       turbulence,
       regime,
+      defocus: defocusAt(t, this.seed),
+      // Darkens into the crisis
+      snowGround: SNOW_GROUND * (1 - SNOW_CRISIS_DARK * Math.min(1, crisis)),
       roll: this.rollState(t),
       insight,
       inBoot,
@@ -2401,10 +2411,14 @@ export class BloomScene implements Scene {
       sprouts: sproutDraws,
       zoneAnchors,
       sproutAnchors,
-      graphEdges,
-      timeloopText,
+      // A blind world: only its own current (its way out) survives, and no lore text at all
+      graphEdges: blindAll ? graphEdges.filter((e) => e.kind === "current" && e.zones.includes(worldZone)) : graphEdges,
       rite,
-      texts,
+      texts: blindAll ? texts.filter((op) => op.role === "counter") : texts,
+      sees: blindAll ? [worldZone] : null,
+      seek: this.itinerary && loopCount >= 0 ? this.itinerary.destination(loopCount * SEG_HOLDS.length + seg) : null,
+      next: target,
+      world: worldZone,
     };
   }
 }

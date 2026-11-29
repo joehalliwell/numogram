@@ -11,6 +11,7 @@ import {
   droneMode,
   bassHz,
   bassNote,
+  reeseLevel,
   stabMotif,
   zoneSemitones,
   entryVoice,
@@ -19,7 +20,10 @@ import {
   dubChordAt,
   hatAt,
   kickAt,
-  klaxonAt,
+  reeseDuckAt,
+  bassEnvelope,
+  metronomeAt,
+  whaleAt,
   microPercAt,
   sweepPos,
   snareAt,
@@ -280,7 +284,7 @@ describe("zone entry voices: dispatch", () => {
         expect(entryVoice(beat)).toBe("arp");
         expect(inDive(beat)).toBe(false);
       }
-      if (s % 2 === 0 && klaxonAt(s / 2)) expect(entryVoice(beat)).toBe("klaxon");
+      if (s % 2 === 0 && whaleAt(s / 2)) expect(entryVoice(beat)).toBe("whale");
       const p = sweepPos(beat);
       if (p !== null) {
         expect(entryVoice(beat)).toBe("sweep");
@@ -446,4 +450,45 @@ describe("steering: zone-dependent score functions honour an explicit zone", () 
       }
     }
   });
+});
+
+describe("metronome: the instrument's clock, in worlds whose groove asks for it", () => {
+  for (let zone = 0; zone < 10; zone++) {
+    it(`zone ${zone}: one click on every beat if its groove has the metronome, else none; never between beats`, () => {
+      const on = envOf(zone).groove.metronome === true;
+      for (let e = 0; e < LOOP_BEATS * 2; e++) {
+        const m = metronomeAt(e, zone);
+        if (on && e % 2 === 0) expect(m).not.toBeNull();
+        else expect(m).toBeNull();
+      }
+      expect(metronomeAt(LOOP_BEATS * 2, zone)).toEqual(metronomeAt(0, zone)); // periodic across the seam
+    });
+  }
+});
+
+describe("bass envelope: a world's groove can tighten (or loosen) the whole bass ADSR", () => {
+  for (let zone = 0; zone < 10; zone++) {
+    it(`zone ${zone}: gate, release and filter pluck all scale by its groove.bassGate (1 if unset)`, () => {
+      const k = envOf(zone).groove.bassGate ?? 1;
+      const e = bassEnvelope(zone);
+      const base = bassEnvelope();
+      expect(e.gate).toBeCloseTo(base.gate * k, 12);
+      expect(e.release).toBeCloseTo(base.release * k, 12);
+      expect(e.decay).toBeCloseTo(base.decay * k, 12);
+      expect(e.gate).toBeGreaterThan(0);
+    });
+  }
+});
+
+describe("Reese rhythm: ducked against the bass", () => {
+  for (let zone = 0; zone < 10; zone++) {
+    it(`zone ${zone}: the Reese ducks exactly on the bass notes of a Reese world, and loops`, () => {
+      const reese = envOf(zone).voice === "reese";
+      for (let s = 0; s < LOOP_BEATS * 4; s++) {
+        const live = reeseLevel(s / 4, zone) !== null;
+        expect(reeseDuckAt(s, zone)).toBe(reese && live && bassNote(s, zone) !== null);
+      }
+      expect(reeseDuckAt(LOOP_BEATS * 4 + 6, zone)).toBe(reeseDuckAt(6, zone));
+    });
+  }
 });
