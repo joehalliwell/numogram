@@ -651,7 +651,14 @@ async function main(): Promise<void> {
       loopCount,
     );
     lastZoneAnchors = lastFrame.zoneAnchors;
-    audio.updateServo(lastFrame.roll); // the roll servo's effort drives its whine
+    // The servos' efforts drive their whines: roll from its RollState, pan per axis from the
+    // tracker's error (the mass it is chasing minus where the camera is), none while diving
+    const tracking = !!measured && !!trackedCentroid && lastFrame.wormhole?.kind !== "dive";
+    audio.updateServos(lastFrame.roll, {
+      x: tracking ? measured![0] - trackedCentroid![0] : 0,
+      y: tracking ? measured![1] - trackedCentroid![1] : 0,
+      tracking,
+    });
     if (aboutLink) {
       const txt = overlayLocked(lastFrame) ? lastFrame.timeloopText : null;
       if (aboutLink.textContent !== (txt ?? "")) {

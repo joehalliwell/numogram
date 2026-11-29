@@ -27,6 +27,8 @@ import {
   STAB_DECAY,
   HAT_ECHO_SEND,
   WHINE_LEVEL,
+  PAN_WHINE_LEVEL,
+  MOTOR_STEREO,
   DEEP_BUBBLE_LEVEL,
   DEEP_HUM_FORMANTS_HZ,
   DEEP_HUM_LEVEL,
@@ -103,6 +105,7 @@ import {
   arpNote,
   bubbleAt,
   servoWhine,
+  panWhine,
   entryVoice,
   snareAt,
   klaxonAt,
@@ -112,6 +115,13 @@ import {
 } from "./pattern";
 
 type Voice = keyof typeof ROOM_SENDS;
+
+/** A servo motor voice. */
+interface Motor {
+  oscs: [OscillatorNode, number][];
+  flutter: OscillatorNode;
+  level: GainNode;
+}
 
 /** The world's acoustic space: dry bus through the air band, a room per world, one dub echo. */
 interface Space {
@@ -182,7 +192,7 @@ export class TechnoEngine {
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
-  private whine: { oscs: [OscillatorNode, number][]; flutter: OscillatorNode; level: GainNode } | null = null;
+  private motors: Partial<Record<keyof typeof MOTOR_STEREO, Motor>> = {};
   private lastActiveZone: number | null = null;
   /** The last zone whose motif played (a pick or the handover): never announce the same one twice running. */
   private announced: number | null = null;
@@ -251,7 +261,9 @@ export class TechnoEngine {
     this.buildBass(ctx);
     this.buildSweep(ctx);
     this.buildHum(ctx);
-    this.buildWhine(ctx);
+    for (const k of Object.keys(MOTOR_STEREO) as (keyof typeof MOTOR_STEREO)[]) {
+      this.motors[k] = this.buildMotor(ctx, MOTOR_STEREO[k]);
+    }
     this.applyAcoustic(ctx.currentTime, 0);
     return ctx;
   }
@@ -663,8 +675,8 @@ export class TechnoEngine {
     }
   }
 
-  /** Servo motor whine: square + detuned 2nd + faint 3rd harmonic, a gear-tooth flutter, silent until driven. */
-  private buildWhine(ctx: AudioContext): void {
+  /** A servo motor: square + detuned 2nd + faint 3rd harmonic, a gear-tooth flutter, silent until driven. */
+  private buildMotor(ctx: AudioContext, stereo: number): Motor {
     const level = ctx.createGain();
     level.gain.value = 0;
     const tone = ctx.createGain();
@@ -690,20 +702,35 @@ export class TechnoEngine {
     bp.type = "bandpass";
     bp.frequency.value = 1800;
     bp.Q.value = 0.8;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = stereo;
     tone.connect(bp);
     bp.connect(level);
-    this.route(level, "whine");
-    this.whine = { oscs, flutter, level };
+    level.connect(pan);
+    this.route(pan, "whine");
+    return { oscs, flutter, level };
   }
 
-  /** Drive the servo whine from the live roll servo's effort (called every frame; silent while paused). */
-  updateServo(roll: { angle: number; target: number; servo: number }): void {
-    if (!this.ctx || !this.whine) return;
+  private driveMotor(m: Motor | undefined, w: { level: number; hz: number }, peak: number, now: number): void {
+    if (!m) return;
+    m.level.gain.setTargetAtTime(this.paused ? 0 : w.level * peak, now, 0.04);
+    for (const [o, mult] of m.oscs) o.frequency.setTargetAtTime(w.hz * mult, now, 0.05);
+    m.flutter.frequency.setTargetAtTime(w.hz / 12, now, 0.05); // gear teeth
+  }
+
+  /**
+   * Drive the servo motors from their effort (called every frame; silent while paused): the roll
+   * servo from the frame's RollState, the pan servos from the tracker's per-axis error.
+   */
+  updateServos(
+    roll: { angle: number; target: number; servo: number },
+    panErr: { x: number; y: number; tracking: boolean },
+  ): void {
+    if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    const { level, hz } = servoWhine(roll);
-    this.whine.level.gain.setTargetAtTime(this.paused ? 0 : level * WHINE_LEVEL, now, 0.04);
-    for (const [o, mult] of this.whine.oscs) o.frequency.setTargetAtTime(hz * mult, now, 0.05);
-    this.whine.flutter.frequency.setTargetAtTime(hz / 12, now, 0.05); // gear teeth
+    this.driveMotor(this.motors.roll, servoWhine(roll), WHINE_LEVEL, now);
+    this.driveMotor(this.motors.panX, panWhine("x", panErr.x, panErr.tracking), PAN_WHINE_LEVEL, now);
+    this.driveMotor(this.motors.panY, panWhine("y", panErr.y, panErr.tracking), PAN_WHINE_LEVEL, now);
   }
 
   /** The 'mnm' hum: saw + triangle on the world's root through nasal formants (0 outside deep worlds). */

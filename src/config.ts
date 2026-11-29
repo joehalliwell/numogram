@@ -277,6 +277,10 @@ export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
 export const WHINE_HZ = [420, 1900] as const; // motor whine pitch at no effort and at full effort (swept exponentially)
 export const WHINE_EFFORT_FULL = 0.25; // servo effort (engagement x error, rad) at which the whine is loudest and highest
 export const WHINE_LEVEL = 0.05; // whine peak gain
+export const PAN_WHINE_HZ = { x: [560, 2300], y: [480, 2050] } as const; // pan servo pitch ranges, one motor per axis
+export const PAN_EFFORT_FULL = 0.04; // pan tracking error (viewport heights) at which a pan servo is loudest and highest
+export const PAN_WHINE_LEVEL = 0.035; // pan servo whine peak gain
+export const MOTOR_STEREO = { roll: 0, panX: -0.45, panY: 0.45 } as const; // where each servo motor sits in the stereo field
 
 export const STAB_ECHO_SEND = 1.0; // how much of the stab goes into the world's dub echo
 export const HAT_ECHO_SEND = 0.12; // ...and of the open hat (so the slapback world chatters)

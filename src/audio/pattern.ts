@@ -18,6 +18,8 @@ import {
   DEEP_BUBBLE_RATE,
   WHINE_EFFORT_FULL,
   WHINE_HZ,
+  PAN_EFFORT_FULL,
+  PAN_WHINE_HZ,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -156,8 +158,18 @@ export function servoWhine(roll: { angle: number; target: number; servo: number 
   const d = roll.target - roll.angle;
   const err = Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
   const effort = Math.max(0, Math.min(1, roll.servo)) * err;
-  const e = Math.min(1, effort / WHINE_EFFORT_FULL);
-  return { level: e ** 0.7, hz: WHINE_HZ[0] * (WHINE_HZ[1] / WHINE_HZ[0]) ** e };
+  return effortWhine(effort / WHINE_EFFORT_FULL, WHINE_HZ);
+}
+
+/** A pan servo's whine from its axis's tracking error (mass minus camera), silent when not tracking. */
+export function panWhine(axis: "x" | "y", err: number, tracking: boolean): { level: number; hz: number } {
+  return effortWhine(tracking ? Math.abs(err) / PAN_EFFORT_FULL : 0, PAN_WHINE_HZ[axis]);
+}
+
+/** A motor straining at normalised effort `e`: louder and higher together, both from `e` alone. */
+function effortWhine(e: number, hz: readonly [number, number]): { level: number; hz: number } {
+  const c = Math.max(0, Math.min(1, e));
+  return { level: c ** 0.7, hz: hz[0] * (hz[1] / hz[0]) ** c };
 }
 
 // ── Snare ────────────────────────────────────────────────────────────────────────────────────

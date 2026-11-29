@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { servoWhine } from "../src/audio/pattern";
+import { panWhine, servoWhine } from "../src/audio/pattern";
 
 const roll = (angle: number, target: number, servo: number) => ({ angle, target, servo });
 
@@ -27,5 +27,26 @@ describe("servo whine: keyed to the roll servo's effort alone", () => {
     expect(half.hz).toBeLessThan(full.hz);
     // Either direction of error is the same effort
     expect(servoWhine(roll(-0.2, 0, 1))).toEqual(full);
+  });
+});
+
+describe("pan servo whines: one per axis, keyed to that axis's tracking error", () => {
+  it("is silent on the mass and when the camera isn't tracking", () => {
+    expect(panWhine("x", 0, true).level).toBe(0);
+    expect(panWhine("x", 0.3, false).level).toBe(0);
+  });
+
+  it("gets louder and higher together with the axis error, either direction", () => {
+    for (const axis of ["x", "y"] as const) {
+      let prev = panWhine(axis, 0, true);
+      for (const err of [0.001, 0.01, 0.03, 0.1, 1]) {
+        const w = panWhine(axis, err, true);
+        expect(w.level).toBeGreaterThanOrEqual(prev.level);
+        expect(w.hz).toBeGreaterThanOrEqual(prev.hz);
+        expect(w.level).toBeLessThanOrEqual(1);
+        expect(panWhine(axis, -err, true)).toEqual(w);
+        prev = w;
+      }
+    }
   });
 });
