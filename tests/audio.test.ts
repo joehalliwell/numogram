@@ -215,6 +215,19 @@ describe("bass voice contract", () => {
       expect(bassHz(s, notes[s]!.semis)).toBeGreaterThan(0);
     }
   });
+
+  it("shares one bass pattern across full and dark zones and silences muted zones", () => {
+    const fullZ = Array.from({ length: 10 }, (_, z) => z).find((z) => envOf(z).groove.bass === "full");
+    const darkZ = Array.from({ length: 10 }, (_, z) => z).find((z) => envOf(z).groove.bass === "dark");
+    const muteZ = Array.from({ length: 10 }, (_, z) => z).find((z) => envOf(z).groove.bass === "mute");
+    expect(fullZ).toBeDefined();
+    expect(darkZ).toBeDefined();
+    expect(muteZ).toBeDefined();
+    for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
+      expect(bassNote(s, darkZ!)).toEqual(bassNote(s, fullZ!));
+      expect(bassNote(s, muteZ!)).toBeNull();
+    }
+  });
 });
 
 describe("stab motif contract", () => {

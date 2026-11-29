@@ -17,6 +17,7 @@ import {
   LOOP_BEATS,
   LOOP_SECONDS,
   BASS_CUTOFF_HZ,
+  BASS_DARK_CUTOFF_SCALE,
   BASS_ENV_DECAY,
   BASS_ENV_OCTAVES,
   BASS_GATE,
@@ -81,6 +82,7 @@ import {
   WOBBLE_CYCLES,
   WOBBLE_DEPTH,
   ZONES,
+  envOf,
   SNARE_BODY,
   SNARE_BODY_HZ,
   SNARE_CRACK_HZ,
@@ -149,6 +151,7 @@ import {
   stepEvent,
   worldAcoustic,
   scoreAcoustic,
+  worldZone,
   zoneSemitones,
   bassHz,
   bassNote,
@@ -1158,7 +1161,7 @@ export class TechnoEngine {
   private triggerCoreStrike(time: number, s: number, vel: number): void {
     if (!this.ctx || !this.space || !this.noiseBuf) return;
     const ctx = this.ctx;
-    const baseHz = droneHz(s / 4, this.stepZone) * 2 ** (CORE_OCTAVES + 1);
+    const baseHz = droneHz(s / 4, this.stepZone) * 2 ** CORE_OCTAVES;
     const bus = ctx.createGain();
     const lp = ctx.createBiquadFilter();
     lp.type = "lowpass";
@@ -1781,7 +1784,7 @@ export class TechnoEngine {
     this.bass = { saw, sub, filter, env };
   }
 
-  /** Play loop sixteenth `s` at `time`: a short gated pluck with a filter snap. */
+  /** Play loop sixteenth `s` at `time`: a short gated pluck with a filter snap (darker in dark-bass zones). */
   private playBass(time: number, s: number): void {
     const note = bassNote(s, this.stepZone);
     if (!this.bass || !note) return;
@@ -1790,9 +1793,12 @@ export class TechnoEngine {
     saw.frequency.setValueAtTime(hz, time);
     sub.frequency.setValueAtTime(hz / 2, time);
     const [c0, c1] = BASS_CUTOFF_HZ;
-    const floor = c0 * (c1 / c0) ** droneDrive(s / 4);
+    const z = this.stepZone ?? worldZone(s / 4);
+    const dark = envOf(z).groove.bass === "dark";
+    const floor = c0 * (c1 / c0) ** droneDrive(s / 4) * (dark ? BASS_DARK_CUTOFF_SCALE : 1);
+    const sweepOct = BASS_ENV_OCTAVES * (dark ? 0.45 : 1);
     env.gain.setTargetAtTime(BASS_LEVEL * note.vel, time, 0.002);
-    filter.frequency.setValueAtTime(Math.min(18000, floor * 2 ** (BASS_ENV_OCTAVES * note.vel)), time);
+    filter.frequency.setValueAtTime(Math.min(18000, floor * 2 ** (sweepOct * note.vel)), time);
     filter.frequency.setTargetAtTime(floor, time, BASS_ENV_DECAY);
     env.gain.setTargetAtTime(0, time + BASS_GATE * (EIGHTH_SECONDS / 2), 0.012);
   }

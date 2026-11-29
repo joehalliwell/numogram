@@ -48,21 +48,21 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   1: {
     regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0, smear: 1.0, shot: 1.0, sprouts: 1.0, pump: 0.7 },
     acoustic: { roomSeconds: 2.2, roomDamp: 0.75, roomMix: 0.22, echoBeats: 0.75, echoFeedback: 0.55, echoToneHz: 1100, lowCutHz: 25, highCutHz: 6500, wobble: 0 },
-    groove: { kick: "four", bass: "roll", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: true },
+    groove: { kick: "four", bass: "full", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: true },
     voice: "sweep",
   },
   // 7: counter-handed, frantic, tight crown; a small bright box, thin floor, quick slapback; klaxon
   7: {
     regime: { whorl: -2.0, speed: 2.0, pull: 0.6, spread: 0.7, smear: 0.4, shot: 1.5, sprouts: 0.9, pump: 1.2 },
     acoustic: { roomSeconds: 0.6, roomDamp: 0.15, roomMix: 0.14, echoBeats: 0.25, echoFeedback: 0.35, echoToneHz: 3600, lowCutHz: 70, highCutHz: 17000, wobble: 0 },
-    groove: { kick: "four", bass: "staccato", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: false },
+    groove: { kick: "four", bass: "full", chh: true, snare: true, micro: { cycle: 5, kind: "rim" }, chord: false },
     voice: "klaxon",
   },
   // 5: near-ballistic, slow, sprawling crown; a vast open hall, long wide echo; crystalline arp
   5: {
     regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.45, smear: 0.7, shot: 1.9, sprouts: 1.5, pump: 0.65 },
     acoustic: { roomSeconds: 5.0, roomDamp: 0.45, roomMix: 0.3, echoBeats: 1.5, echoFeedback: 0.62, echoToneHz: 1800, lowCutHz: 20, highCutHz: 11000, wobble: 0 },
-    groove: { kick: "four", bass: "sub", chh: true, snare: true, micro: null, chord: true },
+    groove: { kick: "four", bass: "full", chh: true, snare: true, micro: null, chord: true },
     voice: "arp",
   },
   // 2: air: mist, vaporization and hazing (the hydrocycle's cloud-building), winged totems, Venus's
@@ -71,26 +71,26 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   2: {
     regime: { whorl: 0.6, speed: 1.25, pull: 0.55, spread: 1.25, smear: 2.2, shot: 0.65, sprouts: 1.1, pump: 0.25 },
     acoustic: { roomSeconds: 3.5, roomDamp: 0.2, roomMix: 0.3, echoBeats: 0.75, echoFeedback: 0.45, echoToneHz: 4500, lowCutHz: 120, highCutHz: 18000, wobble: 0.15 },
-    groove: { kick: "four", bass: "half", chh: true, snare: false, micro: null, chord: true },
+    groove: { kick: "four", bass: "dark", chh: true, snare: false, micro: null, chord: true },
     voice: "breath",
   },
   // 3: the Warp, first zone: swirling nebulae, alien pattern, xenosignal; 'zx', the "buzz-cutter",
   // a "swarming insectoid reversion within mammalian vocality". A fast, tight-curling swarm; a dark
-  // swirling room with a feeding-back dub echo; odd-cycle metallic rims, staccato bass and buzz
+  // swirling room with a feeding-back dub echo; odd-cycle metallic rims and buzz
   3: {
     regime: { whorl: 2.6, speed: 2.1, pull: 0.8, spread: 0.9, smear: 0.55, shot: 1.3, sprouts: 0.85, pump: 1.15 },
     acoustic: { roomSeconds: 2.8, roomDamp: 0.6, roomMix: 0.25, echoBeats: 0.5, echoFeedback: 0.6, echoToneHz: 1400, lowCutHz: 40, highCutHz: 7000, wobble: 0.35 },
-    groove: { kick: "four", bass: "staccato", chh: true, snare: true, micro: { cycle: 7, kind: "clave" }, chord: false },
+    groove: { kick: "four", bass: "full", chh: true, snare: true, micro: { cycle: 7, kind: "clave" }, chord: false },
     voice: "buzz",
   },
   // 6: the Warp's other zone: "the dead eye of the cyclone", turbular erosion, "gnostic death",
   // event horizon, shocking disappearances; 'tch'. A near-still grainy swarm; hushed, bone-dry air;
-  // kick dropped out behind the horizon (its own score acoustic); sinking sub and 'tch'
+  // kick and bass dropped out behind the horizon (its own score acoustic); sinking sub and 'tch'
   6: {
     regime: { whorl: 0.08, speed: 0.16, pull: 0.3, spread: 0.8, smear: 1.5, shot: 0.4, sprouts: 0.3, pump: 0.0 },
     acoustic: { roomSeconds: 0.4, roomDamp: 0.9, roomMix: 0.05, echoBeats: 2.0, echoFeedback: 0.3, echoToneHz: 800, lowCutHz: 30, highCutHz: 3000, wobble: 0 },
     score: { roomSeconds: 4.5, roomDamp: 0.8, roomMix: 0.45, echoBeats: 1.5, echoFeedback: 0.35, echoToneHz: 700, lowCutHz: 110, highCutHz: 900, wobble: 0.1 },
-    groove: { kick: "none", bass: "half", chh: false, snare: false, micro: null, chord: false },
+    groove: { kick: "none", bass: "mute", chh: false, snare: false, micro: null, chord: false },
     voice: "eye",
   },
   // 4: Mars and the volcanic jungles of the Tak Nma; riverine flow, delta-phase terminal deliria,
@@ -101,16 +101,16 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
     regime: { whorl: -1.4, speed: 1.7, pull: 1.0, spread: 1.1, smear: 0.35, shot: 1.8, sprouts: 1.6, pump: 1.3 },
     acoustic: { roomSeconds: 2.5, roomDamp: 0.7, roomMix: 0.25, echoBeats: 0.75, echoFeedback: 0.5, echoToneHz: 1500, lowCutHz: 30, highCutHz: 8000, wobble: 0.25 },
     score: { roomSeconds: 0.6, roomDamp: 0.5, roomMix: 0.08, echoBeats: 0.5, echoFeedback: 0.2, echoToneHz: 3000, lowCutHz: 25, highCutHz: 16000, wobble: 0 },
-    groove: { kick: "four", bass: "staccato", chh: true, snare: true, micro: null, chord: false },
+    groove: { kick: "four", bass: "mute", chh: true, snare: true, micro: null, chord: false },
     voice: "acid",
   },
   // 9: the Plex, the bottom of everything: the "Cthellloid metallic ocean of the earth's iron core",
   // the City of the Worms, the Old Ones, the deep past; 'tn', vocal nullity. Loops on itself. A heavy,
-  // compact swarm pulled in to the core; a metallic ringing room, dark dub echo; iron plate strikes
+  // compact swarm pulled in to the core; a metallic ringing room, dark dub echo; plaintive metal tone & strikes
   9: {
     regime: { whorl: -0.5, speed: 0.5, pull: 1.0, spread: 0.65, smear: 0.3, shot: 2.0, sprouts: 0.4, pump: 1.1 },
     acoustic: { roomSeconds: 4.0, roomDamp: 0.35, roomMix: 0.35, echoBeats: 1.0, echoFeedback: 0.55, echoToneHz: 900, lowCutHz: 25, highCutHz: 5000, wobble: 0.2 },
-    groove: { kick: "four", bass: "sub", chh: false, snare: true, micro: null, chord: false },
+    groove: { kick: "four", bass: "full", chh: false, snare: true, micro: null, chord: false },
     voice: "core",
   },
   // 0: the Plex's void: "flatline and loss of signal", "black snow", 'eiaoung', "the silent whisper
@@ -129,7 +129,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   8: {
     regime: { whorl: 0.35, speed: 0.25, pull: 0.5, spread: 1.15, smear: 1.35, shot: 2.2, sprouts: 1.25, pump: 0.35 },
     acoustic: { roomSeconds: 6.0, roomDamp: 0.88, roomMix: 0.38, echoBeats: 1.0, echoFeedback: 0.5, echoToneHz: 600, lowCutHz: 20, highCutHz: 1300, wobble: 0.7 },
-    groove: { kick: "four", bass: "sub", chh: false, snare: true, micro: { cycle: 5, kind: "tom" }, chord: false },
+    groove: { kick: "four", bass: "dark", chh: false, snare: true, micro: { cycle: 5, kind: "tom" }, chord: false },
     voice: "deep",
   },
 };
@@ -324,6 +324,7 @@ export const BASS_LEVEL = 0.34; // bass peak gain (accented note)
 export const BASS_SUB = 0.45; // level of the square an octave below, relative to the saw
 export const BASS_GATE = 0.5; // note length as a fraction of a sixteenth (ties hold to the next)
 export const BASS_CUTOFF_HZ = [200, 700] as const; // filter floor at rest and at the phrase peak (follows the drone build)
+export const BASS_DARK_CUTOFF_SCALE = 0.42; // filter floor multiplier in dark-bass zones: lower = warmer, more submerged
 export const BASS_ENV_OCTAVES = 1.6; // filter envelope sweep above the floor on an accent (octaves)
 export const BASS_ENV_DECAY = 0.07; // filter envelope time constant (s): lower = snappier pluck
 export const BASS_RESONANCE = 5; // filter Q: higher = more squelch

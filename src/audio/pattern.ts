@@ -61,8 +61,8 @@ const LOOP_EIGHTHS = LOOP_BEATS * 2;
 const LOOP_SIXTEENTHS = LOOP_BEATS * 4;
 const SEG_STARTS = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
 
-/** Distinct dark drone root per zone (semitones from DRONE_HZ), spreading z and z + 5 apart. */
-const ZONE_DRONE_SEMIS: readonly number[] = [-5, 0, 7, 3, 1, 5, -2, 10, -4, -7];
+/** Distinct dark drone root per zone (semitones from DRONE_HZ), preserving original odd-zone roots (incl. Zone 9's plaintive core register). */
+const ZONE_DRONE_SEMIS: readonly number[] = [-5, 3, 6, 7, 1, 0, -2, 5, -4, 10];
 
 function wrap(x: number, n: number): number {
   return ((x % n) + n) % n;
@@ -465,27 +465,12 @@ const _ = null;
  * Beats 2 and 4. 16 sixteenths.
  */
 // prettier-ignore
-const BAR_ROLL: Bar = [
+const BAR: Bar = [
   _, _, n(0, A), n(0),  _, _, n(0, A), n(12),
   _, _, n(0, A), n(0),  _, _, n(0, A), n(12),
-];
-// prettier-ignore
-const BAR_STACCATO: Bar = [
-  _, _, n(0, A), _,        _, _, _, n(0),
-  _, _, n(0, A), _,        _, n(3, 0.75), _, _,
-];
-// prettier-ignore
-const BAR_SUB: Bar = [
-  _, _, n(0, A), _,        _, _, _, _,
-  _, _, n(0, 0.85), _,     _, _, n(-12, 0.9), _,
-];
-// prettier-ignore
-const BAR_HALF: Bar = [
-  _, _, n(0, 0.8), _,      _, _, _, _,
-  _, _, _, _,              _, _, n(7, 0.65), _,
 ];
 
-/** The bass note on loop sixteenth `s`, shaped by the zone's groove profile and stripped on the dive beat. */
+/** The bass note on loop sixteenth `s`: one canonical pattern across zones (full/dark/dropout) or muted, always stripped on the dive beat. */
 export function bassNote(
   s: number,
   zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
@@ -494,21 +479,16 @@ export function bassNote(
   const beat = i / 4;
   const { seg, x } = segAt(beat);
   if (!inWorld(beat).live) return null;
+  const mode = envOf(zone).groove.bass;
+  if (mode === "mute") return null;
   const p = x - (SEG_BEATS[seg] - PHRASE_BEATS);
   if (p < 0) return null;
-  const step = Math.round((p % 4) * 4) % 16;
-  switch (envOf(zone).groove.bass) {
-    case "roll":
-      return BAR_ROLL[step];
-    case "staccato":
-      return BAR_STACCATO[step];
-    case "sub":
-      return BAR_SUB[step];
-    case "half":
-      return BAR_HALF[step];
-    case "dropout":
-      return (step === 2 || step === 10) && hnoise(0x0b55, i) > 0.5 ? n(0, 0.7) : null;
+  const hit = BAR[Math.round((p % 4) * 4) % 16];
+  if (!hit) return null;
+  if (mode === "dropout") {
+    return hnoise(0x0b55, i) > 0.48 ? { semis: hit.semis, vel: hit.vel * 0.78 } : null;
   }
+  return hit;
 }
 
 /** Bass pitch: the world's root an octave above the drone, `semis` up from it. */

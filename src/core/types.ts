@@ -177,8 +177,8 @@ export interface Segment {
 export interface GrooveProfile {
   /** Kick presence: straight 4-on-the-floor, dropped out mid-world (none), or 4/4 signal dropouts. */
   readonly kick: "four" | "none" | "dropout";
-  /** Bass pattern mode: rolling electro, staccato syncopated, deep sustained sub, half-time sub, or sparse dropouts. */
-  readonly bass: "roll" | "staccato" | "sub" | "half" | "dropout";
+  /** Bass treatment of the main pattern: full, dark (extra low-passed), muted, or signal dropouts. */
+  readonly bass: "full" | "dark" | "mute" | "dropout";
   /** Whether the sparse skittering closed hi-hat plays in this zone. */
   readonly chh: boolean;
   /** Whether the snare plays in this zone (after SNARE_ENTRY_BARS). */
