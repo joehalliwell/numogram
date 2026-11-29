@@ -774,6 +774,7 @@ export class BloomScene implements Scene {
   private kalmanResets = new Set<number>(); // track samples where the tracker re-seeds (landings)
   private alignTrack: number[] = []; // per-frame camera roll from the inertial square-up spring
   private servoTrack: number[] = []; // per-frame servo engagement (0..1) of that spring
+  private calmAlign: Map<number, number>[] = []; // per segment: the roll if its dive pumps no spin
 
   constructor(seed = 0, gainFlicker = false, whiteFlash = false) {
     this.seed = seed;
@@ -1174,9 +1175,24 @@ export class BloomScene implements Scene {
   }
 
   /** Stage cant of segment `seg`: its world's zone's (steered live, the lore's otherwise). */
-  private stageOf(seg: number): number {
+  private stageOf(seg: number, depth = 0): number {
     const n = SEG_BEATS.length;
-    return ZONE_STAGE_ANGLES[this.worldZoneOfSeg(((seg % n) + n) % n)];
+    const s = ((seg % n) + n) % n;
+    const zone = this.worldZoneOfSeg(s);
+    // Landing out of a straight exit: take the cant that cancels the dive's twist exactly (no spin)
+    if (depth < n && this.straightExit(s - 1)) return this.stageOf(s - 1, depth + 1) + this.zoom.zoneAngle(zone);
+    return ZONE_STAGE_ANGLES[zone];
+  }
+
+  /** Whether segment `seg`'s dive leaves a confined world: its one exit is straight, no spin. */
+  private straightExit(seg: number): boolean {
+    const n = SEG_BEATS.length;
+    return envOf(this.worldZoneOfSeg(((seg % n) + n) % n)).confined === true;
+  }
+
+  /** Net view rotation across segment `seg`'s dive: stage cant change less the Droste child's cant. */
+  protected twistOf(seg: number, target = this.remergeZone((seg + 1) % SEG_BEATS.length)): number {
+    return this.stageOf(seg + 1) - this.stageOf(seg) - this.zoom.zoneAngle(target);
   }
 
   /**
@@ -1200,38 +1216,70 @@ export class BloomScene implements Scene {
     let v = 0;
     const out: number[] = new Array(N);
     const servoOut: number[] = new Array(N);
+    const vel: number[] = new Array(N);
+    const step = (i: number, a: number, v: number, calm: number | null): { a: number; v: number; servo: number } => {
+      const d = this.descent(i / N);
+      const segBeats = SEG_BEATS[d.seg];
+      const b = d.u * segBeats;
+      const launchB = SEG_HOLDS[d.seg] * segBeats;
+      const s0 = ROLL_SERVO_FRAC * segBeats;
+      // Servo engages late, then releases over the last 1.5 beats so the dive spins freely
+      const servo =
+        d.g > 0.0
+          ? 0.0
+          : ramp(b, s0, s0 + 2.0) * (1.0 - ramp(b, launchB - 1.5, launchB));
+      const k = ROLL_SERVO_OMEGA * ROLL_SERVO_OMEGA * servo;
+      const c = ROLL_FRICTION + (cServo - ROLL_FRICTION) * servo;
+      // No kick on the dive into the first segment: the loop (like a cold boot) starts with the roll at rest;
+      // none either on a straight exit (the calm variant of that segment's dive)
+      const intoFirst = (d.seg + 1) % SEG_BEATS.length === 0;
+      const tau =
+        d.g > 0.0 && !intoFirst && d.seg !== calm
+          ? ROLL_DIVE_TORQUE *
+            twistSign(d.seg) *
+            Math.sin(Math.PI * Math.min(1.0, (b - launchB) / DIVE_BEATS))
+          : 0.0;
+      const acc = k * (servoTarget(a, this.alignTarget()) - a) - c * v + tau;
+      const v1 = v + acc * dtB;
+      return { a: a + v1 * dtB, v: v1, servo };
+    };
     for (let lap = 0; lap < 4; lap++) {
       for (let i = 0; i < N; i++) {
-        const d = this.descent(i / N);
-        const segBeats = SEG_BEATS[d.seg];
-        const b = d.u * segBeats;
-        const launchB = SEG_HOLDS[d.seg] * segBeats;
-        const s0 = ROLL_SERVO_FRAC * segBeats;
-        // Servo engages late, then releases over the last 1.5 beats so the dive spins freely
-        const servo =
-          d.g > 0.0
-            ? 0.0
-            : ramp(b, s0, s0 + 2.0) * (1.0 - ramp(b, launchB - 1.5, launchB));
-        const k = ROLL_SERVO_OMEGA * ROLL_SERVO_OMEGA * servo;
-        const c = ROLL_FRICTION + (cServo - ROLL_FRICTION) * servo;
-        // No kick on the dive into the first segment: the loop (like a cold boot) starts with the roll at rest
-        const intoFirst = (d.seg + 1) % SEG_BEATS.length === 0;
-        const tau =
-          d.g > 0.0 && !intoFirst
-            ? ROLL_DIVE_TORQUE *
-              twistSign(d.seg) *
-              Math.sin(Math.PI * Math.min(1.0, (b - launchB) / DIVE_BEATS))
-            : 0.0;
-        const acc =
-          k * (servoTarget(a, this.alignTarget()) - a) - c * v + tau;
-        v += acc * dtB;
-        a += v * dtB;
+        const r = step(i, a, v, null);
+        a = r.a;
+        v = r.v;
         if (lap === 3) {
           out[i] = a;
-          servoOut[i] = servo;
+          vel[i] = v;
+          servoOut[i] = r.servo;
         }
       }
     }
+    // Calm variants: segment s's dive pumps no spin. Each runs from that dive's launch to the next
+    // segment's launch, by which time the servo has squared both rolls up (mod 2 pi) again.
+    const launchIdx = SEG_BEATS.map((_, s) => {
+      for (let i = 0; i < N; i++) {
+        const d = this.descent(i / N);
+        if (d.seg === s && d.g > 0.0) return i;
+      }
+      return 0;
+    });
+    this.calmAlign = SEG_BEATS.map((_, s) => {
+      const from = launchIdx[s];
+      const to = launchIdx[(s + 1) % SEG_BEATS.length];
+      const len = (to - from + N) % N || N;
+      const track = new Map<number, number>();
+      let ca = out[(from - 1 + N) % N];
+      let cv = vel[(from - 1 + N) % N];
+      for (let j = 0; j < len; j++) {
+        const i = (from + j) % N;
+        const r = step(i, ca, cv, s);
+        ca = r.a;
+        cv = r.v;
+        track.set(i, ca);
+      }
+      return track;
+    });
     this.alignTrack = out;
     this.servoTrack = servoOut;
   }
@@ -1244,8 +1292,11 @@ export class BloomScene implements Scene {
     const i0 = Math.floor(u) % N;
     const f = u - Math.floor(u);
     // The roll may wind whole turns over the loop: unwrap across the seam so it never jumps by 2 pi
-    const a0 = this.alignTrack[i0];
-    const a1 = a0 + wrapPi(this.alignTrack[(i0 + 1) % N] - a0);
+    // A straight exit's dive (and the coast after it) rides that segment's calm roll
+    const calm = this.calmAlign.find((tr, s) => tr.has(i0) && this.straightExit(s));
+    const at = (i: number) => calm?.get(i) ?? this.alignTrack[i];
+    const a0 = at(i0);
+    const a1 = a0 + wrapPi(at((i0 + 1) % N) - a0);
     return a0 + (a1 - a0) * f;
   }
 
@@ -1313,16 +1364,9 @@ export class BloomScene implements Scene {
     const nStage = SEG_BEATS.length;
     const prevSeg = (seg + nStage - 1) % nStage;
     const prevTarget = this.remergeZone(seg); // the zone the previous dive passed through
-    const prevTwist =
-      this.stageOf(seg) -
-      this.stageOf(prevSeg) -
-      this.zoom.zoneAngle(prevTarget);
-    const prevSign = prevTwist >= 0 ? 1 : -1;
-    const nextTwist =
-      this.stageOf(seg + 1) -
-      this.stageOf(seg) -
-      this.zoom.zoneAngle(target);
-    const nextSign = nextTwist >= 0 ? 1 : -1;
+    // Twist kicks at the landing and the coil, signed by the dive's twist; none on a straight exit
+    const prevSign = this.straightExit(prevSeg) ? 0 : this.twistOf(prevSeg, prevTarget) >= 0 ? 1 : -1;
+    const nextSign = this.straightExit(seg) ? 0 : this.twistOf(seg, target) >= 0 ? 1 : -1;
 
     // Accelerating Bar 8 pull-in crescendo (3.5 -> 0 beats before launch): draws camera into the
     // collapsing singularity and holds full zoom through the throat pinch before handing off to Zoom.child.

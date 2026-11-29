@@ -72,6 +72,9 @@ crisp analysis superimposed.** Two layers, never confused:
 - **Confined worlds.** A zone can be `confined` (`ZoneEnv`): steering can only leave along its numogram
   links (`pickAllowed`). Zone 0 has one link, so one way out; with `regime.close` (scene zoom
   multiplier) pressing the camera in and a compact crown, it reads as claustrophobic.
+  Its one exit is straight: the world it lands in takes the cant that cancels the dive's twist
+  (`twistOf` = 0), the twist kicks at coil and landing are off, and the roll rides that dive's calm
+  variant (no `ROLL_DIVE_TORQUE`), rejoining the normal roll at the next launch.
 - **Darkness, then a big bang.** In a snow world the ground darkens into the crisis
   (`SNOW_CRISIS_DARK`; the overdrive never brightens it, blackout still does), and the landing out of
   it bangs, weighted by that world's snow: the overdrive releases over `BANG_BEATS`, the swarm is
