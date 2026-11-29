@@ -32,6 +32,10 @@ import {
   ARP_OCTAVES,
   KLAXON_BEND,
   KLAXON_HORN_HZ,
+  KLAXON_HORN_Q,
+  KLAXON_DETUNE_CENTS,
+  KLAXON_DRIVE,
+  KLAXON_DRIVE_CURVE,
   KLAXON_LEVEL,
   KLAXON_OCTAVES,
   KLAXON_SECONDS,
@@ -122,6 +126,7 @@ export class TechnoEngine {
     env: GainNode;
   } | null = null;
   private bassLastHz = 0;
+  private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private lastActiveZone: number | null = null;
   private timerId: number | null = null;
@@ -535,30 +540,48 @@ export class TechnoEngine {
     }
   }
 
-  /** A dive klaxon blast: buzzing saw + square bent up into pitch, through a horn band-pass. */
+  /**
+   * A dive klaxon blast: a wide-detuned saw/square stack with a sub-octave saw, bent up into pitch,
+   * slammed through its own waveshaper, then a wide horn band-pass.
+   */
   private triggerKlaxon(time: number, beat: number): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
     const hz = droneHz(beat) * 2 ** KLAXON_OCTAVES;
+    const d = KLAXON_DETUNE_CENTS;
+    const voices: [OscillatorType, number, number][] = [
+      ["sawtooth", 1, -d],
+      ["sawtooth", 1, d],
+      ["square", 1, -d / 2],
+      ["square", 1, d / 2],
+      ["sawtooth", 0.5, 0],
+    ];
+    const pre = ctx.createGain();
+    pre.gain.value = KLAXON_DRIVE / voices.length;
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = (this.klaxonCurve ??= makeDriveCurve(KLAXON_DRIVE_CURVE));
+    shaper.oversample = "4x";
     const horn = ctx.createBiquadFilter();
     horn.type = "bandpass";
     horn.frequency.value = KLAXON_HORN_HZ;
-    horn.Q.value = 2.5;
+    horn.Q.value = KLAXON_HORN_Q;
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
     env.gain.linearRampToValueAtTime(KLAXON_LEVEL, time + 0.02);
     env.gain.setValueAtTime(KLAXON_LEVEL, time + KLAXON_SECONDS * 0.8);
     env.gain.exponentialRampToValueAtTime(0.0001, time + KLAXON_SECONDS);
-    for (const [type, cents] of [["sawtooth", -12], ["square", 12]] as const) {
+    for (const [type, mult, cents] of voices) {
       const o = ctx.createOscillator();
       o.type = type;
       o.detune.value = cents;
-      o.frequency.setValueAtTime(hz * 2 ** (-KLAXON_BEND / 12), time);
-      o.frequency.exponentialRampToValueAtTime(hz, time + KLAXON_SECONDS * 0.3);
-      o.connect(horn);
+      o.frequency.setValueAtTime(hz * mult * 2 ** (-KLAXON_BEND / 12), time);
+      o.frequency.exponentialRampToValueAtTime(hz * mult, time + KLAXON_SECONDS * 0.3);
+      o.connect(pre);
       o.start(time);
       o.stop(time + KLAXON_SECONDS + 0.02);
     }
+    pre.connect(shaper);
+    shaper.connect(horn);
     horn.connect(env);
     this.route(env, "klaxon");
   }

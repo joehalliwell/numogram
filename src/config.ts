@@ -198,9 +198,13 @@ export const SWEEP_LEVEL = 0.22; // noise level at full fade-in
 export const SWEEP_FADE_BEATS = 4; // fade-in after landing
 export const KLAXON_SECONDS = 0.55; // length of one klaxon blast
 export const KLAXON_BEND = 4; // upward bend at the start of each blast (semitones)
-export const KLAXON_OCTAVES = 3; // klaxon pitch above the drone's world root (octaves)
+export const KLAXON_OCTAVES = 2; // klaxon pitch above the drone's world root (octaves)
 export const KLAXON_LEVEL = 0.16; // klaxon peak gain
-export const KLAXON_HORN_HZ = 1300; // horn band-pass centre
+export const KLAXON_HORN_HZ = 800; // horn band-pass centre
+export const KLAXON_HORN_Q = 1.2; // horn band-pass resonance: lower = wider, more body
+export const KLAXON_DETUNE_CENTS = 28; // spread of the oscillator stack either side of pitch
+export const KLAXON_DRIVE = 6; // gain into the blast's own waveshaper: higher = more saturated
+export const KLAXON_DRIVE_CURVE = 40; // hardness of that waveshaper's knee
 export const ARP_OCTAVES = 4; // arp root above the drone's world root (octaves)
 export const ARP_LEVEL = 0.07; // arp note peak gain
 export const ARP_DECAY = 0.28; // arp note decay (s)
