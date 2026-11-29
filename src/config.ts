@@ -369,10 +369,15 @@ export const BIG_VERB_LOW_CUT_HZ = 110; // ...and the high-pass on its return (k
 
 // ── Audio landing ker-chunk (giant machinery dragging the new world into place) ──────────────
 export const KERCHUNK_LEVEL = 0.6; // overall peak gain
-// ── Smash: a ride/crash cymbal on a landing out of a snow world, scaled by its snow ──────────
-export const SMASH_LEVEL = 0.3; // peak gain
-export const SMASH_SECONDS = 3.5; // ring-out to silence (s): longer = a ride's wash, shorter = a crash
-export const SMASH_PITCH = 0.85; // metal cluster pitch as a multiple of the hi-hat's: lower = bigger cymbal
+// ── Smash: an explosion bringing a new universe into being, on a landing out of a snow world ──
+// (scaled by its snow): a sub boom, a blast of noise rolling away, and a cymbal shimmer swelling out of it
+export const SMASH_LEVEL = 0.3; // overall peak gain
+export const SMASH_SECONDS = 3.5; // shimmer ring-out to silence (s): longer = a slower-forming universe
+export const SMASH_PITCH = 0.85; // shimmer metal pitch as a multiple of the hi-hat's: lower = bigger
+export const SMASH_BOOM_HZ = [110, 28] as const; // the boom's pitch drop, start and end (Hz)
+export const SMASH_BOOM_SECONDS = 2.2; // the boom's decay (s)
+export const SMASH_BLAST_HZ = [9000, 250] as const; // the blast's low-pass sweep as the shockwave rolls away (Hz)
+export const SMASH_BLAST_SECONDS = 1.6; // the blast's decay (s)
 export const KERCHUNK_DRAG_EIGHTHS = 2; // the strain starts this many eighths before landing (through the dive)
 export const KERCHUNK_KER_EIGHTHS = 1; // the 'ker' (the mechanism catching) this many eighths before landing (<= KERCHUNK_DRAG_EIGHTHS)
 export const KERCHUNK_CLICK = 0.7; // the latch-and-bolt click on the seat (things locking in), relative level
@@ -468,7 +473,7 @@ export const VOICE_BUS = {
 } as const;
 export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05 } as const; // zone voices' room sends, scaled by the world's roomMix
 export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3 } as const; // zone voices' sends into the world's dub echo
-export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, smash: 0.5, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
+export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, smash: 0.8, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND } as const; // rhythm track's sends into its own dub echo
 export const SCORE_SWARM_CUTOFF_HZ = [180, 18500] as const; // music (score) bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)
 export const SCORE_SWARM_GAIN_CURVE = 1.0; // exponent shaping the music bus gain ramp with swarm gain (higher = stays quiet longer)

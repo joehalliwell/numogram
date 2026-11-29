@@ -126,6 +126,10 @@ import {
   KERCHUNK_GROAN_HZ,
   KERCHUNK_JUDDER,
   KERCHUNK_LEVEL,
+  SMASH_BLAST_HZ,
+  SMASH_BLAST_SECONDS,
+  SMASH_BOOM_HZ,
+  SMASH_BOOM_SECONDS,
   SMASH_LEVEL,
   SMASH_PITCH,
   SMASH_SECONDS,
@@ -283,6 +287,7 @@ export class TechnoEngine {
   private irCache = new Map<Acoustic, AudioBuffer>();
   private openHatEnv: GainNode | null = null; // ringing open hat, choked by closed hi-hat hits
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
+  private smashCurve: Float32Array<ArrayBuffer> | null = null;
   // Zone voices: built when their world starts, stopped and dropped on the landing out of it
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private reese: {
@@ -2168,27 +2173,74 @@ export class TechnoEngine {
   }
 
   /**
-   * Smash: a ride/crash cymbal for the bang. The hi-hat's metallic cluster, lower (SMASH_PITCH) and
-   * wider, with a noise wash: a hard strike that blooms into a long shimmer (SMASH_SECONDS).
+   * Smash: an explosion bringing a new universe into being. A driven sub boom dropping in pitch
+   * (SMASH_BOOM_HZ), a noise blast whose low-pass slams open and rolls away (SMASH_BLAST_HZ), and the
+   * hi-hat's metal cluster, lower (SMASH_PITCH) and doubled, swelling out of the blast and ringing out
+   * over SMASH_SECONDS. All scaled by SMASH_LEVEL and the left world's snow (`weight`).
    */
   private triggerSmash(time: number, weight: number): void {
     if (!this.ctx || !this.noiseBuf) return;
     const ctx = this.ctx;
+    const out = ctx.createGain();
+    out.gain.value = SMASH_LEVEL * weight;
+    this.route(out, "smash");
+
+    // Boom: a sine dropping through the sub, driven for grit
+    const boomT = SMASH_BOOM_SECONDS;
+    const boom = ctx.createOscillator();
+    boom.type = "sine";
+    boom.frequency.setValueAtTime(SMASH_BOOM_HZ[0], time);
+    boom.frequency.exponentialRampToValueAtTime(SMASH_BOOM_HZ[1], time + 0.6 * boomT);
+    const boomDrive = ctx.createWaveShaper();
+    boomDrive.curve = (this.smashCurve ??= makeDriveCurve(6));
+    const boomEnv = ctx.createGain();
+    boomEnv.gain.setValueAtTime(0.0001, time);
+    boomEnv.gain.linearRampToValueAtTime(1.4, time + 0.006);
+    boomEnv.gain.exponentialRampToValueAtTime(0.0001, time + boomT);
+    boom.connect(boomDrive);
+    boomDrive.connect(boomEnv);
+    boomEnv.connect(out);
+    boom.start(time);
+    boom.stop(time + boomT + 0.05);
+
+    // Blast: noise through a low-pass that slams open and closes as the shockwave rolls away
+    const blastT = SMASH_BLAST_SECONDS;
+    const blast = ctx.createBufferSource();
+    blast.buffer = this.noiseBuf;
+    blast.loop = true;
+    const blastLp = ctx.createBiquadFilter();
+    blastLp.type = "lowpass";
+    blastLp.Q.setValueAtTime(0.9, time);
+    blastLp.frequency.setValueAtTime(SMASH_BLAST_HZ[0], time);
+    blastLp.frequency.exponentialRampToValueAtTime(SMASH_BLAST_HZ[1], time + blastT);
+    const blastEnv = ctx.createGain();
+    blastEnv.gain.setValueAtTime(0.0001, time);
+    blastEnv.gain.linearRampToValueAtTime(1.0, time + 0.004);
+    blastEnv.gain.exponentialRampToValueAtTime(0.25, time + 0.3 * blastT);
+    blastEnv.gain.exponentialRampToValueAtTime(0.0001, time + blastT);
+    blast.connect(blastLp);
+    blastLp.connect(blastEnv);
+    blastEnv.connect(out);
+    blast.start(time);
+    blast.stop(time + blastT + 0.05);
+
+    // Shimmer: the cymbal metal swelling up out of the blast, then ringing out: the universe forming
     const ring = SMASH_SECONDS;
     const hp = ctx.createBiquadFilter();
     hp.type = "highpass";
     hp.frequency.setValueAtTime(3200, time);
     const bp = ctx.createBiquadFilter();
     bp.type = "bandpass";
-    bp.frequency.setValueAtTime(6500, time);
-    bp.frequency.exponentialRampToValueAtTime(4800, time + ring);
+    bp.frequency.setValueAtTime(4800, time);
+    bp.frequency.exponentialRampToValueAtTime(7200, time + 0.5);
+    bp.frequency.exponentialRampToValueAtTime(4500, time + ring);
     bp.Q.setValueAtTime(0.5, time);
-    const env = ctx.createGain();
-    const peak = SMASH_LEVEL * weight;
-    env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(peak, time + 0.003);
-    env.gain.exponentialRampToValueAtTime(peak * 0.35, time + 0.25);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + ring);
+    const shimmer = ctx.createGain();
+    shimmer.gain.setValueAtTime(0.0001, time);
+    shimmer.gain.linearRampToValueAtTime(0.35, time + 0.003);
+    shimmer.gain.exponentialRampToValueAtTime(0.2, time + 0.12);
+    shimmer.gain.linearRampToValueAtTime(0.6, time + 0.6);
+    shimmer.gain.exponentialRampToValueAtTime(0.0001, time + ring);
     const metal = ctx.createGain();
     metal.gain.value = 0.3;
     for (const [i, freq] of HAT_FREQS.entries()) {
@@ -2205,13 +2257,13 @@ export class TechnoEngine {
     noise.buffer = this.noiseBuf;
     noise.loop = true;
     const noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0.6;
+    noiseGain.gain.value = 0.5;
     metal.connect(hp);
     noise.connect(noiseGain);
     noiseGain.connect(hp);
     hp.connect(bp);
-    bp.connect(env);
-    this.route(env, "smash");
+    bp.connect(shimmer);
+    shimmer.connect(out);
     noise.start(time);
     noise.stop(time + ring + 0.05);
   }
