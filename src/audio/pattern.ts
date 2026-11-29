@@ -140,11 +140,11 @@ export function breathSwell(beat: number): number {
 
 /**
  * Hoover stabs on the eighth grid: Beat 1 and the and-of-3 every bar (rigidly metric, syncopated),
- * plus a pickup on 4.5 every fourth bar that drops to the flat seven below. Semitones above the
- * world's root.
+ * plus a pickup on 4.5 every fourth bar; always the world's root (no melodic variation). Semitones
+ * above the world's root.
  */
 const HOOVER_BAR: readonly ([number, number] | null)[] = [[0, 1], null, null, null, null, [0, 0.85], null, null];
-const HOOVER_PICKUP: [number, number] = [-2, 0.75];
+const HOOVER_PICKUP: [number, number] = [0, 0.75]; // same note: rhythm, no melody
 
 export function hooverAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): { semis: number; vel: number } | null {
   const beat = wrap(e, LOOP_BEATS * 2) / 2;
