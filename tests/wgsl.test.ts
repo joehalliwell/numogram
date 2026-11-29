@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sceneWgsl from "../src/gpu/shaders/scene.wgsl?raw";
 import swarmEngineSrc from "../src/gpu/swarmEngine.ts?raw";
-import { CHAMBER_OVERSCAN } from "../src/core/bloom";
 import selectWgsl from "../src/gpu/shaders/swarm_select.wgsl?raw";
 import claimWgsl from "../src/gpu/shaders/swarm_claim.wgsl?raw";
 import stepWgsl from "../src/gpu/shaders/swarm_step.wgsl?raw";
@@ -17,6 +16,9 @@ import {
   SWARM_PAIR_WGSL,
   SWARM_RADIX_WGSL,
 } from "../src/gpu/shaders/swarmRadixShaders";
+import {
+  CHAMBER_OVERSCAN,
+} from "../src/config";
 
 // Full WGSL reserved word list (W3C WGSL spec §15.2)
 const WGSL_RESERVED = new Set(
@@ -127,11 +129,11 @@ describe("WGSL static hygiene", () => {
   it("scene.wgsl fades post-landing tracking in: acquisition mask scaled by the emergence gain", () => {
     expect(sceneWgsl).toMatch(/frame\.acquireGain\.x\s*\*\s*\(1\.0\s*-\s*smoothstep\(frame\.acquire\.z/);
   });
-  it("keeps CHAMBER_OVERSCAN matched across bloom.ts, scene.wgsl and swarmEngine.ts", () => {
+  it("keeps CHAMBER_OVERSCAN matched: scene.wgsl mirrors config.ts, swarmEngine.ts has no copy", () => {
     const wg = sceneWgsl.match(/const\s+CHAMBER_OVERSCAN\s*:\s*f32\s*=\s*([0-9.]+)/);
-    const en = swarmEngineSrc.match(/const\s+CHAMBER_OVERSCAN\s*=\s*([0-9.]+)/);
-    expect(wg && en).toBeTruthy();
+    expect(wg).toBeTruthy();
     expect(Number(wg![1])).toBe(CHAMBER_OVERSCAN);
-    expect(Number(en![1])).toBe(CHAMBER_OVERSCAN);
+    expect(swarmEngineSrc).not.toMatch(/const\s+CHAMBER_OVERSCAN\s*=/);
+    expect(swarmEngineSrc).toMatch(/import\s*\{[^}]*\bCHAMBER_OVERSCAN\b[^}]*\}\s*from\s*"\.\.\/config"/);
   });
 });

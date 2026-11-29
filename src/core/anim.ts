@@ -1,9 +1,7 @@
 /** Loop-safe animation primitives and deterministic hashing/PRNG. */
 
 import { DEMONS, type Demon, SYZYGIES, type Syzygy, current } from "./model";
-
-export const LOOP_SECONDS = 48; // 112 beats at 140 BPM = 7 x 16-beat cycles = 1440 frames at 30 fps
-export const PHASES = 9;
+import { PHASES } from "../config";
 
 function assertCycles(c: number): number {
   if (!Number.isInteger(c)) {

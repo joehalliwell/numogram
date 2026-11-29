@@ -1,29 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { LOOP_SECONDS } from "../src/core/anim";
 import {
-  ALIGN_STRENGTH,
-  ROLL_SERVO_FRAC,
   servoTarget,
   wrapPi,
   BloomScene,
-  CAMERA_Q_ACC,
-  CAMERA_R_MEAS,
-  CAMERA_WANDER,
-  CHAMBER_OVERSCAN,
-  ACQUIRE_BEATS,
-  ACTIVE_HANDOVER,
-  ACTIVE_VISIBLE,
-  HANDOVER_BEATS,
-  FORM_LAG,
-  DIVE_IMPACT_VEL,
-  EXPAND_BEATS,
-  EXPAND_FROM,
   Garden,
   acquireMask,
   KalmanTracker2D,
-  LOOP_BEATS,
-  SEG_BOUNDS,
-  SEG_HOLDS,
   bootGain,
   climaxGain,
   diveCurve,
@@ -37,6 +19,27 @@ import { Layout } from "../src/core/layout";
 import type { XfOp } from "../src/core/types";
 import { SYZYGIES, ZONES, current } from "../src/core/model";
 import { computeReticle, overlayLocked, resolveReticles } from "../src/overlay/glitch";
+import { isHud } from "../src/overlay/overlayRenderer";
+import {
+  ACQUIRE_BEATS,
+  ACTIVE_HANDOVER,
+  ACTIVE_VISIBLE,
+  ALIGN_STRENGTH,
+  CAMERA_Q_ACC,
+  CAMERA_R_MEAS,
+  CAMERA_WANDER,
+  CHAMBER_OVERSCAN,
+  DIVE_IMPACT_VEL,
+  EXPAND_BEATS,
+  EXPAND_FROM,
+  FORM_LAG,
+  HANDOVER_BEATS,
+  LOOP_BEATS,
+  LOOP_SECONDS,
+  ROLL_SERVO_FRAC,
+  SEG_BOUNDS,
+  SEG_HOLDS,
+} from "../src/config";
 
 describe("bloom garden and scene", () => {
   const lay = new Layout(16 / 9);
@@ -263,7 +266,7 @@ describe("bloom garden and scene", () => {
     expect(fEarly.wholes[0].flareEnv).toBeGreaterThan(0.05);
     expect(fEarly.wholes[0].flareEnv).toBeLessThan(0.45);
     expect(fEarly.targetPull).not.toBeNull();
-    expect(fEarly.targetPull!.strength).toBeGreaterThan(0.08);
+    expect(fEarly.targetPull!.strength / fEarly.regime.pull).toBeGreaterThan(0.08); // base peel, as below
     expect(fEarly.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
 
     const tCrisis = (baseBeat + 23.0) / LOOP_BEATS;
@@ -275,8 +278,10 @@ describe("bloom garden and scene", () => {
     expect(fCrisis.turbulence).toBeGreaterThan(0.2);
     // By Bar 6, peripheral tracking loss + suction is already clearly underway (> 0.35)
     expect(fCrisis.targetPull).not.toBeNull();
-    expect(fCrisis.targetPull!.strength).toBeGreaterThan(0.35);
-    expect(fCrisis.targetPull!.strength).toBeLessThan(0.75);
+    // (base peel envelope: outside the Bar 8 coil the regime scales it by exactly regime.pull)
+    const basePeel = fCrisis.targetPull!.strength / fCrisis.regime.pull;
+    expect(basePeel).toBeGreaterThan(0.35);
+    expect(basePeel).toBeLessThan(0.75);
     expect(fCrisis.zoneAnchors.find((a) => a.zone === 5)?.lockLevel ?? 0).toBe(0);
 
     // Pure 1:1 Kalman tracking centers the active crisis node right near screen center before launch (no fake partial pan)
@@ -358,6 +363,7 @@ describe("bloom garden and scene", () => {
 
   it("drives timeloop construction from portal crossings ([?] before first dive, closes on return)", () => {
     const scene = new BloomScene(1);
+    scene.insightStages = [2, 2, 2]; // lore & topology throughout (staging: insight.test.ts)
     const getHud = (t: number, k: number, loopCount = 0, coldBoot = false) =>
       scene
         .buildFrame(t, k, 16 / 9, loopCount, coldBoot)
@@ -431,7 +437,7 @@ describe("bloom garden and scene", () => {
     const sizes = new Set<number>();
     for (const f of [frameHold, frameDive]) {
       for (const op of f.texts) {
-        if (["10", "15", "21", "28", "36", "45"].includes(op.text)) {
+        if (["Gt-10", "Gt-15", "Gt-21", "Gt-28", "Gt-36", "Gt-45"].includes(op.text)) {
           sizes.add(op.size);
         }
       }
@@ -491,6 +497,7 @@ describe("bloom garden and scene", () => {
     }
 
     const scene = new BloomScene(0, true);
+    scene.insightStages = [2, 2, 2]; // topology & lore gating by boot (staging: insight.test.ts)
     // Pure black display at frame 0 during cold boot (signalGain=0, bootReveal=0, no overlay),
     // while underlying scene priority stays alive so pre-settled particles stay structured.
     expect(bootGain(0, 0)).toBe(0);
@@ -498,7 +505,9 @@ describe("bloom garden and scene", () => {
     expect(f0.signalGain).toBe(0);
     expect(f0.bootReveal).toBe(0);
     expect(f0.flicker).toBeGreaterThan(0.9);
-    expect(f0.texts).toHaveLength(0);
+    // nothing visible: only the HUD, and beat 1 in Tic Xenotation is the empty product
+    expect(f0.texts.every(isHud)).toBe(true);
+    expect(f0.texts.filter((op) => op.text !== "")).toHaveLength(0);
 
     // Mid-boot (~1.5s): particles are progressively phasing in (0 < bootReveal < 1)
     const fMid = scene.buildFrame(1.5 / LOOP_SECONDS, 45, 16 / 9, 0, true);
@@ -556,7 +565,7 @@ describe("bloom garden and scene", () => {
     expect(fQuench.flicker).toBeGreaterThan(0.9);
     expect(fQuench.signalGain).toBe(0);
     expect(fQuench.bootReveal).toBe(1);
-    expect(fQuench.texts).toHaveLength(0);
+    expect(fQuench.texts.every(isHud)).toBe(true); // only the instrument HUD survives the quench
     expect(fQuench.graphEdges).toHaveLength(0);
 
     const fRelocked = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 4.5, 1);
@@ -609,7 +618,8 @@ describe("bloom garden and scene", () => {
           const f = scene.buildFrame(t, step + 10, aspect, 1, false);
           // Must stay strictly within GPU MAX_ANCHORS (32) — only depth-0 wholes emit anchors/edges
           expect(f.zoneAnchors.length).toBeLessThanOrEqual(20);
-          expect(f.graphEdges.length).toBeLessThanOrEqual(20);
+          expect(f.graphEdges.filter((e) => !e.hypothesis).length).toBeLessThanOrEqual(20);
+          expect(f.graphEdges.filter((e) => e.hypothesis).length).toBeLessThanOrEqual(2);
           // Simulate ideal lock (high resolved, zero flying) to verify geometric handoff has zero gap
           const telemetryZones = f.zoneAnchors.slice(0, 32).map((anchor) => ({
             anchor,
@@ -697,6 +707,7 @@ describe("bloom garden and scene", () => {
 
   it("emits complete demon and MESH labels immediately without typing-out prefixes", () => {
     const scene = new BloomScene(0);
+    scene.insightStages = [2, 2, 2];
     let checkedDemon = false;
     let checkedMesh = false;
     const phases = scene.schedule.crossings.length;
@@ -719,7 +730,7 @@ describe("bloom garden and scene", () => {
         );
         expect(partial).toBeUndefined();
       } else {
-        const expected = `MESH-${String(c.mesh).padStart(2, "0")}  ${c.pair[0]}::${c.pair[1]}`;
+        const expected = `MESH-${String(c.mesh).padStart(2, "0")}  ${c.pair[0]}::${c.pair[1]} ${c.name.toLowerCase()}`;
         const hit = f.texts.find((op) => op.text === expected);
         if (hit) checkedMesh = true;
         const partial = f.texts.find(

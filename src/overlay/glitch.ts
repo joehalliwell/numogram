@@ -1,8 +1,9 @@
 /** Deterministic YOLO-style detector instability and reticle layout (matches swarmrender.py). */
 
 import { hnoise } from "../core/anim";
-import { ROLE_MIN, ROLE_SIZE, ramp } from "../core/droste";
+import { ramp } from "../core/droste";
 import type { SceneFrame, ZoneAnchor, ZoneMeasurement } from "../core/types";
+import { ACTIVE_MIN_R, MIN_OVERLAY_GAIN, ROLE_MIN, ROLE_SIZE } from "../config";
 
 export interface GlitchState {
   readonly conf: number;
@@ -111,10 +112,6 @@ export function computeReticle(
     double: Boolean(a.active),
   };
 }
-
-export const MIN_OVERLAY_GAIN = 0.68;
-/** Minimum radius (viewport heights) of the always-visible active zone's reticle. */
-export const ACTIVE_MIN_R = 0.035;
 
 /**
  * Whether the analysis overlay holds lock this frame. Lost below MIN_OVERLAY_GAIN, at preamp

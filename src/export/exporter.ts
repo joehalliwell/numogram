@@ -1,13 +1,14 @@
 /** Offline deterministic PNG still and WebCodecs MP4 (clip / seamless loop) exporter. */
 
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
-import { LOOP_SECONDS } from "../core/anim";
 import { BloomScene } from "../core/bloom";
 import { defaultParticles } from "../core/cpuSwarm";
 import type { SwarmConfig } from "../core/types";
 import { WebGpuSceneRenderer } from "../gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "../gpu/swarmEngine";
 import { renderOverlay } from "../overlay/overlayRenderer";
+import { TrackerScope } from "../overlay/tracker";
+import { LOOP_SECONDS } from "../config";
 
 export interface ExportStillOptions {
   width: number;
@@ -17,6 +18,7 @@ export interface ExportStillOptions {
   warmSeconds?: number;
   densityScale?: number;
   config: SwarmConfig;
+  log?: boolean; // draw the beat count and zone-path log
   onProgress?: (msg: string) => void;
   signal?: AbortSignal;
 }
@@ -31,6 +33,7 @@ export interface ExportVideoOptions {
   densityScale?: number;
   bitrate?: number;
   config: SwarmConfig;
+  log?: boolean; // draw the beat count and zone-path log
   onProgress?: (msg: string) => void;
   signal?: AbortSignal;
 }
@@ -145,6 +148,7 @@ export async function exportStillPng(
       const enc = device.createCommandEncoder();
       pipe.sceneRenderer.encode(enc, pipe.scene, frame);
       pipe.swarm.encodeStep(enc, kk / nLoop, kk, fps, frame.zoneAnchors, {
+        regime: frame.regime,
         allowLose: true,
         targetPull: frame.targetPull,
         wormhole: frame.wormhole,
@@ -172,6 +176,8 @@ export async function exportStillPng(
           telemetry,
           opts.config.seed,
           false,
+          null,
+          opts.log ?? false,
         );
       }
     }
@@ -287,6 +293,7 @@ export async function exportVideoMp4(
 
   try {
     let startSnapshot: { pos: Float32Array; vis: Uint8Array } | null = null;
+    const scope = new TrackerScope();
     let closePrepared = false;
 
     const totalSteps = warmFrames + totalFrames;
@@ -317,6 +324,7 @@ export async function exportVideoMp4(
       const cmd = device.createCommandEncoder();
       pipe.sceneRenderer.encode(cmd, pipe.scene, frame);
       pipe.swarm.encodeStep(cmd, kk / nLoop, kk, fps, frame.zoneAnchors, {
+        regime: frame.regime,
         allowLose,
         targetPull: frame.targetPull,
         wormhole: frame.wormhole,
@@ -354,6 +362,8 @@ export async function exportVideoMp4(
         telemetry,
         opts.config.seed,
         false,
+        scope.step(frame, telemetry.centroid, 1 / fps),
+        opts.log ?? false,
       );
 
       const vf = new VideoFrame(pipe.compCanvas, {

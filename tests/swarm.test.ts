@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  CAPTURE_R,
   CpuSwarm,
   closeLoopMatch,
   hilbert,
   parseParticleSpeeds,
 } from "../src/core/cpuSwarm";
 import { computeGlitch, computeReticle, resolveReticles } from "../src/overlay/glitch";
+import {
+  CAPTURE_R,
+} from "../src/config";
 
 const H = 48;
 const W = 64;

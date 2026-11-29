@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { LOOP_SECONDS } from "../src/core/anim";
-import { PHRASE_BEATS, SEG_BOUNDS, SEG_HOLDS, SWOOP_BEATS } from "../src/core/bloom";
 import {
   BEAT_SECONDS,
-  BPM,
   EIGHTH_SECONDS,
-  LOOP_BEATS,
   TechnoEngine,
   stepKind,
 } from "../src/audio/technoEngine";
+import {
+  BPM,
+  LOOP_BEATS,
+  LOOP_SECONDS,
+  PHRASE_BEATS,
+  SEG_BOUNDS,
+  SEG_HOLDS,
+  SWOOP_BEATS,
+} from "../src/config";
 
 describe("140 BPM 32-beat macro cycle engine & visual beat lock", () => {
   it("runs at 140 BPM over 112 beats (48s = 1440 exact frames) with 32-beat macro cycles and 1-beat dives", () => {

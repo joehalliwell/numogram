@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { BloomScene } from "../src/core/bloom";
+import { overlayCase, renderOverlay } from "../src/overlay/overlayRenderer";
+import { ORANGE_CSS } from "../src/config";
+import { segment } from "../src/core/text";
+
+/** A canvas stand-in that records the line width of every orange stroke. */
+function recordingCtx(): { ctx: CanvasRenderingContext2D; widths: number[] } {
+  const widths: number[] = [];
+  const state: Record<string, unknown> = { lineWidth: 1, strokeStyle: "#000000" };
+  const ctx = new Proxy(state, {
+    get(target, key) {
+      if (key === "stroke" || key === "strokeRect") {
+        return () => {
+          if (target.strokeStyle === ORANGE_CSS) widths.push(target.lineWidth as number);
+        };
+      }
+      if (key in target) return target[key as string];
+      return () => undefined;
+    },
+    set(target, key, value) {
+      target[key as string] = value;
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+  return { ctx, widths };
+}
+
+describe("overlay text case", () => {
+  it("lower-cases, turns word hyphens into underscores, and keeps spaces between fields", () => {
+    for (const [raw, shown] of [
+      ["MESH-30  8::2 nammamad", "mesh_30 8::2 nammamad"],
+      ["TIME-CIRCUIT", "time_circuit"],
+      ["Gt-36", "gt_36"],
+      ["z_7 0.95", "z_7 0.95"],
+      ["copy.Z7 0.33", "copy.z7 0.33"],
+      ["7 > 5 > [1]", "7 > 5 > [1]"],
+      ["rl -12.3 > -4.0", "rl -12.3 > -4.0"],
+      ["kf 0.031", "kf 0.031"],
+      ["::(:)", "::(:)"],
+    ] as const) {
+      expect(overlayCase(raw)).toBe(shown);
+    }
+  });
+  it("joins a multi-word field into one segment", () => {
+    expect(segment("BLAH blah")).toBe("blah_blah");
+    expect(segment("Tentacle Face (Fishy-princess)")).toBe("tentacle_face_(fishy_princess)");
+    expect(overlayCase(`MESH-30 8::2 ${segment("BLAH blah")}`)).toBe("mesh_30 8::2 blah_blah");
+  });
+});
+
+describe("overlay line weight", () => {
+  it("draws every orange stroke, text included, as a hairline", () => {
+    (globalThis as Record<string, unknown>).Path2D ??= class {
+      moveTo() {}
+      lineTo() {}
+    };
+    const scene = new BloomScene(0);
+    scene.insightStages = [2, 2, 2]; // lore text on screen too
+    const { ctx, widths } = recordingCtx();
+    for (const k of [300, 900, 1300]) {
+      const frame = scene.buildFrame(k / 1440, k, 16 / 9, 2, false);
+      const telemetry = {
+        total: 0,
+        zones: frame.zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 })),
+      } as unknown as Parameters<typeof renderOverlay>[4];
+      renderOverlay(ctx, 1600, 900, frame, telemetry, 0, true);
+    }
+    expect(widths.length).toBeGreaterThan(20);
+    expect(new Set(widths)).toEqual(new Set([1]));
+  });
+});

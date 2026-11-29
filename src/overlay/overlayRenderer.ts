@@ -1,6 +1,7 @@
 /** Crisp single-orange analysis overlay rendered on Canvas2D over the swarm. */
 
 import { hnoise } from "../core/anim";
+import { wrapPi } from "../core/bloom";
 import type {
   GraphEdgeOverlay,
   SceneFrame,
@@ -9,7 +10,6 @@ import type {
   TextOp,
   ZoneMeasurement,
 } from "../core/types";
-import { TEXT_MEDIUM } from "../core/droste";
 import {
   type ResolvedReticle,
   computeGlitch,
@@ -17,14 +17,32 @@ import {
   resolveReticles,
 } from "./glitch";
 import { layoutHershey } from "./hersheyText";
+import type { TrackerGeometry } from "./tracker";
+import {
+  DOUBLE_GAP_PX,
+  ORANGE_CSS,
+  TEXT_MEDIUM,
+  TEXT_STROKE_PX,
+  TRACKER_TRAIL_STRIDE,
+} from "../config";
 
-const ORANGE_CSS = "#ff9424"; // (1.0, 0.58, 0.14)
-const DOUBLE_GAP_PX = 4; // spacing between the active zone's two boxes
 const T_LABEL = TEXT_MEDIUM;
 const T_READ = TEXT_MEDIUM;
 
 function snap(v: number, h: number): number {
   return Math.floor(v * h) + 0.5;
+}
+
+/**
+ * The overlay's one typographic case: lower case, word hyphens (after a letter) as "_", fields
+ * separated by single spaces. A minus sign before a number is kept. Multi-word fields are joined
+ * where the label is built (`segment`), since only the builder knows where a field ends.
+ */
+export function overlayCase(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/(?<=\p{L})-/gu, "_")
+    .replace(/ {2,}/g, " ");
 }
 
 function drawText(
@@ -40,10 +58,10 @@ function drawText(
 ): void {
   if (alpha < 0.5) return;
   const px = Math.max(8, sizeNorm * h);
-  const { strokes } = layoutHershey(text, px, anchor);
+  const { strokes } = layoutHershey(overlayCase(text), px, anchor);
   const x = Math.round(xNorm * h);
   const y = Math.round(yNorm * h);
-  const lw = 2;
+  const lw = TEXT_STROKE_PX;
   // Odd widths sit on pixel centres, even widths on pixel edges, so strokes stay crisp.
   const half = lw % 2 === 1 ? 0.5 : 0;
   const path = new Path2D();
@@ -173,6 +191,84 @@ function drawGraphEdge(
   ctx.setLineDash([]);
 }
 
+function dot(ctx: CanvasRenderingContext2D, h: number, x: number, y: number): void {
+  ctx.fillRect(Math.floor(x * h), Math.floor(y * h), 1, 1);
+}
+
+/** Kalman internals: 1px trail dots, +-k residual crosshair with end ticks, dotted lead to a small box. */
+function drawTracker(ctx: CanvasRenderingContext2D, h: number, g: TrackerGeometry): void {
+  ctx.fillStyle = ORANGE_CSS;
+  for (let i = 0; i < g.trail.length; i += TRACKER_TRAIL_STRIDE) dot(ctx, h, g.trail[i][0], g.trail[i][1]);
+
+  const cx = Math.floor(g.centre[0] * h);
+  const cy = Math.floor(g.centre[1] * h);
+  const a = Math.max(4, Math.round(g.arm * h));
+  const gap = 3;
+  const tick = 3;
+  ctx.fillRect(cx - a, cy, a - gap, 1);
+  ctx.fillRect(cx + gap + 1, cy, a - gap, 1);
+  ctx.fillRect(cx, cy - a, 1, a - gap);
+  ctx.fillRect(cx, cy + gap + 1, 1, a - gap);
+  ctx.fillRect(cx - a, cy - tick, 1, 2 * tick + 1);
+  ctx.fillRect(cx + a, cy - tick, 1, 2 * tick + 1);
+  ctx.fillRect(cx - tick, cy - a, 2 * tick + 1, 1);
+  ctx.fillRect(cx - tick, cy + a, 2 * tick + 1, 1);
+
+  const lx = g.lead[0] * h;
+  const ly = g.lead[1] * h;
+  const len = Math.hypot(lx - cx, ly - cy);
+  if (len > a) {
+    for (let d = gap + 3; d < len - 3; d += 3) {
+      dot(ctx, h, (cx + ((lx - cx) * d) / len) / h, (cy + ((ly - cy) * d) / len) / h);
+    }
+    const q = 2.5 / h;
+    drawBox(ctx, h, g.lead[0] - q, g.lead[1] - q, g.lead[0] + q, g.lead[1] + q);
+  }
+  drawText(
+    ctx,
+    h,
+    `kf ${g.residual.toFixed(3)}`,
+    g.centre[0] + g.arm + 0.006,
+    g.centre[1] - 0.006,
+    T_LABEL,
+    1,
+    "left",
+    true,
+  );
+
+  // Roll servo: dotted horizon at the camera roll (outside the crosshair), boxes at the square-up goal
+  const [h0, h1] = g.horizon;
+  const hx = (h1[0] - h0[0]) / 2;
+  const hy = (h1[1] - h0[1]) / 2;
+  const hLen = Math.hypot(hx, hy) * h;
+  for (let d = a + 2; d <= hLen; d += 4) {
+    const f = d / hLen;
+    dot(ctx, h, g.centre[0] + hx * f, g.centre[1] + hy * f);
+    dot(ctx, h, g.centre[0] - hx * f, g.centre[1] - hy * f);
+  }
+  if (g.targetMarks) {
+    const q = 1.5 / h;
+    for (const [mx, my] of g.targetMarks) drawBox(ctx, h, mx - q, my - q, mx + q, my + q);
+  }
+  const deg = (r: number) => ((wrapPi(r) * 180) / Math.PI).toFixed(1); // the roll may have wound whole turns
+  drawText(
+    ctx,
+    h,
+    g.targetMarks ? `rl ${deg(g.roll.angle)} > ${deg(g.roll.target)}` : `rl ${deg(g.roll.angle)}`,
+    g.centre[0] + g.arm + 0.006,
+    g.centre[1] + T_LABEL + 0.004,
+    T_LABEL,
+    1,
+    "left",
+    true,
+  );
+}
+
+/** Instrument HUD text (beat counter, zone path): drawn every frame, whatever the analysis' lock. */
+export function isHud(op: TextOp): boolean {
+  return op.role === "counter" || op.role === "timeloop";
+}
+
 /** Current-frame anchors joined with the (async, possibly older) live telemetry counts. */
 function currentZones(
   frame: SceneFrame,
@@ -259,6 +355,8 @@ export function renderOverlay(
   telemetry: SwarmTelemetry | null,
   seed: number,
   clear = true,
+  tracker: TrackerGeometry | null = null,
+  log = false,
 ): void {
   if (clear) {
     ctx.clearRect(0, 0, width, height);
@@ -267,6 +365,12 @@ export function renderOverlay(
   const aspect = width / height;
   const k = frame.frameIdx;
   const zonesNow = currentZones(frame, telemetry);
+
+  // The instrument's HUD never drops out with the analysis
+  for (const op of frame.texts) {
+    if (log && isHud(op)) drawText(ctx, h, op.text, op.x, op.y, op.size, op.alpha, op.anchor, op.halo);
+  }
+  if (tracker) drawTracker(ctx, h, tracker);
 
   if (!overlayLocked(frame)) {
     // Overlay has lost lock (quench, gain ramp, punch-through): the active zone alone stays on screen
@@ -342,6 +446,7 @@ export function renderOverlay(
   }
 
   for (const op of frame.texts as readonly TextOp[]) {
+    if (isHud(op)) continue;
     drawText(
       ctx,
       h,

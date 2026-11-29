@@ -1,12 +1,7 @@
 import "./style.css";
 import { TechnoEngine } from "./audio/technoEngine";
-import { LOOP_SECONDS } from "./core/anim";
 import {
-  BOOT_SECONDS,
   BloomScene,
-  CAMERA_Q_ACC,
-  CAMERA_R_MEAS,
-  CHAMBER_OVERSCAN,
   KalmanTracker2D,
 } from "./core/bloom";
 import { defaultParticles } from "./core/cpuSwarm";
@@ -17,9 +12,19 @@ import { WebGpuSceneRenderer } from "./gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
 import { overlayLocked } from "./overlay/glitch";
 import { renderOverlay } from "./overlay/overlayRenderer";
+import { TrackerTrail, trackerGeometry } from "./overlay/tracker";
 import { DebugPanel } from "./ui/debugPanel";
+import {
+  BOOT_SECONDS,
+  CAMERA_Q_ACC,
+  CAMERA_R_MEAS,
+  CHAMBER_OVERSCAN,
+  DEFAULTS,
+  INSIGHT_STAGES,
+  LOOP_SECONDS,
+  TARGET_FPS,
+} from "./config";
 
-const TARGET_FPS = 30;
 const STEP_MS = 1000 / TARGET_FPS;
 const TOTAL_LOOP_FRAMES = TARGET_FPS * LOOP_SECONDS;
 
@@ -84,16 +89,23 @@ async function main(): Promise<void> {
   }
 
   const params = new URLSearchParams(window.location.search);
-  const initialSeed = Number(params.get("seed") ?? 0) || 0;
-  const initialTransport = (params.get("transport") as TransportKind) || "tracked-curved";
-  const initialShade = (params.get("shade") as ShadeMode) || "density";
-  const initialSpeed = params.get("speed") || "0.1:0.4";
+  const initialSeed = Number(params.get("seed") ?? DEFAULTS.seed) || DEFAULTS.seed;
+  const initialTransport = (params.get("transport") as TransportKind) || DEFAULTS.transport;
+  const initialShade = (params.get("shade") as ShadeMode) || DEFAULTS.shade;
+  const initialSpeed = params.get("speed") || DEFAULTS.speed;
   const initialDensity = Math.max(
     0.2,
-    Math.min(1.5, Number(params.get("density") ?? 0.38) || 0.38),
+    Math.min(1.5, Number(params.get("density") ?? DEFAULTS.density) || DEFAULTS.density),
   );
   const initialFlicker = params.get("flicker") === "1" || params.get("flicker") === "true";
-  const initialFlash = params.get("flash") === "1" || params.get("flash") === "true";
+  const flag = (name: string, dflt: boolean): boolean => {
+    const v = params.get(name);
+    if (v === null) return dflt;
+    return v === "1" || v === "true" || v === "on";
+  };
+  const initialFlash = flag("flash", DEFAULTS.flash);
+  const initialLog = flag("log", DEFAULTS.log);
+  const initialInsightFull = params.has("insight") ? params.get("insight") === "full" : DEFAULTS.insightFull;
 
   const config: SwarmConfig = {
     seed: initialSeed,
@@ -110,7 +122,14 @@ async function main(): Promise<void> {
   let loopCount = 0;
   let relockSec: number | undefined = undefined;
   let relockNonce = 0;
-  let scene = new BloomScene(config.seed, gainFlicker, whiteFlash);
+  let insightFull = initialInsightFull;
+  let log = initialLog;
+  const makeScene = (seed: number): BloomScene => {
+    const sc = new BloomScene(seed, gainFlicker, whiteFlash);
+    if (insightFull) sc.insightStages = [2, 2, 2];
+    return sc;
+  };
+  let scene = makeScene(config.seed);
   let sceneRenderer!: WebGpuSceneRenderer;
   let swarm!: WebGpuSwarmEngine;
   let block = 2;
@@ -169,6 +188,7 @@ async function main(): Promise<void> {
         sceneRenderer.encode(enc, scene, warmFrame);
       }
       swarm.encodeStep(enc, tWarm, (kWarm + w) % TOTAL_LOOP_FRAMES, TARGET_FPS, warmFrame.zoneAnchors, {
+        regime: warmFrame.regime,
         allowLose: false,
         signalGain: 0,
         bootReveal: 1,
@@ -196,6 +216,7 @@ async function main(): Promise<void> {
     CAMERA_R_MEAS,
   );
   let lastCentroidSeq = -1;
+  const liveTrail = new TrackerTrail();
 
   const panel = new DebugPanel(
     {
@@ -208,6 +229,8 @@ async function main(): Promise<void> {
       densityScale,
       gainFlicker,
       whiteFlash,
+      insightFull,
+      log,
       exportRes: "viewport",
     },
     {
@@ -221,6 +244,15 @@ async function main(): Promise<void> {
         scene.gainFlicker = gainFlicker;
         return gainFlicker;
       },
+      onToggleLog: () => {
+        log = !log;
+        return log;
+      },
+      onToggleInsight: () => {
+        insightFull = !insightFull;
+        scene.insightStages = insightFull ? [2, 2, 2] : INSIGHT_STAGES;
+        return insightFull;
+      },
       onToggleWhiteFlash: () => {
         whiteFlash = !whiteFlash;
         scene.whiteFlash = whiteFlash;
@@ -229,13 +261,14 @@ async function main(): Promise<void> {
       onSeek: (t) => {
         frameIdx = Math.floor((((t % 1) + 1) % 1) * TOTAL_LOOP_FRAMES);
         liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
+        liveTrail.clear();
       },
       onConfigChange: (partial) => {
         let needsRebuild = false;
         let needsReset = false;
         if (partial.seed !== undefined && partial.seed !== config.seed) {
           config.seed = partial.seed;
-          scene = new BloomScene(config.seed, gainFlicker, whiteFlash);
+          scene = makeScene(config.seed);
           loopCount = 0;
           needsRebuild = true;
         }
@@ -270,6 +303,7 @@ async function main(): Promise<void> {
           fps: TARGET_FPS,
           densityScale,
           config: { ...config },
+          log,
           onProgress: (m) => panel.setStatus(m),
           signal: exportAbort.signal,
         });
@@ -286,6 +320,7 @@ async function main(): Promise<void> {
           seamlessLoop: false,
           densityScale,
           config: { ...config },
+          log,
           onProgress: (m) => panel.setStatus(m),
           signal: exportAbort.signal,
         });
@@ -299,6 +334,7 @@ async function main(): Promise<void> {
           seamlessLoop: true,
           densityScale,
           config: { ...config },
+          log,
           onProgress: (m) => panel.setStatus(m),
           signal: exportAbort.signal,
         });
@@ -327,7 +363,7 @@ async function main(): Promise<void> {
     },
     setSeed(seed: number) {
       config.seed = seed;
-      scene = new BloomScene(seed, gainFlicker, whiteFlash);
+      scene = makeScene(seed);
       rebuildPipeline();
     },
     setTransport(transport: TransportKind) {
@@ -342,6 +378,7 @@ async function main(): Promise<void> {
         fps: TARGET_FPS,
         densityScale,
         config: { ...config },
+        log,
       });
     },
     exportLoop(width = 2560, height = 1440) {
@@ -352,6 +389,7 @@ async function main(): Promise<void> {
         seamlessLoop: true,
         densityScale,
         config: { ...config },
+        log,
       });
     },
     shock(normX = 0.5, normY = 0.5) {
@@ -396,6 +434,7 @@ async function main(): Promise<void> {
     resizeTimer = window.setTimeout(() => {
       rebuildPipeline();
       liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
+      liveTrail.clear();
       resizeTimer = null;
     }, 150);
   });
@@ -438,6 +477,7 @@ async function main(): Promise<void> {
       } else {
         trackedCentroid = liveKalman.predict(1 / TARGET_FPS);
       }
+      if (!paused) liveTrail.push(trackedCentroid);
     }
 
     let lastFrame = scene.buildFrame(
@@ -468,10 +508,12 @@ async function main(): Promise<void> {
       if (lastFrame.kalmanReset) {
         // Fresh world landed: move the tracker onto the exit zone (where the mass is), keeping its momentum
         liveKalman.moveTo(lastFrame.kalmanReset[0], lastFrame.kalmanReset[1]);
+        liveTrail.clear(); // the jump onto the exit zone is not a path the mass took
       }
       const isLast = s === steps - 1;
       sceneRenderer.encode(enc, scene, lastFrame);
       swarm.encodeStep(enc, t, k, TARGET_FPS, lastFrame.zoneAnchors, {
+        regime: lastFrame.regime,
         allowLose: !paused && !lastFrame.inBoot,
         // Tighten particle lock as crisis intensifies so recursive branches crystallize sharply instead of blowing into noise
         loseRateScale: 0.42 * (1.0 - 0.72 * Math.min(1.0, lastFrame.turbulence)),
@@ -504,7 +546,14 @@ async function main(): Promise<void> {
 
     const telemetry = swarm.pollTelemetryAsync(lastFrame.zoneAnchors, block);
     lastTelemetry = telemetry;
-    renderOverlay(overlayCtx, width, height, lastFrame, telemetry, config.seed, true);
+    const trackerGeom = measured
+      ? trackerGeometry(
+          lastFrame,
+          { pos: liveKalman.position, vel: liveKalman.velocity, residual: liveKalman.residual },
+          liveTrail.points,
+        )
+      : null;
+    renderOverlay(overlayCtx, width, height, lastFrame, telemetry, config.seed, true, trackerGeom, log);
     audio.updateSync(
       lastFrame.t * LOOP_SECONDS,
       paused,

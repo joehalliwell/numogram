@@ -24,7 +24,7 @@ export type XfOp =
     };
 
 export type TextAnchor = "left" | "middle" | "centre" | "right";
-export type TextRole = "zone" | "gate" | "demon" | "mesh" | "tiny";
+export type TextRole = "zone" | "gate" | "demon" | "mesh" | "epithet" | "region" | "counter" | "timeloop" | "tiny";
 
 export interface TextOp {
   readonly text: string;
@@ -35,6 +35,7 @@ export interface TextOp {
   readonly alpha: number;
   readonly anchor: TextAnchor;
   readonly halo: boolean;
+  readonly role?: TextRole;
 }
 
 export interface ZoneAnchor {
@@ -115,6 +116,8 @@ export interface GraphEdgeOverlay {
   readonly zones: readonly number[];
   readonly pts: readonly Vec2[];
   readonly alpha: number;
+  /** A confident wrong hypothesis the analysis draws (and later withdraws). */
+  readonly hypothesis?: boolean;
 }
 
 export interface TargetPull {
@@ -135,6 +138,25 @@ export interface WormholeFlow {
   readonly rotDelta: number;
 }
 
+/** The material a world is made of: one per segment, crossfaded across each dive (see regime.ts). */
+export interface Regime {
+  /** Swarm whorl multiplier; the sign is the handedness of the flight curl. */
+  readonly whorl: number;
+  /** Swarm stride multiplier (flight speed). */
+  readonly speed: number;
+  /** Crisis suction multiplier (<= 1: TRACK_R is the ceiling). */
+  readonly pull: number;
+  /** Crisis branch-length multiplier (how far the recursive crown sprawls). */
+  readonly spread: number;
+}
+
+/** Camera roll servo state (radians): physical roll, the servo's square-up goal, engagement 0..1. */
+export interface RollState {
+  readonly angle: number;
+  readonly target: number;
+  readonly servo: number;
+}
+
 export interface SceneFrame {
   readonly t: number;
   readonly frameIdx: number;
@@ -143,6 +165,10 @@ export interface SceneFrame {
   readonly signalGain: number;
   readonly bootReveal: number;
   readonly turbulence: number;
+  readonly regime: Regime;
+  readonly roll: RollState;
+  /** Analysis insight stage (INSIGHT_STAGES): 0 detect, 1 topology, 2 lore. */
+  readonly insight: number;
   readonly inBoot: boolean;
   readonly targetPull: TargetPull | null;
   readonly wormhole: WormholeFlow | null;

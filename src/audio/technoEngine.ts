@@ -1,7 +1,7 @@
 /** 140 BPM four-on-the-floor kick + sizzling offbeat open hi-hat Web Audio synth, phase-locked to the visual loop. */
 
-export const BPM = 140;
-export const LOOP_BEATS = 112; // exact 7 x 16-beat cycles = 48.0 s = 1440 frames at 30 fps
+import { BPM, LOOP_BEATS } from "../config";
+
 export const BEAT_SECONDS = 60 / BPM;
 export const EIGHTH_SECONDS = BEAT_SECONDS / 2;
 
