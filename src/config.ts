@@ -262,10 +262,11 @@ export const TEXT_MIN: Partial<Record<TextRole, number>> = {
   region: 0.012,
 };
 // ── Teletype: the instrument's log (behind LOG), typed out line by line ──────────────────────
-// What it prints for each event: lower case at draw time; {zone} and {mesh} are filled in.
+// What it prints for each event: lower case at draw time; {zone} (number), {name} (the zone's lore
+// name, as on the active reticle) and {mesh} are filled in.
 export const TELETYPE_TEXT = {
-  dive: "+++dive z_{zone}",
-  land: "land z_{zone}",
+  dive: "+++dive {name}",
+  land: "land {name}",
   trackingLost: "+++tracking lost",
   tracking: "+++tracking",
   refocus: "+++refocusing",

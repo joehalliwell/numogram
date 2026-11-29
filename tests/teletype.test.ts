@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import type { SceneFrame, WormholeFlow } from "../src/core/types";
 import { Teletype, frameEvents, teletypeLine } from "../src/overlay/teletype";
+import { activeZoneLore } from "../src/overlay/overlayRenderer";
 import { telemetryDropouts } from "../src/core/dropout";
 import { OVERLAY_MIN_GAIN, TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_TEXT } from "../src/config";
 
@@ -17,13 +18,16 @@ describe("teletype events: what changed between two frames", () => {
     const anchors = base.zoneAnchors.map((a, i) => ({ ...a, diveTarget: i === 3 }));
     const ev = frameEvents(base, { ...base, wormhole: dive, zoneAnchors: anchors }, 0).find((e) => e.kind === "dive");
     expect(ev!.fields.zone).toBe(String(anchors[3].zone));
+    expect(ev!.fields.name).toBe(activeZoneLore(anchors[3].zone));
     expect(kinds({ ...base, wormhole: dive }, { ...base, wormhole: dive })).not.toContain("dive");
   });
   it("land, with the zone, on a landing", () => {
     const landed = { ...base, kalmanReset: [0.5, 0.5] as [number, number] };
     const ev = frameEvents(base, landed, 0).find((e) => e.kind === "land");
     expect(ev).toBeDefined();
-    expect(ev!.fields.zone).toBe(String(landed.zoneAnchors.find((a) => a.active)?.zone));
+    const z = landed.zoneAnchors.find((a) => a.active)!.zone;
+    expect(ev!.fields.zone).toBe(String(z));
+    expect(ev!.fields.name).toBe(activeZoneLore(z));
   });
   it("tracking lost and back as the overlay loses and regains lock", () => {
     const lost = { ...base, signalGain: OVERLAY_MIN_GAIN / 2 };
