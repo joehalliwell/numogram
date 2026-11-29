@@ -16,7 +16,8 @@ import {
   resolveReticles,
 } from "./glitch";
 import { layoutHershey } from "./hersheyText";
-import { DOUBLE_GAP_PX, ORANGE_CSS, TEXT_MEDIUM } from "../config";
+import type { TrackerGeometry } from "./tracker";
+import { DOUBLE_GAP_PX, ORANGE_CSS, TEXT_MEDIUM, TRACKER_TRAIL_STRIDE } from "../config";
 
 const T_LABEL = TEXT_MEDIUM;
 const T_READ = TEXT_MEDIUM;
@@ -171,6 +172,52 @@ function drawGraphEdge(
   ctx.setLineDash([]);
 }
 
+function dot(ctx: CanvasRenderingContext2D, h: number, x: number, y: number): void {
+  ctx.fillRect(Math.floor(x * h), Math.floor(y * h), 1, 1);
+}
+
+/** Kalman internals: 1px trail dots, +-k sigma crosshair with end ticks, dotted lead to a small box. */
+function drawTracker(ctx: CanvasRenderingContext2D, h: number, g: TrackerGeometry): void {
+  ctx.fillStyle = ORANGE_CSS;
+  for (let i = 0; i < g.trail.length; i += TRACKER_TRAIL_STRIDE) dot(ctx, h, g.trail[i][0], g.trail[i][1]);
+
+  const cx = Math.floor(g.centre[0] * h);
+  const cy = Math.floor(g.centre[1] * h);
+  const a = Math.max(4, Math.round(g.arm * h));
+  const gap = 3;
+  const tick = 3;
+  ctx.fillRect(cx - a, cy, a - gap, 1);
+  ctx.fillRect(cx + gap + 1, cy, a - gap, 1);
+  ctx.fillRect(cx, cy - a, 1, a - gap);
+  ctx.fillRect(cx, cy + gap + 1, 1, a - gap);
+  ctx.fillRect(cx - a, cy - tick, 1, 2 * tick + 1);
+  ctx.fillRect(cx + a, cy - tick, 1, 2 * tick + 1);
+  ctx.fillRect(cx - tick, cy - a, 2 * tick + 1, 1);
+  ctx.fillRect(cx - tick, cy + a, 2 * tick + 1, 1);
+
+  const lx = g.lead[0] * h;
+  const ly = g.lead[1] * h;
+  const len = Math.hypot(lx - cx, ly - cy);
+  if (len > a) {
+    for (let d = gap + 3; d < len - 3; d += 3) {
+      dot(ctx, h, (cx + ((lx - cx) * d) / len) / h, (cy + ((ly - cy) * d) / len) / h);
+    }
+    const q = 2.5 / h;
+    drawBox(ctx, h, g.lead[0] - q, g.lead[1] - q, g.lead[0] + q, g.lead[1] + q);
+  }
+  drawText(
+    ctx,
+    h,
+    `kf ${g.sigma.toFixed(3)}`,
+    g.centre[0] + g.arm + 0.006,
+    g.centre[1] - 0.006,
+    T_LABEL,
+    1,
+    "left",
+    true,
+  );
+}
+
 /** Current-frame anchors joined with the (async, possibly older) live telemetry counts. */
 function currentZones(
   frame: SceneFrame,
@@ -257,6 +304,7 @@ export function renderOverlay(
   telemetry: SwarmTelemetry | null,
   seed: number,
   clear = true,
+  tracker: TrackerGeometry | null = null,
 ): void {
   if (clear) {
     ctx.clearRect(0, 0, width, height);
@@ -316,6 +364,7 @@ export function renderOverlay(
     )) {
       drawReticle(ctx, h, item, true);
     }
+    if (tracker) drawTracker(ctx, h, tracker);
 
     // Spurious sprout detections
     const k3 = Math.floor(k / 3);

@@ -7,6 +7,7 @@ import type { SwarmConfig } from "../core/types";
 import { WebGpuSceneRenderer } from "../gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "../gpu/swarmEngine";
 import { renderOverlay } from "../overlay/overlayRenderer";
+import { TrackerScope } from "../overlay/tracker";
 import { LOOP_SECONDS } from "../config";
 
 export interface ExportStillOptions {
@@ -288,6 +289,7 @@ export async function exportVideoMp4(
 
   try {
     let startSnapshot: { pos: Float32Array; vis: Uint8Array } | null = null;
+    const scope = new TrackerScope();
     let closePrepared = false;
 
     const totalSteps = warmFrames + totalFrames;
@@ -356,6 +358,7 @@ export async function exportVideoMp4(
         telemetry,
         opts.config.seed,
         false,
+        scope.step(frame, telemetry.centroid, 1 / fps),
       );
 
       const vf = new VideoFrame(pipe.compCanvas, {

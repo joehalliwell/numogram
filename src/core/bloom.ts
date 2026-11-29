@@ -208,6 +208,13 @@ export class KalmanTracker2D {
   get position(): Vec2 {
     return [this.x, this.y];
   }
+  get velocity(): Vec2 {
+    return [this.vx, this.vy];
+  }
+  /** Position standard deviation (the filter shares one covariance across both axes). */
+  get sigma(): number {
+    return Math.sqrt(Math.max(0, this.p00));
+  }
   /** Move the tracked point (e.g. onto where the landing flow put the mass) keeping its velocity & covariance. */
   moveTo(x: number, y: number): void {
     this.x = x;

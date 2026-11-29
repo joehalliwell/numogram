@@ -13,7 +13,7 @@ swarm and read by a crisp, glitching analysis overlay.
 ```sh
 just install   # install pnpm dependencies
 just dev       # live WebGPU dev server -> http://localhost:5173
-just test      # 127 Vitest unit + WGSL hygiene tests
+just test      # 148 Vitest unit + WGSL hygiene tests
 just build     # strict tsc --noEmit + Vite production bundle -> dist/
 ```
 
@@ -68,6 +68,17 @@ crisp analysis superimposed.** Two layers, never confused:
   zone (`7 → 5 → 1 → 7`) flourishes in coherent 4-generation fractal recursion, coils smoothly over
   Bar 8, and detonates into a 1-beat wormhole dive caught by a stiff damped spring detent.
 - Particles whorl in flight and move slowly (`0.1:0.4` by default): fast flights read as cheap.
+- **Each world is a different material.** A per-segment regime (`REGIMES`) sets whorl handedness and
+  curl, flight speed, crisis suction and branch sprawl: `→7` loose and viscous, `→5` counter-handed,
+  twitchy and compact, `→1` laminar, slow and sprawling. It changes only across a dive.
+
+### The analysis learns
+- The overlay's model of the diagram grows across the loop (`INSIGHT_STAGES`): the first world it only
+  detects (reticles, readouts); the second it maps (syzygies, currents) and is confidently wrong once
+  (a chord pairing to ten, not nine); the third it decodes (gates, demons, mesh crossings) and withdraws
+  the wrong chord. It starts over at the seam. `Tab` → `INSIGHT` (or `?insight=full`) shows it all.
+- It also watches the robot: the Kalman estimate as a ±2σ crosshair (`kf σ` readout), a dotted lead to
+  where it predicts the mass in 0.5 s, and 1px dots of the last ~2 s of estimates.
 
 ### The numogram is arithmetic
 Geometry is derived, not decorated: syzygies sum to nine, currents are differences, gates are
@@ -104,10 +115,15 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - Paths are polylines sampled by arc length, trimmed to zone discs.
 
 ### Seamless looping (`src/core/anim.ts`)
+- Every tuning knob lives in `src/config.ts`, grouped by subsystem.
 - Every frame is a function of loop phase `t ∈ [0, 1)` over `LOOP_SECONDS = 48` (`112` beats at
   `140 BPM`, `1440` exact frames at `30 fps`).
 - All motion uses whole numbers of cycles per loop (`wave`, `osc`, `travel` reject non-integers).
 - Pseudo-randomness is hashed via `hnoise(seed, …)`; never `Math.random()`.
+- **Regimes** (`regime.ts`) are held through each segment and smoothstep-crossfaded from the start of the
+  dive to `REGIME_SETTLE_BEATS` after landing, wrapping at the seam. Whorl and speed go to the GPU step
+  uniforms (`whorl`, `speedScale`); `pull` softens only the Bars 2–7 peel (the Bar 8 coil restores full
+  suction); `spread` scales crisis branch lengths.
 
 ### Recursive zoom (`src/core/droste.ts`)
 - Each zone holds a **tanh fisheye** miniature of the whole:
@@ -153,7 +169,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   the dive's overdrive (1.98) straight through and eases it back down to normal by Beat 3, and tracking
   keeps `TRACK_FLOOR = 0.05` so the strongest structure at the singularity stays drawn through landing.
   `landingBounce(b)` is the exact unit-impulse response of a stiff damped harmonic oscillator
-  (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.75`, a single damped catch shown at `LANDING_KICK = 0.5` of the impact), matched $C^1$ in log-scale and twist
+  (`SPRING_OMEGA_N = 8.4 rad/beat`, `SPRING_ZETA = 0.75`, a single damped catch shown at `LANDING_KICK = 0.1` of the impact), matched $C^1$ in log-scale and twist
   velocity across the landing and returning to exact `0` at `b = 0` for seam closure.
 - **Heavy 2D Kalman camera**: `swarm_step.wgsl` reduces the live intensity-weighted ($\text{prio}^2$)
   center of mass of active particles in chamber space (`2.0×` overscanned chamber). A constant-velocity
@@ -169,7 +185,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   whole-loop rest twist peaks just under ±7°.
 - **Physical camera roll** (`buildAlignTrack`, a periodic per-frame simulation): the dive pumps in angular
   momentum (`ROLL_DIVE_TORQUE`, in the dive's twist direction) that carries through the landing and
-  coasts with light friction (`ROLL_FRICTION`); late in each segment (`ROLL_SERVO_FRAC = 0.6`) a damped
+  coasts with light friction (`ROLL_FRICTION`); from `ROLL_SERVO_FRAC = 0.05` of the way through each segment a damped
   spring servos the roll to square the camera up `ALIGN_STRENGTH = 0.6` of the way to the world's nearest
   landscape orientation, releasing again before the next dive. The overscan was raised to 2.0 so the
   rolled viewport still has pan headroom. Post-swarm camera projection runs in
@@ -206,6 +222,13 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   (`ACTIVE_MIN_R`), and is drawn as a double box (second box 4px outside the first).
 - `overlayLocked(frame)` gates the rest of the layer: lost below `MIN_OVERLAY_GAIN`, at saturation (`>= 2.0`),
   and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, from `g > PHASE_SPLIT = 0.2`).
+- **Insight** (`frame.insight`, from `BloomScene.insightStages`): `0` suppresses graph edges and lore
+  text, `1` adds edges plus one `hypothesis` syzygy edge from `WRONG_CHORDS`, `2` adds lore. `TextOp.role`
+  tags lore text.
+- **Tracker internals** (`tracker.ts`): `trackerGeometry` projects the Kalman readout (`position`,
+  `velocity`, `sigma`) and its `TrackerTrail` through `frame.cameraOp`; all of it is drawn with
+  axis-aligned 1px `fillRect`s (no antialiasing). The trail clears on `kalmanReset`. Export runs its own
+  `TrackerScope` on the measured centroid, since its camera uses the offline track.
 
 ### Export (`src/export/exporter.ts`)
 - Deterministic offline WebGPU render-and-capture for PNG stills, 5 s clips, and seamless 48 s MP4

@@ -12,6 +12,7 @@ import { WebGpuSceneRenderer } from "./gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
 import { overlayLocked } from "./overlay/glitch";
 import { renderOverlay } from "./overlay/overlayRenderer";
+import { TrackerTrail, trackerGeometry } from "./overlay/tracker";
 import { DebugPanel } from "./ui/debugPanel";
 import {
   BOOT_SECONDS,
@@ -208,6 +209,7 @@ async function main(): Promise<void> {
     CAMERA_R_MEAS,
   );
   let lastCentroidSeq = -1;
+  const liveTrail = new TrackerTrail();
 
   const panel = new DebugPanel(
     {
@@ -247,6 +249,7 @@ async function main(): Promise<void> {
       onSeek: (t) => {
         frameIdx = Math.floor((((t % 1) + 1) % 1) * TOTAL_LOOP_FRAMES);
         liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
+        liveTrail.clear();
       },
       onConfigChange: (partial) => {
         let needsRebuild = false;
@@ -414,6 +417,7 @@ async function main(): Promise<void> {
     resizeTimer = window.setTimeout(() => {
       rebuildPipeline();
       liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
+      liveTrail.clear();
       resizeTimer = null;
     }, 150);
   });
@@ -456,6 +460,7 @@ async function main(): Promise<void> {
       } else {
         trackedCentroid = liveKalman.predict(1 / TARGET_FPS);
       }
+      if (!paused) liveTrail.push(trackedCentroid);
     }
 
     let lastFrame = scene.buildFrame(
@@ -486,6 +491,7 @@ async function main(): Promise<void> {
       if (lastFrame.kalmanReset) {
         // Fresh world landed: move the tracker onto the exit zone (where the mass is), keeping its momentum
         liveKalman.moveTo(lastFrame.kalmanReset[0], lastFrame.kalmanReset[1]);
+        liveTrail.clear(); // the jump onto the exit zone is not a path the mass took
       }
       const isLast = s === steps - 1;
       sceneRenderer.encode(enc, scene, lastFrame);
@@ -523,7 +529,14 @@ async function main(): Promise<void> {
 
     const telemetry = swarm.pollTelemetryAsync(lastFrame.zoneAnchors, block);
     lastTelemetry = telemetry;
-    renderOverlay(overlayCtx, width, height, lastFrame, telemetry, config.seed, true);
+    const trackerGeom = measured
+      ? trackerGeometry(
+          lastFrame,
+          { pos: liveKalman.position, vel: liveKalman.velocity, sigma: liveKalman.sigma },
+          liveTrail.points,
+        )
+      : null;
+    renderOverlay(overlayCtx, width, height, lastFrame, telemetry, config.seed, true, trackerGeom);
     audio.updateSync(
       lastFrame.t * LOOP_SECONDS,
       paused,

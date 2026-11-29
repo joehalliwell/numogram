@@ -128,6 +128,14 @@ export const MIN_OVERLAY_GAIN = 0.68;
 export const ACTIVE_MIN_R = 0.035; // minimum radius (viewport heights) of the active reticle
 export const DOUBLE_GAP_PX = 4; // spacing between the active zone's two boxes
 
+// ── Tracker internals (the robot's Kalman state, drawn by the overlay) ────────────────────────────
+export const TRACKER_TRAIL_FRAMES = 60; // ~2 s of estimates behind the crosshair
+export const TRACKER_TRAIL_STRIDE = 2; // draw every n-th trail estimate as a 1px dot
+export const TRACKER_LEAD_SECONDS = 0.5; // the predicted position the lead line points at
+export const TRACKER_SIGMA_K = 2; // crosshair arms span +-k sigma of position uncertainty
+export const TRACKER_ARM_MIN = 0.012; // viewport heights
+export const TRACKER_ARM_MAX = 0.12;
+
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
   seed: 0,
