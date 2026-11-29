@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ZONES, ZONE_DEFAULT, envOf, scoreAcousticOf } from "../src/config";
+import { ZONES, envOf, scoreAcousticOf } from "../src/config";
 import { regimeAt } from "../src/core/regime";
 import { ROUTE } from "../src/core/droste";
 import { SEG_BEATS, LOOP_BEATS, DIVE_BEATS, REGIME_SETTLE_BEATS } from "../src/config";
@@ -9,8 +9,11 @@ const starts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b],
 const loreZone = (seg: number) => ROUTE[(seg + SEG_BEATS.length - 1) % SEG_BEATS.length];
 
 describe("zone environments: keyed by the zone a world lands in", () => {
-  it("gives every zone an environment (its own, or the default)", () => {
-    for (let z = 0; z < 10; z++) expect(envOf(z)).toBe(ZONES[z] ?? ZONE_DEFAULT);
+  it("gives every zone 0-9 its own environment", () => {
+    for (let z = 0; z < 10; z++) {
+      expect(ZONES[z]).toBeDefined();
+      expect(envOf(z)).toBe(ZONES[z]);
+    }
   });
 
   it("keeps every environment's echo and room stable and its air band ordered", () => {

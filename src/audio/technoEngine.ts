@@ -38,6 +38,12 @@ import {
   DEEP_HUM_FORMANTS_HZ,
   DEEP_HUM_LEVEL,
   BUZZ_FLOOR,
+  CORE_LEVEL,
+  CORE_OCTAVES,
+  CORE_PARTIALS,
+  CORE_SWELL_CYCLES,
+  VOID_HZ,
+  VOID_LEVEL,
   HOOVER_CHORUS,
   HOOVER_OSC_GAINS,
   HOOVER_PWM_DEPTH,
@@ -67,7 +73,6 @@ import {
   DEEP_HUM_Q,
   WOBBLE_CYCLES,
   WOBBLE_DEPTH,
-  ZONE_DEFAULT,
   ZONES,
   SNARE_BODY,
   SNARE_BODY_HZ,
@@ -192,8 +197,8 @@ interface Space {
   bigVerb: GainNode;
 }
 
-/** Every distinct acoustic, world and score (the default first): one room impulse response each. */
-const ACOUSTICS = [...new Set([ZONE_DEFAULT, ...Object.values(ZONES)].flatMap((e) => [e!.acoustic, e!.score ?? e!.acoustic]))];
+/** Every distinct acoustic, world and score: one room impulse response each. */
+const ACOUSTICS = [...new Set(Object.values(ZONES).flatMap((e) => [e.acoustic, e.score ?? e.acoustic]))];
 
 export { stepKind, type StepKind } from "./pattern";
 
@@ -248,6 +253,8 @@ export class TechnoEngine {
   private hum: { oscs: OscillatorNode[]; level: GainNode } | null = null;
   private buzz: { oscs: OscillatorNode[]; gate: GainNode } | null = null;
   private eye: { sub: OscillatorNode; level: GainNode } | null = null;
+  private core: { oscs: OscillatorNode[]; level: GainNode } | null = null;
+  private voidLevel: GainNode | null = null;
   private breath: { oscs: OscillatorNode[]; breathBp: BiquadFilterNode; strings: BiquadFilterNode; level: GainNode } | null = null;
   private motors: Partial<Record<keyof typeof MOTOR_STEREO, Motor>> = {};
   private lastActiveZone: number | null = null;
@@ -320,6 +327,8 @@ export class TechnoEngine {
     this.buildHum(ctx);
     this.buildBuzz(ctx);
     this.buildEye(ctx);
+    this.buildCore(ctx);
+    this.buildVoid(ctx);
     this.buildBreath(ctx);
     for (const k of Object.keys(MOTOR_STEREO) as (keyof typeof MOTOR_STEREO)[]) {
       this.motors[k] = this.buildMotor(ctx, MOTOR_STEREO[k]);
@@ -548,6 +557,7 @@ export class TechnoEngine {
     this.driveSweep(now, loopSec / BEAT_SECONDS, true);
     this.driveBreath(now, loopSec / BEAT_SECONDS, true);
     this.driveEye(now, loopSec / BEAT_SECONDS, true);
+    this.driveTextures(now, loopSec / BEAT_SECONDS, true);
     this.gateBuzz(now, Math.floor(loopSec / (EIGHTH_SECONDS / 2)), true);
     this.sweep?.duck.gain.cancelScheduledValues(now);
     this.sweep?.duck.gain.setValueAtTime(1, now);
@@ -700,6 +710,7 @@ export class TechnoEngine {
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveHum(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveEye(this.nextStepTime, this.stepIdx / 2, ev.land);
+      this.driveTextures(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveBreath(this.nextStepTime, this.stepIdx / 2, ev.land);
       const hoover = hooverAt(this.stepIdx, this.stepZone);
       if (hoover) this.triggerHoover(this.nextStepTime, this.stepIdx / 2, hoover.semis, hoover.vel);
@@ -1121,6 +1132,76 @@ export class TechnoEngine {
       g.linearRampToValueAtTime(level, time);
       this.eye.sub.frequency.linearRampToValueAtTime(hz, time);
     }
+  }
+
+  /** The core: an inharmonic metal tone (plate / bell partials) at the world's root, slowly swelling. */
+  private buildCore(ctx: AudioContext): void {
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    const swell = ctx.createGain();
+    swell.gain.value = 0.65;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = CORE_SWELL_CYCLES / LOOP_SECONDS;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.35;
+    lfo.connect(depth);
+    depth.connect(swell.gain);
+    lfo.start();
+    const oscs = CORE_PARTIALS.map((_, i) => {
+      const o = ctx.createOscillator();
+      o.frequency.value = DRONE_HZ * 2;
+      const g = ctx.createGain();
+      g.gain.value = 0.5 / (1 + i * 0.8);
+      o.connect(g);
+      g.connect(swell);
+      o.start();
+      return o;
+    });
+    swell.connect(level);
+    this.route(level, "core");
+    this.core = { oscs, level };
+  }
+
+  /** The void: faint black-snow hiss, an unvoiced whisper (band-passed looped noise). */
+  private buildVoid(ctx: AudioContext): void {
+    const len = Math.floor(ctx.sampleRate * 6.1);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = hnoise(0x0ba11, i) * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = VOID_HZ;
+    bp.Q.value = 0.6;
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    src.connect(bp);
+    bp.connect(level);
+    src.start();
+    this.route(level, "void");
+    this.voidLevel = level;
+  }
+
+  /** Fade the core and the void in their own worlds (silent elsewhere); retune the core on landings. */
+  private driveTextures(time: number, beat: number, jump: boolean): void {
+    const voice = entryVoice(beat, this.stepZone);
+    const fade = sweepFade(beat);
+    const set = (p: AudioParam, v: number) => {
+      if (jump) {
+        p.cancelScheduledValues(time);
+        p.setValueAtTime(v, time);
+      } else p.linearRampToValueAtTime(v, time);
+    };
+    if (this.core) {
+      set(this.core.level.gain, voice === "core" ? CORE_LEVEL * fade : 0);
+      if (jump) {
+        const hz = droneHz(beat, this.stepZone) * 2 ** CORE_OCTAVES;
+        this.core.oscs.forEach((o, i) => o.frequency.setValueAtTime(hz * CORE_PARTIALS[i], time));
+      }
+    }
+    if (this.voidLevel) set(this.voidLevel.gain, voice === "void" ? VOID_LEVEL * fade : 0);
   }
 
   /** A 'tch': a tiny high-passed noise tick, like a signal dropping out. */

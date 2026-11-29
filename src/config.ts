@@ -38,12 +38,8 @@ export const ZONE_STAGE_ANGLES: readonly number[] = [1.15, 0.0, -1.05, 0.6, -1.7
 // regime: the swarm's material (whorl: flight curl multiplier, sign = handedness; speed: flight
 // stride multiplier; pull: Bars 2-7 crisis suction multiplier, <= 1 as TRACK_R is the ceiling;
 // spread: crisis branch length); acoustic: how it sounds (see `Acoustic`); voice: its entry voice.
-// Zones without an entry fall back to ZONE_DEFAULT.
-export const ZONE_DEFAULT: ZoneEnv = {
-  regime: { whorl: 1.0, speed: 1.0, pull: 0.8, spread: 1.0 },
-  acoustic: { roomSeconds: 1.6, roomDamp: 0.5, roomMix: 0.18, echoBeats: 0.75, echoFeedback: 0.4, echoToneHz: 2000, lowCutHz: 30, highCutHz: 12000, wobble: 0 },
-};
-export const ZONES: Readonly<Partial<Record<number, ZoneEnv>>> = {
+// Every zone 0-9 has one.
+export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // 1: viscous, heavy curl; a damp, dark, low-ceilinged chamber with a thick dub tail; noise sweep
   1: {
     regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 },
@@ -100,6 +96,23 @@ export const ZONES: Readonly<Partial<Record<number, ZoneEnv>>> = {
     score: { roomSeconds: 0.6, roomDamp: 0.5, roomMix: 0.08, echoBeats: 0.5, echoFeedback: 0.2, echoToneHz: 3000, lowCutHz: 25, highCutHz: 16000, wobble: 0 },
     voice: "hoover",
   },
+  // 9: the Plex, the bottom of everything: the "Cthellloid metallic ocean of the earth's iron core",
+  // the City of the Worms, the Old Ones, the deep past; 'tn', vocal nullity. Loops on itself. A heavy,
+  // slow swarm pulled in to the core; a metallic ringing room, dark dub echo; an inharmonic metal tone
+  9: {
+    regime: { whorl: -0.5, speed: 0.5, pull: 1.0, spread: 0.7 },
+    acoustic: { roomSeconds: 4.0, roomDamp: 0.35, roomMix: 0.35, echoBeats: 1.0, echoFeedback: 0.55, echoToneHz: 900, lowCutHz: 25, highCutHz: 5000, wobble: 0.2 },
+    voice: "core",
+  },
+  // 0: the Plex's void: "flatline and loss of signal", "black snow", 'eiaoung', "the silent whisper
+  // of the ulterior depths"; no populations. A near-still, dispersed swarm; dead dry air; the beat
+  // band-limited and far away, as if the signal were being lost; a faint black-snow hiss
+  0: {
+    regime: { whorl: 0.0, speed: 0.1, pull: 0.1, spread: 1.4 },
+    acoustic: { roomSeconds: 0.3, roomDamp: 0.95, roomMix: 0.02, echoBeats: 2.0, echoFeedback: 0.2, echoToneHz: 600, lowCutHz: 60, highCutHz: 9000, wobble: 0 },
+    score: { roomSeconds: 5.5, roomDamp: 0.85, roomMix: 0.5, echoBeats: 2.0, echoFeedback: 0.4, echoToneHz: 500, lowCutHz: 380, highCutHz: 1400, wobble: 0.3 },
+    voice: "void",
+  },
   8: {
     regime: { whorl: 0.35, speed: 0.3, pull: 0.5, spread: 1.15 },
     acoustic: { roomSeconds: 6.0, roomDamp: 0.88, roomMix: 0.38, echoBeats: 1.0, echoFeedback: 0.5, echoToneHz: 600, lowCutHz: 20, highCutHz: 1300, wobble: 0.7 },
@@ -107,7 +120,11 @@ export const ZONES: Readonly<Partial<Record<number, ZoneEnv>>> = {
   },
 };
 /** The environment of the world entered through `zone`. */
-export const envOf = (zone: number): ZoneEnv => ZONES[zone] ?? ZONE_DEFAULT;
+export const envOf = (zone: number): ZoneEnv => {
+  const env = ZONES[zone];
+  if (!env) throw new Error(`no environment for zone ${zone}`);
+  return env;
+};
 /** How `zone` colours the non-diegetic rhythm track: its own score acoustic, or its world's. */
 export const scoreAcousticOf = (zone: number) => envOf(zone).score ?? envOf(zone).acoustic;
 // Derived from SEGMENTS (never edit these directly)
@@ -320,6 +337,12 @@ export const HOOVER_DECAY = 0.7; // stab length (s)
 export const HOOVER_DRIVE = 6; // hardness of its distortion
 export const HOOVER_CUTOFF_HZ = [3200, 450] as const; // its low-pass at the hit and as it closes
 export const HOOVER_CHORUS = { delay: 0.011, depth: 0.0045, rates: [3.1, 4.3, 5.2], pans: [-0.85, 0, 0.85], wet: 0.85 } as const; // its own thick, fast chorus (s, s, Hz per voice, stereo per voice, gain)
+export const CORE_OCTAVES = 1; // the metal tone's root above the drone's world root (octaves)
+export const CORE_PARTIALS = [1, 2.76, 5.4, 8.93] as const; // its inharmonic (plate / bell) partials
+export const CORE_LEVEL = 0.07; // metal tone at full fade-in
+export const CORE_SWELL_CYCLES = 9; // its slow swell (whole cycles per loop)
+export const VOID_LEVEL = 0.035; // black-snow hiss at full fade-in
+export const VOID_HZ = 3200; // centre of the hiss's band
 export const BUZZ_OCTAVES = 2; // the buzz cluster above the drone's world root (octaves)
 export const BUZZ_LEVEL = 0.06; // buzz burst peak gain
 export const BUZZ_FLOOR = 0.15; // the swarm's level between bursts, relative to a burst
@@ -366,11 +389,11 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
 export const VOICE_BUS = {
   stab: "lab", servo: "lab",
   drone: "score", kick: "score", hat: "score", snare: "score", bass: "score", hoover: "score",
-  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone",
+  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1 } as const; // zone voices' room sends, scaled by the world's roomMix
-export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35 } as const; // zone voices' sends into the world's dub echo
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3 } as const; // zone voices' sends into the world's dub echo
 export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, hoover: 0.05 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo
 
