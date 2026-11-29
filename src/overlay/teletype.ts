@@ -42,6 +42,7 @@ export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number
   const is = overlayLocked(f);
   if (was && !is) ev("trackingLost");
   if (!was && is) ev("tracking");
+  if (f.seek !== null && f.seek !== prev.seek) ev("seek", zoneFields(f.seek));
   if (f.defocus > 0 && prev.defocus <= 0) ev("refocus");
   const lostBefore = telemetryLost(prev.t, seed);
   const lostNow = telemetryLost(f.t, seed);

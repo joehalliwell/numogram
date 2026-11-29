@@ -47,3 +47,14 @@ describe("journey: pick the least-visited zone, then path to it", () => {
     for (let w = 3; w < 30; w++) expect(linkedZones(it0.from(w))).toContain(it0.to(w));
   });
 });
+
+describe("the planner's destination", () => {
+  it("Itinerary.destination is the journey's target for that world's history; null without a planner", () => {
+    const it0 = new Itinerary(1, journeyNext(7));
+    for (let w = 0; w < 20; w++) {
+      const history = [1, ...Array.from({ length: w }, (_, i) => it0.to(i))];
+      expect(it0.destination(w)).toBe(novelTarget(history, 7));
+    }
+    expect(new Itinerary(1).destination(3)).toBeNull();
+  });
+});

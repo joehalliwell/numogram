@@ -2416,6 +2416,7 @@ export class BloomScene implements Scene {
       rite,
       texts: blindAll ? texts.filter((op) => op.role === "counter") : texts,
       sees: blindAll ? [worldZone] : null,
+      seek: this.itinerary && loopCount >= 0 ? this.itinerary.destination(loopCount * SEG_HOLDS.length + seg) : null,
     };
   }
 }

@@ -294,6 +294,8 @@ export interface SceneFrame {
   /** A crossing demon's rite, traced (screen space) up to `progress` (lore stage only). */
   readonly rite: { readonly pts: readonly Vec2[]; readonly progress: number } | null;
   readonly texts: readonly TextOp[];
+  /** The planner's destination for the current world (live itinerary with a planner; else null). */
+  readonly seek: number | null;
   /** The only zones whose reticles the analysis may draw, the active one included (null = all). */
   readonly sees: readonly number[] | null;
 }

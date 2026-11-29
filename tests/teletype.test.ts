@@ -8,7 +8,7 @@ import { OVERLAY_MIN_GAIN, TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_PR
 
 const scene = new BloomScene(0);
 const k = 900;
-const base: SceneFrame = { ...scene.buildFrame(k / 1440, k, 16 / 9, 2, false), signalGain: 1, wormhole: null, defocus: 0, kalmanReset: null, texts: [] };
+const base: SceneFrame = { ...scene.buildFrame(k / 1440, k, 16 / 9, 2, false), seek: null, signalGain: 1, wormhole: null, defocus: 0, kalmanReset: null, texts: [] };
 const dive: WormholeFlow = { kind: "dive", x: 0, y: 0, prevX: 0, prevY: 0, zoomRatio: 0.9, rotDelta: 0 };
 const kinds = (a: SceneFrame, b: SceneFrame) => frameEvents(a, b, 0).map((e) => e.kind);
 
@@ -34,6 +34,12 @@ describe("teletype events: what changed between two frames", () => {
     expect(kinds(base, lost)).toContain("trackingLost");
     expect(kinds(lost, base)).toContain("tracking");
     expect(kinds(base, base)).toEqual([]);
+  });
+  it("seek, with the zone, when the planner picks a new destination", () => {
+    const ev = frameEvents({ ...base, seek: 2 }, { ...base, seek: 9 }, 0).find((e) => e.kind === "seek");
+    expect(ev!.fields.name).toBe(activeZoneLore(9));
+    expect(kinds({ ...base, seek: 9 }, { ...base, seek: 9 })).not.toContain("seek");
+    expect(kinds({ ...base, seek: 9 }, { ...base, seek: null })).not.toContain("seek");
   });
   it("refocusing as a focus hunt starts", () => {
     expect(kinds(base, { ...base, defocus: 0.2 })).toContain("refocus");

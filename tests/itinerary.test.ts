@@ -3,7 +3,7 @@ import { Itinerary, journeyNext, linkedZones, loreNext, pickWindow } from "../sr
 import { ROUTE } from "../src/core/droste";
 import { SYZYGIES, current } from "../src/core/model";
 import { hopKind } from "../src/core/rites";
-import { DIVE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BEATS } from "../src/config";
+import { DIVE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BEATS, SEG_BOUNDS } from "../src/config";
 import { BloomScene } from "../src/core/bloom";
 
 describe("itinerary: which zone each world lands in and dives to", () => {
@@ -153,6 +153,17 @@ describe("itinerary: which zone each world lands in and dives to", () => {
     expect([0, 1, 2, 3].map((w) => switching.to(w))).toEqual(first4);
     for (let w = 4; w < 10; w++) {
       expect(switching.to(w)).toBe(loreNext(switching.from(w)));
+    }
+  });
+
+  it("puts the planner's destination for the current world on the frame", () => {
+    const scene = new BloomScene(0);
+    const itin = new Itinerary(undefined, journeyNext(3));
+    scene.setItinerary(itin);
+    for (const k of [300, 900, 1300]) {
+      const f = scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 2, false);
+      const seg = SEG_BOUNDS.findIndex((b, i) => k / LOOP_FRAMES >= b && k / LOOP_FRAMES < SEG_BOUNDS[i + 1]);
+      expect(f.seek).toBe(itin.destination(2 * SEG_BEATS.length + seg)); // loopCount 2
     }
   });
 });

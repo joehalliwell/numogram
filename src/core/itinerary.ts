@@ -12,7 +12,10 @@ import { SYZYGIES, ZONES, current } from "./model";
 import { hopKind } from "./rites";
 
 /** Next zone for `world`, from where it `landed` and the zones landed in so far (`history`, oldest first). */
-export type ZoneStrategy = (landed: number, world: number, history: readonly number[]) => number;
+export type ZoneStrategy = ((landed: number, world: number, history: readonly number[]) => number) & {
+  /** A planner's destination for a history (its ultimate target), if it has one. */
+  readonly target?: (history: readonly number[]) => number;
+};
 
 /** The lore's next zone from `zone`: the current of its syzygy (Warp and Plex loop on themselves). */
 export function loreNext(zone: number): number {
@@ -70,7 +73,10 @@ export function pathStep(from: number, to: number, seed: number): number {
  * arrival pick the next. A pure function of the history, so a pick simply becomes part of it.
  */
 export function journeyNext(seed: number): ZoneStrategy {
-  return (landed, _world, history) => pathStep(landed, novelTarget(history, seed), seed);
+  return Object.assign(
+    (landed: number, _world: number, history: readonly number[]) => pathStep(landed, novelTarget(history, seed), seed),
+    { target: (history: readonly number[]) => novelTarget(history, seed) },
+  );
 }
 
 /**
@@ -102,6 +108,14 @@ export class Itinerary {
     if (start > 0) this.to(start - 1); // freeze worlds before `start`
     this.strategy = strategy;
     this.dest.length = Math.min(this.dest.length, start);
+  }
+
+  /** The planner's destination while world `w` plays (null if the strategy has none). */
+  destination(w: number): number | null {
+    const target = this.strategy.target;
+    if (!target) return null;
+    if (w > 0) this.to(w - 1);
+    return target([this.origin, ...this.dest.slice(0, Math.max(0, w))]);
   }
 
   /** Zone world `w` lands in. */

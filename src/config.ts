@@ -267,6 +267,7 @@ export const TEXT_MIN: Partial<Record<TextRole, number>> = {
 export const TELETYPE_TEXT = {
   dive: "dive {name}",
   land: "land {name}",
+  seek: "seek {name}",
   trackingLost: "tracking lost",
   tracking: "tracking",
   refocus: "refocusing",
@@ -278,6 +279,7 @@ export const TELETYPE_TEXT = {
 export const TELETYPE_SUBSYSTEM = {
   dive: "drive",
   land: "drive",
+  seek: "drive",
   trackingLost: "instrument",
   tracking: "instrument",
   meshLost: "instrument",
