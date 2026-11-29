@@ -54,13 +54,13 @@ describe("teletype events: what changed between two frames", () => {
 });
 
 describe("teletype lines and typing", () => {
-  it("prefixes every line by its subsystem, then fills the event's template", () => {
+  it("prefixes each line by its subsystem (none for an empty prefix), then fills the event's template", () => {
     for (const kind of Object.keys(TELETYPE_TEXT) as (keyof typeof TELETYPE_TEXT)[]) {
       const prefix = TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[kind]];
-      expect(prefix).toBeDefined();
+      expect(typeof prefix).toBe("string");
       const e = { kind, fields: { zone: "9", name: "z_09 tn x", mesh: "mesh_30 8::2" } };
       const filled = TELETYPE_TEXT[kind].replace("{zone}", "9").replace("{name}", "z_09 tn x").replace("{mesh}", "mesh_30 8::2");
-      expect(teletypeLine(e)).toBe(`${prefix} ${filled}`);
+      expect(teletypeLine(e)).toBe(prefix ? `${prefix} ${filled}` : filled); // an empty prefix: the bare line
     }
   });
   it("types each line out in order, the next waiting for the last, keeping the last TELETYPE_LINES", () => {

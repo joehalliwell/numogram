@@ -286,7 +286,7 @@ export const TELETYPE_SUBSYSTEM = {
   rx: "instrument",
 } as const satisfies Record<keyof typeof TELETYPE_TEXT, string>;
 // The sensing instrument (detector, telemetry link, optics) and the drive (navigation)
-export const TELETYPE_PREFIX = { instrument: "+++", drive: ">>>" } as const;
+export const TELETYPE_PREFIX = { instrument: "+++", drive: "" } as const; // empty: bare lines, which stand out
 export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport heights); the teletype stacks above it
 export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)
 export const TELETYPE_CHARS_PER_FRAME = 1; // typing speed: higher = faster

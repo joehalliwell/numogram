@@ -55,7 +55,8 @@ export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number
 /** The event's line: its subsystem's prefix, then its TELETYPE_TEXT template with the fields filled in. */
 export function teletypeLine(e: TeletypeEvent): string {
   const text = Object.entries(e.fields).reduce<string>((s, [k, v]) => s.replaceAll(`{${k}}`, v), TELETYPE_TEXT[e.kind]);
-  return `${TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[e.kind]]} ${text}`;
+  const prefix: string = TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[e.kind]];
+  return prefix ? `${prefix} ${text}` : text;
 }
 
 /** The typing head: queued lines type out in order, one character step per tick. */
