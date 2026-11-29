@@ -447,7 +447,12 @@ export function renderOverlay(
   const h = height;
   const aspect = width / height;
   const k = frame.frameIdx;
-  const zonesNow = currentZones(frame, telemetry);
+  // A blind world: only the zones it sees (and the active one) get reticles
+  const sees = frame.sees;
+  const zonesNow = currentZones(frame, telemetry).filter(
+    (zm) => !sees || zm.anchor.active || sees.includes(zm.anchor.zone),
+  );
+  const insight = sees ? Math.min(1, frame.insight) : frame.insight; // no reticle lore when blind
 
   // The instrument's HUD never drops out with the analysis
   for (const op of frame.texts) {
@@ -466,7 +471,7 @@ export function renderOverlay(
         frame.signalGain,
         false,
       )) {
-        drawReticle(ctx, h, item, false, frame.insight);
+        drawReticle(ctx, h, item, false, insight);
         observed.push(item.anchor);
       }
     }
@@ -504,13 +509,13 @@ export function renderOverlay(
       k,
       frame.signalGain,
     )) {
-      drawReticle(ctx, h, item, true, frame.insight);
+      drawReticle(ctx, h, item, true, insight);
       observed.push(item.anchor);
     }
 
     // Spurious sprout detections
     const k3 = Math.floor(k / 3);
-    for (let j = 0; j < frame.sproutAnchors.length; j++) {
+    for (let j = 0; !sees && j < frame.sproutAnchors.length; j++) {
       const sp = frame.sproutAnchors[j];
       if (hnoise(seed, 77, j, k3) < 0.06 && sp.r < 0.2 && sp.alpha >= 0.5) {
         const conf = 0.15 + 0.4 * hnoise(seed, 78, j, k3);

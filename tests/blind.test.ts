@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import { Itinerary } from "../src/core/itinerary";
+import { renderOverlay } from "../src/overlay/overlayRenderer";
 import { LOOP_BEATS, LOOP_FRAMES, SEG_BEATS, SEG_BOUNDS, envOf } from "../src/config";
 
 /** Settled body frames of every world, with every world steered into `zone` and full insight. */
@@ -37,3 +38,60 @@ describe("a world can blind the analysis to parts of the lore (ZoneEnv.blind)", 
     expect(envOf(0).blind?.length ?? 0).toBeGreaterThan(0);
   });
 });
+
+describe("a world can blind the whole analysis (blind: analysis)", () => {
+  const isHudRole = (r?: string) => r === "counter" || r === "timeloop";
+  it("only its own current, its own reticle and the active one; no lore text, no stray detections", () => {
+    (globalThis as Record<string, unknown>).Path2D ??= class {
+      moveTo() {}
+      lineTo() {}
+    };
+    const zone = [...Array(10).keys()].find((z) => envOf(z).blind?.includes("analysis"));
+    expect(zone).toBeDefined();
+    // One world steered in; it leaves by its one way out (confined worlds can't dive into themselves)
+    const scene = new BloomScene(0);
+    scene.insightStages = [2, 2, 2];
+    const itn = new Itinerary();
+    itn.pick(0, zone!, 10);
+    scene.setItinerary(itn);
+    const frames = [];
+    const start = SEG_BOUNDS[1] * LOOP_BEATS;
+    for (let b = start + 6; b < start + SEG_BEATS[1] - 6; b += 0.25) {
+      const k = Math.round((b / LOOP_BEATS) * LOOP_FRAMES);
+      // The offline camera track follows the lore route: track the live mass (on the active zone) instead
+      const a = scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).zoneAnchors.find((z) => z.active)!;
+      const mass: [number, number] = [a.chamberX!, a.chamberY!];
+      frames.push(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false, undefined, 0, mass));
+    }
+    let drawn = 0;
+    for (const f of frames) {
+      expect(f.sees).toEqual([zone]);
+      for (const e of f.graphEdges) {
+        expect(e.kind).toBe("current");
+        expect(e.zones).toContain(zone);
+      }
+      for (const op of f.texts) expect(isHudRole(op.role)).toBe(true);
+      const telemetry = {
+        total: 0,
+        zones: f.zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 })),
+      } as unknown as Parameters<typeof renderOverlay>[4];
+      const observed = renderOverlay(nullCtx(), 1600, 900, f, telemetry, 0, true);
+      for (const a of observed) expect(a.active || a.zone === zone).toBe(true);
+      expect(observed.some((a) => a.active)).toBe(true);
+      drawn += observed.length;
+    }
+    expect(drawn).toBeGreaterThan(0);
+  });
+
+  it("other worlds see everything", () => {
+    const zone = [...Array(10).keys()].find((z) => !envOf(z).blind?.includes("analysis"))!;
+    for (const f of steeredInto(zone).slice(0, 5)) expect(f.sees).toBeNull();
+  });
+});
+
+function nullCtx(): CanvasRenderingContext2D {
+  return new Proxy({} as Record<string, unknown>, {
+    get: (t, k) => (k in t ? t[k as string] : () => undefined),
+    set: (t, k, v) => ((t[k as string] = v), true),
+  }) as unknown as CanvasRenderingContext2D;
+}

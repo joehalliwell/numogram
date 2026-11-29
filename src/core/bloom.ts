@@ -1581,7 +1581,9 @@ export class BloomScene implements Scene {
       coldBoot && loopCount === 0 ? ramp(elapsedSec, 0, BOOT_SECONDS) : 1.0;
 
     const { seg, target, u, g, pre, lock } = this.descent(t);
-    const blind = envOf(this.worldZoneOfSeg(seg)).blind ?? [];
+    const worldZone = this.worldZoneOfSeg(seg);
+    const blind = envOf(worldZone).blind ?? [];
+    const blindAll = blind.includes("analysis");
     const domKey = syzygyKey(this.schedule.dominant);
     const domIdx = SYZYGIES.findIndex((s) => syzygyKey(s) === domKey);
     const phaseK = Math.floor(t * CROSSING_PHASES) % CROSSING_PHASES;
@@ -2433,10 +2435,12 @@ export class BloomScene implements Scene {
       sprouts: sproutDraws,
       zoneAnchors,
       sproutAnchors,
-      graphEdges,
+      // A blind world: only its own current (its way out) survives, and no lore text at all
+      graphEdges: blindAll ? graphEdges.filter((e) => e.kind === "current" && e.zones.includes(worldZone)) : graphEdges,
       timeloopText,
       rite,
-      texts,
+      texts: blindAll ? texts.filter((op) => op.role === "counter" || op.role === "timeloop") : texts,
+      sees: blindAll ? [worldZone] : null,
     };
   }
 }

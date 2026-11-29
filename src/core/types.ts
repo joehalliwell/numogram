@@ -207,8 +207,11 @@ export interface ZoneEnv {
   readonly voice?: EntryVoice;
   /** How the zone colours the non-diegetic rhythm track (its own FX chain); the world's acoustic if absent. */
   readonly score?: Acoustic;
-  /** Lore the analysis cannot read in this world: no gate labels, no rite traces. */
-  readonly blind?: readonly ("gates" | "rites")[];
+  /**
+   * What the analysis cannot read in this world: gate labels, rite traces, or (`analysis`) everything
+   * but its own current, its own reticle and the active one.
+   */
+  readonly blind?: readonly ("gates" | "rites" | "analysis")[];
   /** Steering can only leave this world along its numogram links. */
   readonly confined?: boolean;
 }
@@ -288,6 +291,8 @@ export interface SceneFrame {
   /** A crossing demon's rite, traced (screen space) up to `progress` (lore stage only). */
   readonly rite: { readonly pts: readonly Vec2[]; readonly progress: number } | null;
   readonly texts: readonly TextOp[];
+  /** Zones whose reticles the analysis may draw besides the active one (null = all). */
+  readonly sees: readonly number[] | null;
 }
 
 export interface Scene {

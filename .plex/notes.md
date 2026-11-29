@@ -67,7 +67,8 @@ crisp analysis superimposed.** Two layers, never confused:
   Plex's void, has it. Unlike the rest of the material it holds through the dive and lets go within
   `SNOW_RELEASE_BEATS` of landing, so no light leaks in before the transition.
 - **Blind worlds.** A zone can blind the analysis to parts of the lore (`ZoneEnv.blind`: `gates`,
-  `rites`): zone 0, flatline and loss of signal, shows no gate labels and no rite traces.
+  `rites`, or `analysis`: everything but its own current, its own reticle and the active one; the HUD
+  stays): zone 0, flatline and loss of signal, sees nothing but the way out (`frame.sees`).
 - **Confined worlds.** A zone can be `confined` (`ZoneEnv`): steering can only leave along its numogram
   links (`pickAllowed`). Zone 0 has one link, so one way out; with `regime.close` (scene zoom
   multiplier) pressing the camera in and a compact crown, it reads as claustrophobic.
