@@ -64,6 +64,40 @@ export const GATES: readonly number[] = ZONES.map((n) =>
 );
 
 /**
+ * Verbatim CCRU zone lore for each zone 0-9, from the CCRU zone texts (Zn0..Zn9, collected in
+ * Ccru: Writings 1997-2003; reference copies in .plex/lore/zone-0.md .. zone-9.md):
+ * - tag: Sarkonian Mesh-Tag (`2^z - 1`, four zero-padded digits: 0000 .. 0511)
+ * - particle: Stillwell's Munumese quasiphonic particle
+ * - epithet: phrase from each zone's System Notes
+ */
+export interface ZoneLore {
+  readonly zone: number;
+  readonly tag: string;
+  readonly particle: string;
+  readonly epithet: string;
+}
+
+const ZONE_TEXTS: readonly (readonly [string, string])[] = [
+  ["eiaoung", "black snow"],
+  ["gl", "door of doors"],
+  ["dt", "main lo-way"],
+  ["zx", "xenosignal"],
+  ["skr", "time-delta"],
+  ["ktt", "inner-eye"],
+  ["tch", "gnostic death"],
+  ["pb", "tracts of dobo"],
+  ["mnm", "limbic drift"],
+  ["tn", "vocal nullity"],
+];
+
+export const ZONE_LORE: readonly ZoneLore[] = ZONES.map((zone) => ({
+  zone,
+  tag: String((1 << zone) - 1).padStart(4, "0"),
+  particle: ZONE_TEXTS[zone][0],
+  epithet: ZONE_TEXTS[zone][1],
+}));
+
+/**
  * The Pandemonium Matrix, by mesh number (`mesh = a(a-1)/2 + b` for pair a::b, a > b).
  * Verified against the primary text, Ccru: Writings 1997-2003: its "[M#nn] a::b Name" roster matches
  * all 45 names and pairs. Its "Pandemonium Matrix" extracts spell three variants (Mesh-29 "Mur Mur",

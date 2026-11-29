@@ -14,7 +14,9 @@ export const FPS = 30; // simulation and export frame rate
 export const CROSSING_PHASES = 9; // number of demon/mesh crossing windows per loop
 export const PHRASE_BEATS = 32; // length of the 8-bar macro cycle each dive closes
 export const DIVE_BEATS = 1; // length of the wormhole dive that ends each segment
-export const BOOT_SECONDS = 4.5; // length of the cold-boot / shock re-lock envelope
+export const BOOT_BEATS = 16; // cold-boot ramp length on the global clock (beats; whole bars)
+export const BOOT_SECONDS = (BOOT_BEATS * 60) / BPM; // cold-boot duration derived from BOOT_BEATS at BPM (s)
+export const SHOCK_SECONDS = 4.5; // length of the chamber-shock re-lock envelope (s)
 
 // ── Segments: the loop's slots, one 8-bar world each ─────────────────────────────────────────
 // beats: one 8-bar phrase each; insight: what the analysis has worked out (0 = detect, 1 = +
@@ -257,7 +259,8 @@ export const DRONE_RESONANCE = 3.0; // drone lowpass Q: higher = more vocal swee
 export const DUCK_DEPTH = 0.8; // fraction of the drone the kick sidechain removes at the hit
 export const DUCK_RELEASE = 0.07; // sidechain recovery time constant (s); must recover well inside a beat
 
-// ── Audio snare (enters after a run of bars of music, whatever the scene) ─────────────────────
+// ── Audio percussion entries (enter after a run of bars of music, whatever the scene) ──────────
+export const HAT_ENTRY_BARS = 8; // bars of music played (since audio started) before the open hat comes in
 export const SNARE_ENTRY_BARS = 16; // bars of music played (since audio started) before the snare comes in
 export const SNARE_LEVEL = 0.42; // snare peak gain (crack + body)
 export const SNARE_DECAY = 0.11; // crack decay (s): shorter = snappier
@@ -398,6 +401,9 @@ export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz:
 export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3 } as const; // zone voices' sends into the world's dub echo
 export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, hoover: 0.05 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo
+export const SCORE_SWARM_CUTOFF_HZ = [180, 18500] as const; // music (score) bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)
+export const SCORE_SWARM_GAIN_CURVE = 1.0; // exponent shaping the music bus gain ramp with swarm gain (higher = stays quiet longer)
+export const SCORE_SWARM_TAU = 0.035; // smoothing time constant for the music bus swarm-gain gate (s)
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
@@ -411,4 +417,5 @@ export const DEFAULTS = {
   insightFull: true, // ?insight=staged stages the analysis across the loop
   flash: true, // ?flash=0 disables every 1-frame white flash (photosensitivity)
   audio: true, // ?audio=0 starts silent; either way M toggles it (browsers need a gesture to start)
+  gates: true, // ?gates=0 closes gates/channels (follows primary currents only, except user picks)
 } as const;

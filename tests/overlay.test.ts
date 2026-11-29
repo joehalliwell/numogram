@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
-import { overlayCase, renderOverlay } from "../src/overlay/overlayRenderer";
+import { activeZoneLore, overlayCase, renderOverlay, reticleLore } from "../src/overlay/overlayRenderer";
 import { ACCENT, LOOP_FRAMES } from "../src/config";
 import { segment } from "../src/core/text";
 
@@ -68,5 +68,39 @@ describe("overlay line weight", () => {
     }
     expect(widths.length).toBeGreaterThan(20);
     expect(new Set(widths)).toEqual(new Set([1]));
+  });
+
+  it("shows zone lore only on the active (double-bordered) reticle in the lore insight stage", () => {
+    (globalThis as Record<string, unknown>).Path2D ??= class {
+      moveTo() {}
+      lineTo() {}
+    };
+    expect(reticleLore(7, true, 2)).toBe(activeZoneLore(7));
+    expect(reticleLore(0, true, 2)).toBe(activeZoneLore(0));
+    expect(reticleLore(7, false, 2)).toBeNull(); // non-active single-bordered reticle
+    expect(reticleLore(7, true, 1)).toBeNull(); // topology stage (not yet lore)
+    expect(reticleLore(7, true, 0)).toBeNull(); // detect stage
+
+    // Render pass: active reticle draws extra orange strokes when insight === 2 vs insight === 1
+    const scene = new BloomScene(0);
+    scene.insightStages = [2, 2, 2];
+    const base = scene.buildFrame(0.3, Math.round(0.3 * LOOP_FRAMES), 16 / 9, 2, false);
+    const activeOnly = {
+      ...base,
+      graphEdges: [],
+      texts: [],
+      rite: null,
+      sproutAnchors: [],
+      zoneAnchors: base.zoneAnchors.filter((a) => a.active),
+    };
+    const telem = {
+      total: 0,
+      zones: activeOnly.zoneAnchors.map((anchor) => ({ anchor, resolved: 400, coverage: 0.9, flying: 0 })),
+    } as unknown as Parameters<typeof renderOverlay>[4];
+    const rec1 = recordingCtx();
+    renderOverlay(rec1.ctx, 1600, 900, { ...activeOnly, insight: 1 }, telem, 0, true);
+    const rec2 = recordingCtx();
+    renderOverlay(rec2.ctx, 1600, 900, { ...activeOnly, insight: 2 }, telem, 0, true);
+    expect(rec2.widths.length).toBeGreaterThan(rec1.widths.length);
   });
 });

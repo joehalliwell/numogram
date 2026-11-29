@@ -17,8 +17,9 @@ import { TrackerTrail, trackerGeometry } from "./overlay/tracker";
 import { observationWeights } from "./overlay/observe";
 import type { ZoneAnchor } from "./core/types";
 import { DebugPanel } from "./ui/debugPanel";
+import { StartDialog, type StartOptions, resolveStartOptions } from "./ui/startDialog";
 import {
-  BOOT_SECONDS,
+  SHOCK_SECONDS,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
   CHAMBER_OVERSCAN,
@@ -30,7 +31,7 @@ import {
   SEG_BOUNDS,
   FPS,
 } from "./config";
-import { Itinerary, pickWindow } from "./core/itinerary";
+import { Itinerary, linkedNext, loreNext, pickWindow } from "./core/itinerary";
 
 const STEP_MS = 1000 / FPS;
 const TOTAL_LOOP_FRAMES = FPS * LOOP_SECONDS;
@@ -110,8 +111,7 @@ async function main(): Promise<void> {
     if (v === null) return dflt;
     return v === "1" || v === "true" || v === "on";
   };
-  const initialFlash = flag("flash", DEFAULTS.flash);
-  const initialAudio = flag("audio", DEFAULTS.audio);
+  const startDefaults = resolveStartOptions(params);
   const initialLog = flag("log", DEFAULTS.log);
   const initialQuantum = flag("quantum", DEFAULTS.quantum);
   const initialInsightFull = params.has("insight") ? params.get("insight") === "full" : DEFAULTS.insightFull;
@@ -125,7 +125,11 @@ async function main(): Promise<void> {
 
   let densityScale = initialDensity;
   let gainFlicker = initialFlicker;
-  let whiteFlash = initialFlash;
+  let whiteFlash = startDefaults.flash;
+  let gatesOpen = startDefaults.gates;
+  const hasExplicitSeed = params.has("seed");
+  let itinerarySeed = hasExplicitSeed ? config.seed : Date.now() & 0x7fffffff;
+  let started = false;
   let paused = false;
   let frameIdx = 0;
   let loopCount = 0;
@@ -220,11 +224,19 @@ async function main(): Promise<void> {
 
   const audio = new TechnoEngine();
 
-  // The itinerary: optional live steering of the next dive target, the lore's route otherwise.
+  // The itinerary: linked numogram edges with gates open, primary currents only when closed; user picks always override.
   // Shared by the scene and the audio so both play the same world. A fresh one on seek / reseed.
-  let itinerary = new Itinerary();
+  const currentWorldIdx = (): number => {
+    const t = (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES;
+    const beat = t * LOOP_BEATS;
+    let seg = SEG_BEATS.length - 1;
+    while (seg > 0 && beat < SEG_BOUNDS[seg] * LOOP_BEATS) seg--;
+    return Math.max(0, loopCount) * SEG_BEATS.length + seg;
+  };
+  const nextZoneStrategy = () => (gatesOpen ? linkedNext(itinerarySeed) : loreNext);
+  let itinerary = new Itinerary(undefined, nextZoneStrategy());
   const resetItinerary = () => {
-    itinerary = new Itinerary();
+    itinerary = new Itinerary(undefined, nextZoneStrategy());
     scene.setItinerary(itinerary);
     audio.setItinerary(itinerary);
   };
@@ -246,10 +258,11 @@ async function main(): Promise<void> {
 
   // 0-9 -> steer the next dive into that zone
   window.addEventListener("keydown", (e) => {
+    if (!started) return;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^[0-9]$/.test(e.key)) tryPick(Number(e.key));
   });
-  audio.setMuted(!initialAudio);
+  audio.setMuted(!startDefaults.audio);
 
   // Heavy 2D Kalman gimbal tracking the GPU intensity-weighted particle center of mass
   // (predicts every tick; updates only on fresh async telemetry packets to eliminate readback jitter)
@@ -264,145 +277,154 @@ async function main(): Promise<void> {
   let observed: ZoneAnchor[] = [];
   const liveTrail = new TrackerTrail();
 
-  const panel = new DebugPanel(
-    {
-      paused,
-      t: 0,
-      seed: config.seed,
-      transport: config.transport,
-      shadeMode: config.shadeMode ?? "density",
-      speedSpec: config.speedSpec,
-      densityScale,
-      gainFlicker,
-      whiteFlash,
-      insightFull,
-      log,
-      quantum,
-      exportRes: "viewport",
-    },
-    {
-      onTogglePause: () => {
-        paused = !paused;
-        panel.setPaused(paused);
+  const createDebugPanel = (): DebugPanel => {
+    const panel = new DebugPanel(
+      {
+        paused,
+        t: 0,
+        seed: config.seed,
+        transport: config.transport,
+        shadeMode: config.shadeMode ?? "density",
+        speedSpec: config.speedSpec,
+        densityScale,
+        gainFlicker,
+        whiteFlash,
+        gatesOpen,
+        insightFull,
+        log,
+        quantum,
+        exportRes: "viewport",
       },
-      onToggleAudio: () => audio.toggle(currentLoopSec()),
-      onToggleGainFlicker: () => {
-        gainFlicker = !gainFlicker;
-        scene.gainFlicker = gainFlicker;
-        return gainFlicker;
-      },
-      onToggleQuantum: () => {
-        quantum = !quantum;
-        return quantum;
-      },
-      onToggleLog: () => {
-        log = !log;
-        return log;
-      },
-      onToggleInsight: () => {
-        insightFull = !insightFull;
-        scene.insightStages = insightFull ? [2, 2, 2] : INSIGHT_STAGES;
-        return insightFull;
-      },
-      onToggleWhiteFlash: () => {
-        whiteFlash = !whiteFlash;
-        scene.whiteFlash = whiteFlash;
-        return whiteFlash;
-      },
-      onSeek: (t) => {
-        frameIdx = Math.floor(frac(t) * TOTAL_LOOP_FRAMES);
-        resetItinerary();
-        liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
-        liveTrail.clear();
-      },
-      onConfigChange: (partial) => {
-        let needsRebuild = false;
-        let needsReset = false;
-        if (partial.seed !== undefined && partial.seed !== config.seed) {
-          config.seed = partial.seed;
-          scene = makeScene(config.seed);
-          loopCount = 0;
+      {
+        onTogglePause: () => {
+          paused = !paused;
+          panel.setPaused(paused);
+        },
+        onToggleAudio: () => audio.toggle(currentLoopSec()),
+        onToggleGainFlicker: () => {
+          gainFlicker = !gainFlicker;
+          scene.gainFlicker = gainFlicker;
+          return gainFlicker;
+        },
+        onToggleQuantum: () => {
+          quantum = !quantum;
+          return quantum;
+        },
+        onToggleLog: () => {
+          log = !log;
+          return log;
+        },
+        onToggleInsight: () => {
+          insightFull = !insightFull;
+          scene.insightStages = insightFull ? [2, 2, 2] : INSIGHT_STAGES;
+          return insightFull;
+        },
+        onToggleWhiteFlash: () => {
+          whiteFlash = !whiteFlash;
+          scene.whiteFlash = whiteFlash;
+          return whiteFlash;
+        },
+        onToggleGates: () => {
+          gatesOpen = !gatesOpen;
+          itinerary.setStrategy(nextZoneStrategy(), currentWorldIdx() + 1);
+          return gatesOpen;
+        },
+        onSeek: (t) => {
+          frameIdx = Math.floor(frac(t) * TOTAL_LOOP_FRAMES);
           resetItinerary();
-          needsRebuild = true;
-        }
-        if (partial.transport !== undefined) {
-          config.transport = partial.transport;
-          needsReset = true;
-        }
-        if (partial.speedSpec !== undefined) {
-          config.speedSpec = partial.speedSpec;
-          needsReset = true;
-        }
-        if (partial.shadeMode !== undefined) {
-          config.shadeMode = partial.shadeMode;
-          swarm.setShadeMode(partial.shadeMode);
-        }
-        if (partial.densityScale !== undefined && partial.densityScale !== densityScale) {
-          densityScale = partial.densityScale;
-          needsRebuild = true;
-        }
-        if (needsRebuild) {
-          rebuildPipeline();
-        } else if (needsReset) {
-          swarm.reset(config);
-        }
+          liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
+          liveTrail.clear();
+        },
+        onConfigChange: (partial) => {
+          let needsRebuild = false;
+          let needsReset = false;
+          if (partial.seed !== undefined && partial.seed !== config.seed) {
+            config.seed = partial.seed;
+            itinerarySeed = partial.seed;
+            scene = makeScene(config.seed);
+            loopCount = 0;
+            resetItinerary();
+            needsRebuild = true;
+          }
+          if (partial.transport !== undefined) {
+            config.transport = partial.transport;
+            needsReset = true;
+          }
+          if (partial.speedSpec !== undefined) {
+            config.speedSpec = partial.speedSpec;
+            needsReset = true;
+          }
+          if (partial.shadeMode !== undefined) {
+            config.shadeMode = partial.shadeMode;
+            swarm.setShadeMode(partial.shadeMode);
+          }
+          if (partial.densityScale !== undefined && partial.densityScale !== densityScale) {
+            densityScale = partial.densityScale;
+            needsRebuild = true;
+          }
+          if (needsRebuild) {
+            rebuildPipeline();
+          } else if (needsReset) {
+            swarm.reset(config);
+          }
+        },
+        onSnap: async (width, height) => {
+          exportAbort = new AbortController();
+          await exportStillPng(gpu.device, {
+            width,
+            height,
+            t: (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES,
+            fps: FPS,
+            densityScale,
+            config: { ...config },
+            quantum,
+            log,
+            onProgress: (m) => panel.setStatus(m),
+            signal: exportAbort.signal,
+          });
+        },
+        onRecordClip: async (width, height) => {
+          exportAbort = new AbortController();
+          const startSec = ((frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES) * LOOP_SECONDS;
+          await exportVideoMp4(gpu.device, {
+            width,
+            height,
+            fps: FPS,
+            startSec,
+            durationSec: 5,
+            seamlessLoop: false,
+            densityScale,
+            config: { ...config },
+            quantum,
+            log,
+            onProgress: (m) => panel.setStatus(m),
+            signal: exportAbort.signal,
+          });
+        },
+        onRecordLoop: async (width, height) => {
+          exportAbort = new AbortController();
+          await exportVideoMp4(gpu.device, {
+            width,
+            height,
+            fps: FPS,
+            seamlessLoop: true,
+            densityScale,
+            config: { ...config },
+            quantum,
+            log,
+            onProgress: (m) => panel.setStatus(m),
+            signal: exportAbort.signal,
+          });
+        },
+        onAbortExport: () => {
+          exportAbort?.abort();
+        },
+        getViewportSize: computeViewportDims,
       },
-      onSnap: async (width, height) => {
-        exportAbort = new AbortController();
-        await exportStillPng(gpu.device, {
-          width,
-          height,
-          t: (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES,
-          fps: FPS,
-          densityScale,
-          config: { ...config },
-          quantum,
-          log,
-          onProgress: (m) => panel.setStatus(m),
-          signal: exportAbort.signal,
-        });
-      },
-      onRecordClip: async (width, height) => {
-        exportAbort = new AbortController();
-        const startSec = ((frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES) * LOOP_SECONDS;
-        await exportVideoMp4(gpu.device, {
-          width,
-          height,
-          fps: FPS,
-          startSec,
-          durationSec: 5,
-          seamlessLoop: false,
-          densityScale,
-          config: { ...config },
-          quantum,
-          log,
-          onProgress: (m) => panel.setStatus(m),
-          signal: exportAbort.signal,
-        });
-      },
-      onRecordLoop: async (width, height) => {
-        exportAbort = new AbortController();
-        await exportVideoMp4(gpu.device, {
-          width,
-          height,
-          fps: FPS,
-          seamlessLoop: true,
-          densityScale,
-          config: { ...config },
-          quantum,
-          log,
-          onProgress: (m) => panel.setStatus(m),
-          signal: exportAbort.signal,
-        });
-      },
-      onAbortExport: () => {
-        exportAbort?.abort();
-      },
-      getViewportSize: computeViewportDims,
-    },
-  );
-  panelRef = panel;
-  if (lastGpuErr) panel.setStatus(`GPU ERR: ${lastGpuErr.slice(0, 80)}`);
+    );
+    if (lastGpuErr) panel.setStatus(`GPU ERR: ${lastGpuErr.slice(0, 80)}`);
+    return panel;
+  };
 
   const triggerChamberShock = (nx = 0.5, ny = 0.5) => {
     swarm.triggerShock(ny * swarm.gridHeight, nx * swarm.gridWidth);
@@ -419,6 +441,7 @@ async function main(): Promise<void> {
     },
     setSeed(seed: number) {
       config.seed = seed;
+      itinerarySeed = seed;
       scene = makeScene(seed);
       resetItinerary();
       rebuildPipeline();
@@ -464,25 +487,18 @@ async function main(): Promise<void> {
     },
   };
 
-  // Browsers only start audio on a user gesture: the first one starts it if it is wanted on
-  const startAudioOnGesture = () => {
-    window.removeEventListener("pointerdown", startAudioOnGesture, true);
-    window.removeEventListener("keydown", startAudioOnGesture, true);
-    if (!audio.isMuted) void audio.start(currentLoopSec()).then((on) => panel.setAudioActive(on));
-  };
-  window.addEventListener("pointerdown", startAudioOnGesture, true);
-  window.addEventListener("keydown", startAudioOnGesture, true);
-
   // M -> audio on / off
   window.addEventListener("keydown", (e) => {
+    if (!started) return;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "m" || e.key === "M") {
-      void audio.toggle(currentLoopSec()).then((on) => panel.setAudioActive(on));
+      void audio.toggle(currentLoopSec()).then((on) => panelRef?.setAudioActive(on));
     }
   });
 
   // Click anywhere on the canvas -> mechanical rig shock ("door slam" hitting the isolation chamber)
   gpuCanvas.addEventListener("pointerdown", (ev) => {
+    if (!started) return;
     const rect = gpuCanvas.getBoundingClientRect();
     const nx = rect.width > 0 ? (ev.clientX - rect.left) / rect.width : 0.5;
     const ny = rect.height > 0 ? (ev.clientY - rect.top) / rect.height : 0.5;
@@ -502,6 +518,7 @@ async function main(): Promise<void> {
   // Device shake (mobile accelerometer) -> same chamber shock & signal re-lock
   let lastShakeMs = 0;
   window.addEventListener("devicemotion", (ev) => {
+    if (!started) return;
     const a = ev.acceleration ?? ev.accelerationIncludingGravity;
     if (!a) return;
     const mag = Math.hypot(a.x ?? 0, a.y ?? 0, a.z ?? 0);
@@ -624,7 +641,7 @@ async function main(): Promise<void> {
         }
         if (relockSec !== undefined) {
           relockSec += 1 / FPS;
-          if (relockSec >= BOOT_SECONDS) {
+          if (relockSec >= SHOCK_SECONDS) {
             relockSec = undefined;
           }
         }
@@ -649,6 +666,7 @@ async function main(): Promise<void> {
       lastFrame.turbulence,
       lastFrame.zoneAnchors.find((a) => a.active)?.zone ?? null,
       loopCount,
+      lastFrame.inBoot,
     );
     lastZoneAnchors = lastFrame.zoneAnchors;
     // The servos' efforts drive their whines: roll from its RollState, pan per axis from the
@@ -677,7 +695,7 @@ async function main(): Promise<void> {
       fpsStart = now;
     }
 
-    panel.updatePerf({
+    panelRef?.updatePerf({
       t: (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES,
       fps: displayedFps,
       frameMs: smoothFrameMs,
@@ -696,7 +714,29 @@ async function main(): Promise<void> {
   const _rtCheck: Partial<AppRuntime> = { gpu, block };
   void _rtCheck;
 
-  requestAnimationFrame(tick);
+  const startPlayback = (opts: StartOptions) => {
+    whiteFlash = opts.flash;
+    scene.whiteFlash = whiteFlash;
+    gatesOpen = opts.gates;
+    resetItinerary();
+    audio.setMuted(!opts.audio);
+
+    const panel = createDebugPanel();
+    panelRef = panel;
+    if (opts.audio) {
+      void audio.start(0, 0).then((on) => panel.setAudioActive(on));
+    } else {
+      panel.setAudioActive(false);
+    }
+
+    started = true;
+    lastNow = performance.now();
+    fpsStart = lastNow;
+    accumMs = STEP_MS;
+    requestAnimationFrame(tick);
+  };
+
+  new StartDialog(startDefaults, startPlayback);
 }
 
 main().catch((err) => {

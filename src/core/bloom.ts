@@ -53,6 +53,8 @@ import {
   ROLL_SERVO_ZETA,
   BOOT_SECONDS,
   BPM,
+  FPS,
+  SHOCK_SECONDS,
   SPROUT_BUD_CYCLES,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
@@ -345,13 +347,11 @@ export function climaxGain(
       1.0 + (peak - 1.0) * (1.0 - ramp(beatsSinceLand, 0.0, stabilizeEndBeats));
     if (stutter) {
       // FLICKER: the AGC still hunts as it settles (photosensitivity rail cap applies downstream)
-      const sec =
-        0.65 +
-        Math.min(1.0, beatsSinceLand / stabilizeEndBeats) *
-          (BOOT_SECONDS - 0.65);
+      const u = Math.min(1.0, beatsSinceLand / stabilizeEndBeats);
+      const sec = 0.65 + u * (SHOCK_SECONDS - 0.65);
       gain *=
-        stutterRamp(sec, seed, true) /
-        Math.max(1e-6, stutterRamp(sec, seed, false));
+        stutterRamp(u, sec, seed, true) /
+        Math.max(1e-6, stutterRamp(u, sec, seed, false));
     }
     // Never above the dive's own peak (stays under the white rail; >= 3.0 would read as a flash frame)
     return Math.min(gain, peak);
@@ -366,14 +366,14 @@ export function climaxGain(
   return 1.0;
 }
 
-function stutterRamp(sec: number, seed: number, stutter = true): number {
-  const u = (sec - 0.65) / (BOOT_SECONDS - 0.65);
-  const base = Math.pow(u, 0.55);
+function stutterRamp(u: number, sec: number, seed: number, stutter = true): number {
+  const clamped = Math.max(0, Math.min(1, u));
+  const base = Math.pow(clamped, 0.55);
   if (!stutter) return base;
   // Sixteenth-note quantized AGC hunting: dips + bright overshoots locked to the groove
   const bucket = Math.floor((sec * BPM * 4) / 60);
   const roll = hnoise(seed, 977, bucket);
-  const dropStrength = (1 - u) * (1 - u);
+  const dropStrength = (1 - clamped) * (1 - clamped);
   let mult = 1.0;
   if (roll < 0.32) {
     mult = 1.0 - 0.72 * dropStrength;
@@ -385,18 +385,17 @@ function stutterRamp(sec: number, seed: number, stutter = true): number {
   return Math.max(0, Math.min(2.4, base * mult));
 }
 
-/** Cold-boot rig lock-on envelope (live web pass 0 only): black -> 1-frame white rail flash -> quench -> ramp. */
+/** Cold-boot rig lock-on envelope (live web pass 0 only): optional frame-0 rail flash -> Bar 1 ramp. */
 export function bootGain(
   sec: number,
   seed: number,
   stutter = true,
   whiteFlash = false,
 ): number {
-  if (sec < 0.3) return 0.0;
-  if (sec < 0.335) return whiteFlash ? 3.0 : 0.0; // optional 1-frame full-white preamp rail flash
-  if (sec < 0.65) return 0.0; // immediate quench
-  if (sec >= BOOT_SECONDS) return 1.0;
-  return stutterRamp(sec, seed, stutter);
+  if (sec < 0) return 0.0;
+  if (whiteFlash && sec < 1 / FPS) return 3.0; // optional 1-frame full-white preamp rail flash on Beat 1
+  if (sec >= BOOT_SECONDS - 1e-9) return 1.0;
+  return stutterRamp(sec / BOOT_SECONDS, sec, seed, stutter);
 }
 
 /** Chamber shock re-lock envelope: 1-frame full-screen white flash -> immediate quench -> thermal blip -> ramp. */
@@ -412,8 +411,8 @@ export function shockGain(
     const p = (sec - 0.38) / 0.27;
     return 0.32 * Math.sin(Math.PI * p);
   }
-  if (sec >= BOOT_SECONDS) return 1.0;
-  return stutterRamp(sec, seed, stutter);
+  if (sec >= SHOCK_SECONDS) return 1.0;
+  return stutterRamp((sec - 0.65) / (SHOCK_SECONDS - 0.65), sec, seed, stutter);
 }
 
 /** Drama-only AGC gain stabilization: clean 1.0 in steady state, reserved for crisis, fever pitch, lock & dive launch. */
@@ -1489,8 +1488,8 @@ export class BloomScene implements Scene {
     }
     const regime = regimeAt(t, (s) => this.worldZoneOfSeg(s)); // the steered zones live
     const elapsedSec = t * LOOP_SECONDS;
-    const inColdBoot = coldBoot && loopCount === 0 && elapsedSec < BOOT_SECONDS;
-    const inRelock = relockSec !== undefined && relockSec < BOOT_SECONDS;
+    const inColdBoot = coldBoot && loopCount === 0 && elapsedSec < BOOT_SECONDS - 1e-9;
+    const inRelock = relockSec !== undefined && relockSec < SHOCK_SECONDS;
     const inBoot = inColdBoot || inRelock;
     const bootG = inRelock
       ? shockGain(
@@ -1505,16 +1504,18 @@ export class BloomScene implements Scene {
     const textGate =
       inRelock && relockSec < 0.42
         ? 0.0
-        : inColdBoot && elapsedSec < 0.65
+        : inColdBoot && elapsedSec < 1 / FPS
           ? 0.0
           : inBoot
             ? ramp(bootG, 0.5, 0.85)
             : 1.0;
     const sproutBoot =
-      coldBoot && loopCount === 0 ? ramp(elapsedSec, 5.8, 8.2) : 1.0;
-    // Phase particles in progressively after the startup rail-flash + quench (0.60s -> 2.60s)
+      coldBoot && loopCount === 0
+        ? ramp(elapsedSec, BOOT_SECONDS + 0.8, BOOT_SECONDS + 2.4)
+        : 1.0;
+    // Phase particles in progressively across the cold-boot ramp (0 -> BOOT_SECONDS)
     const bootReveal =
-      coldBoot && loopCount === 0 ? ramp(elapsedSec, 0.6, 2.6) : 1.0;
+      coldBoot && loopCount === 0 ? ramp(elapsedSec, 0, BOOT_SECONDS) : 1.0;
 
     const { seg, target, u, g, pre, lock } = this.descent(t);
     const domKey = syzygyKey(this.schedule.dominant);

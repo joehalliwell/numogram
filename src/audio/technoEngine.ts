@@ -27,6 +27,7 @@ import {
   ECHO_SENDS,
   SCORE_ECHO_SENDS,
   SCORE_ROOM_SENDS,
+  SCORE_SWARM_TAU,
   VOICE_BUS,
   BIG_VERB_HIGH_CUT_HZ,
   WHINE_LEVEL,
@@ -133,6 +134,7 @@ import {
   droneDrive,
   droneHz,
   impulseResponse,
+  musicBusSwarm,
   stepEvent,
   worldAcoustic,
   scoreAcoustic,
@@ -152,6 +154,7 @@ import {
   servoWhine,
   panWhine,
   entryVoice,
+  hatAt,
   snareAt,
   klaxonAt,
   sweepFade,
@@ -196,6 +199,9 @@ interface Space {
   world: Chain;
   /** The non-diegetic rhythm track: its own chain, coloured per zone. */
   score: Chain;
+  /** Low-pass filter and gain on the music (score) bus driven by visual swarm gain. */
+  scoreSwarmFilter: BiquadFilterNode;
+  scoreSwarmGain: GainNode;
   /** The big machine reverb send (klaxon, landing ker-chunk), independent of the world's room. */
   bigVerb: GainNode;
 }
@@ -282,6 +288,8 @@ export class TechnoEngine {
   private running = false;
   private paused = false;
   private currentTurbulence = 0;
+  private swarmGain = 1;
+  private swarmInBoot = false;
 
   get isMuted(): boolean {
     return this.muted;
@@ -398,7 +406,16 @@ export class TechnoEngine {
     const instrumentIn = ctx.createGain();
     instrumentIn.connect(out);
     const world = this.buildChain(ctx, out, ROOM_SENDS, ECHO_SENDS);
-    const score = this.buildChain(ctx, out, SCORE_ROOM_SENDS, SCORE_ECHO_SENDS);
+    const scoreSwarmFilter = ctx.createBiquadFilter();
+    scoreSwarmFilter.type = "lowpass";
+    scoreSwarmFilter.Q.value = 0.7;
+    const scoreSwarmGain = ctx.createGain();
+    const initialSwarm = musicBusSwarm(this.swarmGain, this.swarmInBoot);
+    scoreSwarmFilter.frequency.value = initialSwarm.cutoffHz;
+    scoreSwarmGain.gain.value = initialSwarm.gain;
+    scoreSwarmFilter.connect(scoreSwarmGain);
+    scoreSwarmGain.connect(out);
+    const score = this.buildChain(ctx, scoreSwarmFilter, SCORE_ROOM_SENDS, SCORE_ECHO_SENDS);
 
     const bigVerb = ctx.createGain();
     bigVerb.gain.value = BIG_VERB_MIX;
@@ -418,7 +435,7 @@ export class TechnoEngine {
     kconv.connect(kcut);
     kcut.connect(khi);
     khi.connect(instrumentIn); // machinery reverb is not the zone's: no air band, no wobble
-    return { instrumentIn, labIn, world, score, bigVerb };
+    return { instrumentIn, labIn, world, score, scoreSwarmFilter, scoreSwarmGain, bigVerb };
   }
 
   private buildChain(
@@ -614,7 +631,11 @@ export class TechnoEngine {
     this.resetDrone(loopSec);
   }
 
-  async start(loopSec = 0): Promise<boolean> {
+  async start(loopSec = 0, initialSwarmGain?: number): Promise<boolean> {
+    if (initialSwarmGain !== undefined) {
+      this.swarmGain = initialSwarmGain;
+      this.swarmInBoot = initialSwarmGain < 1;
+    }
     const ctx = this.ensureContext();
     if (!ctx) return false;
     if (ctx.state === "suspended") {
@@ -661,7 +682,7 @@ export class TechnoEngine {
     );
   }
 
-  /** Keeps audio phase locked to visual loop time and modulates filter with quench/turbulence. */
+  /** Keeps audio phase locked to visual loop time and pulls up the music bus with swarm gain. */
   updateSync(
     loopSec: number,
     paused: boolean,
@@ -669,9 +690,12 @@ export class TechnoEngine {
     turbulence: number,
     activeZone: number | null = null,
     loopCount = 0,
+    inBoot = false,
   ): void {
     this.currentTurbulence = turbulence;
     this.visLoop = loopCount;
+    this.swarmGain = signalGain;
+    this.swarmInBoot = inBoot;
     if (activeZone !== this.lastActiveZone) {
       this.lastActiveZone = activeZone;
       if (activeZone !== null && !paused) this.announce(activeZone);
@@ -701,11 +725,14 @@ export class TechnoEngine {
     }
 
     const now = this.ctx.currentTime;
-    const targetHz =
-      signalGain < 0.15
-        ? 220
-        : Math.min(18500, 3800 + 11800 * Math.min(1, signalGain) + 3200 * turbulence);
-    this.masterFilter.frequency.setTargetAtTime(targetHz, now, 0.035);
+    const masterHz = Math.min(18500, 15600 + 2900 * turbulence);
+    this.masterFilter.frequency.setTargetAtTime(masterHz, now, 0.035);
+
+    if (this.space) {
+      const { gain, cutoffHz } = musicBusSwarm(signalGain, inBoot);
+      this.space.scoreSwarmFilter.frequency.setTargetAtTime(cutoffHz, now, SCORE_SWARM_TAU);
+      this.space.scoreSwarmGain.gain.setTargetAtTime(gain, now, SCORE_SWARM_TAU);
+    }
   }
 
   private schedule(): void {
@@ -718,7 +745,7 @@ export class TechnoEngine {
       if (ev.kind === "kick") {
         this.triggerKick(this.nextStepTime, ev.accent);
         this.duckDrone(this.nextStepTime);
-      } else {
+      } else if (hatAt(this.eighthsPlayed, this.stepIdx)) {
         this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
       if (snareAt(this.eighthsPlayed, this.stepIdx)) this.triggerSnare(this.nextStepTime);
@@ -1869,6 +1896,9 @@ export class TechnoEngine {
       this.timerId = null;
     }
     this.running = false;
+    this.space?.scoreSwarmFilter.disconnect();
+    this.space?.scoreSwarmGain.disconnect();
+    this.space = null;
     this.driveNode?.disconnect();
     this.masterFilter?.disconnect();
     this.masterGain?.disconnect();

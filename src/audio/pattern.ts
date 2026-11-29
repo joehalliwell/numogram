@@ -9,6 +9,7 @@ import {
   LOOP_BEATS,
   PHRASE_BEATS,
   SEG_BEATS,
+  HAT_ENTRY_BARS,
   SNARE_ENTRY_BARS,
   STAB_MOTIF_STEP,
   SWEEP_FADE_BEATS,
@@ -20,6 +21,8 @@ import {
   WHINE_EFFORT_FULL,
   WHINE_HZ,
   PAN_EFFORT_FULL,
+  SCORE_SWARM_CUTOFF_HZ,
+  SCORE_SWARM_GAIN_CURVE,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -239,7 +242,16 @@ function effortWhine(e: number, hz: readonly [number, number]): { level: number;
   return { level: c ** 0.7, hz: hz[0] * (hz[1] / hz[0]) ** c };
 }
 
-// ── Snare ────────────────────────────────────────────────────────────────────────────────────
+// ── Open hat & snare ─────────────────────────────────────────────────────────────────────────
+/**
+ * Whether the open hat hits on loop eighth `e`, once `played` eighths of music have gone by since
+ * the engine started: enters after HAT_ENTRY_BARS (the first transition from beat 1).
+ */
+export function hatAt(played: number, e: number): boolean {
+  if (played < HAT_ENTRY_BARS * 8) return false;
+  return stepKind(e) === "open-hat";
+}
+
 /**
  * Whether the snare hits on loop eighth `e`, once `played` eighths of music have gone by since the
  * engine started: the entry is a running count (not the scene), the hits sit on the bar grid.
@@ -255,14 +267,18 @@ export function snareAt(played: number, e: number): boolean {
  * The active zone's motif: a kitchen-appliance chime, a little pentatonic "1-3-5-8" arpeggio on
  * STAB_MOTIF_STEP steps (scale degrees d, d+2, d+4, d+5) starting on the zone's own pitch class.
  * Its shape follows the region: the Time-Circuit chimes up, the Warp (3, 6) goes up and back round,
- * the Plex (9) comes down; zone 0 is silence ("Phase-0 tolerates no populations of any kind").
+ * the Plex (0, 9) comes down.
  * `degree` is a scale degree for zoneSemitones; `at` is in beats from the trigger.
  */
 export function stabMotif(zone: number): { degree: number; at: number; vel: number }[] {
-  if (zone === 0) return [];
   const d = zone % 5;
   const up = [d, d + 2, d + 4, d + 5];
-  const shape = zone === 3 || zone === 6 ? [d, d + 2, d + 4, d + 2] : zone === 9 ? [...up].reverse() : up;
+  const shape =
+    zone === 3 || zone === 6
+      ? [d, d + 2, d + 4, d + 2]
+      : zone === 0 || zone === 9
+        ? [...up].reverse()
+        : up;
   return shape.map((degree, i) => ({ degree, at: i * STAB_MOTIF_STEP, vel: i === shape.length - 1 ? 1 : 0.8 }));
 }
 
@@ -364,4 +380,21 @@ export function droneDrive(beat: number): number {
 /** Kick sidechain on the drone, `sec` after the hit (matches a Web Audio setTargetAtTime release). */
 export function duckGain(sec: number): number {
   return 1 - DUCK_DEPTH * Math.exp(-Math.max(0, sec) / DUCK_RELEASE);
+}
+
+/**
+ * Music (score) bus gain and low-pass cutoff driven by the visual swarm gain (`signalGain`).
+ * During boot or shock re-lock (`inBoot`), a white-rail flash (`>= 2`) keeps the gate shut.
+ */
+export function musicBusSwarm(
+  signalGain: number,
+  inBoot = false,
+): { gain: number; cutoffHz: number } {
+  const effective = inBoot && signalGain >= 2.0 ? 0 : signalGain;
+  const g = Math.max(0, Math.min(1, effective));
+  const [c0, c1] = SCORE_SWARM_CUTOFF_HZ;
+  return {
+    gain: g ** SCORE_SWARM_GAIN_CURVE,
+    cutoffHz: c0 * (c1 / c0) ** g,
+  };
 }

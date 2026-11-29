@@ -14,11 +14,13 @@ import {
   zoneSemitones,
   entryVoice,
   arpNote,
+  hatAt,
   klaxonAt,
   sweepPos,
   snareAt,
   duckGain,
   impulseResponse,
+  musicBusSwarm,
   stepEvent,
   worldAcoustic,
   worldZone,
@@ -34,6 +36,8 @@ import {
   DIVE_BEATS,
   SEG_BEATS,
   envOf,
+  HAT_ENTRY_BARS,
+  SCORE_SWARM_CUTOFF_HZ,
   SNARE_ENTRY_BARS,
 } from "../src/config";
 
@@ -208,10 +212,12 @@ describe("bass voice contract", () => {
 });
 
 describe("stab motif contract", () => {
-  it("plays scale degrees the pitch map covers, at strictly ordered non-negative onsets with sane velocities", () => {
+  it("gives every zone 0-9 a motif on covered scale degrees with regional contour and ordered onsets", () => {
     for (let z = 0; z < 10; z++) {
+      const motif = stabMotif(z);
+      expect(motif.length).toBeGreaterThan(0);
       let prev = -Infinity;
-      for (const { degree, at, vel } of stabMotif(z)) {
+      for (const { degree, at, vel } of motif) {
         expect(Number.isInteger(degree) && degree >= 0 && degree <= 14).toBe(true);
         expect(Number.isFinite(zoneSemitones(degree))).toBe(true);
         expect(at).toBeGreaterThanOrEqual(0);
@@ -219,6 +225,18 @@ describe("stab motif contract", () => {
         expect(vel).toBeGreaterThan(0);
         expect(vel).toBeLessThanOrEqual(1);
         prev = at;
+      }
+      const degs = motif.map((m) => m.degree);
+      if (z === 0 || z === 9) {
+        // Plex (0, 9): descending
+        expect(degs[0]).toBeGreaterThan(degs[degs.length - 1]);
+      } else if (z === 3 || z === 6) {
+        // Warp (3, 6): rises then turns back
+        expect(degs[2]).toBeGreaterThan(degs[0]);
+        expect(degs[3]).toBeLessThan(degs[2]);
+      } else {
+        // Torque: ascending
+        expect(degs[degs.length - 1]).toBeGreaterThan(degs[0]);
       }
     }
   });
@@ -253,6 +271,21 @@ describe("zone entry voices: dispatch", () => {
   });
 });
 
+describe("open hat: enters at the first transition", () => {
+  it("stays silent through the first phrase, then hits every offbeat eighth", () => {
+    expect(HAT_ENTRY_BARS).toBe(PHRASE_BEATS / 4);
+    const entry = HAT_ENTRY_BARS * 8;
+    for (let played = 0; played < entry; played += 3) {
+      for (let e = 0; e < LOOP_EIGHTHS; e += 5) expect(hatAt(played, e)).toBe(false);
+    }
+    for (const played of [entry, entry + 1, entry + 1001]) {
+      for (let e = 0; e < LOOP_EIGHTHS; e++) {
+        expect(hatAt(played, e)).toBe(stepKind(e) === "open-hat");
+      }
+    }
+  });
+});
+
 describe("snare: gated by the engine's running bar count, not the scene", () => {
   it("never plays before the entry bar count, then depends only on the position in the bar", () => {
     const entry = SNARE_ENTRY_BARS * 8; // eighths of music played since the engine started
@@ -265,6 +298,32 @@ describe("snare: gated by the engine's running bar count, not the scene", () => 
     for (const played of [entry, entry + 3, entry + 1001]) {
       for (let e = 0; e < LOOP_EIGHTHS; e++) expect(snareAt(played, e)).toBe(bar[e % 8]);
     }
+  });
+});
+
+describe("music bus swarm gate", () => {
+  it("pulls gain 0 -> 1 and low-pass cutoff exponentially across [0, 1]", () => {
+    const [c0, c1] = SCORE_SWARM_CUTOFF_HZ;
+    expect(c0).toBeGreaterThan(0);
+    expect(c1).toBeGreaterThan(c0);
+
+    const low = musicBusSwarm(0);
+    const mid = musicBusSwarm(0.5);
+    const high = musicBusSwarm(1);
+    expect(low).toEqual({ gain: 0, cutoffHz: c0 });
+    expect(high).toEqual({ gain: 1, cutoffHz: c1 });
+    expect(mid.gain).toBeGreaterThan(0);
+    expect(mid.gain).toBeLessThan(1);
+    // Exponential sweep: midpoint cutoff is the geometric mean
+    expect(mid.cutoffHz).toBeCloseTo(Math.sqrt(c0 * c1), 6);
+
+    // Clamps out-of-range signalGain
+    expect(musicBusSwarm(-0.5)).toEqual(low);
+    expect(musicBusSwarm(1.8)).toEqual(high);
+
+    // Rail flash (>= 2.0) during boot/shock keeps the gate shut; dive landing flash keeps it open
+    expect(musicBusSwarm(3.0, true)).toEqual(low);
+    expect(musicBusSwarm(3.0, false)).toEqual(high);
   });
 });
 

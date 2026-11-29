@@ -2,6 +2,8 @@
 
 import { hnoise } from "../core/anim";
 import { wrapPi } from "../core/bloom";
+import { ZONE_LORE } from "../core/model";
+import { segment } from "../core/text";
 import type {
   GraphEdgeOverlay,
   SceneFrame,
@@ -340,18 +342,30 @@ function currentZones(
   });
 }
 
+/** Active-zone lore line: Sarkonian mesh-tag, Munumese particle, and System Notes phrase. */
+export function activeZoneLore(zone: number): string {
+  const entry = ZONE_LORE[zone];
+  return `${entry.tag} ${entry.particle} ${segment(entry.epithet)}`;
+}
+
+/** Lore line shown on a reticle: active (double-bordered) zone only, in the lore insight stage. */
+export function reticleLore(zone: number, isDouble: boolean, insight: number): string | null {
+  return isDouble && insight >= 2 ? activeZoneLore(zone) : null;
+}
+
 function drawReticle(
   ctx: CanvasRenderingContext2D,
   h: number,
   item: ResolvedReticle,
   readouts: boolean,
+  insight: number,
 ): void {
   const { measurement: zm, anchor: a, glitch: g, reticle: ret } = item;
   const { cx, cy, halfBox: b } = ret;
   drawBox(ctx, h, cx - b, cy - b, cx + b, cy + b);
+  const gap = ret.double ? ACTIVE_GAP_PX / h : 0;
   if (ret.double) {
     // Active zone: second box a few pixels outside the first
-    const gap = ACTIVE_GAP_PX / h;
     drawBox(ctx, h, cx - b - gap, cy - b - gap, cx + b + gap, cy + b + gap);
   }
   if (ret.targetBracketHalf !== null) {
@@ -371,9 +385,12 @@ function drawReticle(
     );
   }
   if (!readouts) return;
-  const lx = a.diveTarget ? Math.max(0.015, cx - b) : cx - b;
-  const topY = a.diveTarget ? Math.max(0.024, cy - b - 0.006) : cy - b - 0.006;
-  const botY = a.diveTarget ? Math.min(0.985, cy + b + 0.02) : cy + b + 0.02;
+  const lore = reticleLore(a.zone, ret.double, insight);
+  const lx = a.diveTarget ? Math.max(0.015, cx - b - gap) : cx - b - gap;
+  const topY = a.diveTarget ? Math.max(0.024, cy - b - gap - 0.006) : cy - b - gap - 0.006;
+  const lineStep = T_READ + 0.006;
+  const maxBot = lore ? 0.985 - lineStep : 0.985;
+  const botY = a.diveTarget ? Math.min(maxBot, cy + b + gap + 0.02) : cy + b + gap + 0.02;
   drawText(
     ctx,
     h,
@@ -396,6 +413,19 @@ function drawReticle(
     "left",
     true,
   );
+  if (lore) {
+    drawText(
+      ctx,
+      h,
+      lore,
+      lx,
+      botY + lineStep,
+      T_LABEL,
+      1,
+      "left",
+      true,
+    );
+  }
 }
 
 export function renderOverlay(
@@ -436,7 +466,7 @@ export function renderOverlay(
         frame.signalGain,
         false,
       )) {
-        drawReticle(ctx, h, item, false);
+        drawReticle(ctx, h, item, false, frame.insight);
         observed.push(item.anchor);
       }
     }
@@ -474,7 +504,7 @@ export function renderOverlay(
       k,
       frame.signalGain,
     )) {
-      drawReticle(ctx, h, item, true);
+      drawReticle(ctx, h, item, true, frame.insight);
       observed.push(item.anchor);
     }
 
