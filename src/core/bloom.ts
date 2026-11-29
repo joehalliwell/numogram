@@ -106,10 +106,6 @@ import {
   KICK_PUMP_DECAY,
   KICK_PUMP_DIP,
   envOf,
-  BANG_BEATS,
-  BANG_EXPAND_FROM,
-  BANG_KICK,
-  BANG_KICK_BEATS,
   SNOW_CRISIS_DARK,
   SNOW_GROUND,
   DEATH_DARK_BEATS,
@@ -349,12 +345,12 @@ export function climaxGain(
   seed = 0,
   stutter = false,
   whiteFlash = false,
-  stabilizeEndBeats = 2.0, // full intensity on Bar 1 Beat 3 (~0.54s ramp); longer after a big bang
 ): number {
   if (g > 0.0) {
     return 1.78 + 0.2 * Math.pow(Math.min(1.0, g), 1.3);
   }
   const oneFrameBeats = LOOP_BEATS / (LOOP_SECONDS * 30); // exact 1 frame at 30 Hz (0.07778 beats)
+  const stabilizeEndBeats = 2.0; // full intensity on Bar 1 Beat 3 (~0.54s ramp)
   if (allowRecovery && beatsSinceLand < stabilizeEndBeats) {
     if (whiteFlash && beatsSinceLand < oneFrameBeats) return 3.0; // optional 1 solid white frame on Beat 1
     // No dip: carry the dive's overdrive straight through the landing and ease it back to normal
@@ -1188,7 +1184,7 @@ export class BloomScene implements Scene {
     return ZONE_STAGE_ANGLES[this.worldZoneOfSeg(((seg % n) + n) % n)];
   }
 
-  /** Whether segment `seg`'s exit is straight: no dive, no spin; the world dies and the next bangs. */
+  /** Whether segment `seg`'s exit is straight: no dive, no spin; the world dies, then cuts to the next. */
   private straightExit(seg: number): boolean {
     const n = SEG_BEATS.length;
     return envOf(this.worldZoneOfSeg(((seg % n) + n) % n)).straight === true;
@@ -1477,7 +1473,7 @@ export class BloomScene implements Scene {
     const expand =
       allowBounce && g <= 0.0 && beatsSinceLand < EXPAND_BEATS
         ? Math.exp(
-            Math.log(EXPAND_FROM + (BANG_EXPAND_FROM - EXPAND_FROM) * this.bangOf(seg)) *
+            Math.log(EXPAND_FROM) *
               (1.0 - ramp(beatsSinceLand, EXPAND_START, EXPAND_BEATS)),
           )
         : 1.0;
@@ -1522,12 +1518,6 @@ export class BloomScene implements Scene {
       sceneZoom,
       zoomPivot: [cx + panOffX, cy + panOffY],
     };
-  }
-
-  /** How much segment `seg`'s landing is a big bang: the snow of the world it lands out of. */
-  protected bangOf(seg: number): number {
-    const n = SEG_BEATS.length;
-    return envOf(this.worldZoneOfSeg((seg + n - 1) % n)).regime.snow;
   }
 
   /** The world's camera closeness (regime.close) at phase t, steered zones included. */
@@ -1650,8 +1640,6 @@ export class BloomScene implements Scene {
     const crossingProg = rawProg * rawProg * (3 - 2 * rawProg);
     const stage = this.stagePose(seg, g);
     const allowBounce = !(coldBoot && loopCount === 0 && seg === 0);
-    // A landing out of a snow world is a big bang (weighted by that world's snow)
-    const bang = allowBounce && g <= 0.0 ? this.bangOf(seg) : 0.0;
     const insight = this.insightStages[seg] ?? 2;
     // Independent camera transform: post-swarm cam keeps scale = 1.0 (constant particle size!),
     // while sceneZoom magnifies the chamber-space geometry around zoomPivot (higher real resolution on zoom-in!).
@@ -2430,17 +2418,12 @@ export class BloomScene implements Scene {
     const pump = this.gainFlicker
       ? kickPump(globalBeats, t * LOOP_BEATS, worldZ, regime.pump)
       : 1.0;
-    const beatKick =
+    const kickImp =
       this.gainFlicker && !inBoot && g <= 0.0
         ? kickImpulse(globalBeats, t * LOOP_BEATS, worldZ, regime.pump)
         : 0.0;
-    // The big bang throws the swarm outward as it lands, flicker or not
-    const sinceLand = u * SEG_BEATS[seg];
-    const bangKick =
-      bang > 0 && sinceLand < BANG_KICK_BEATS ? bang * BANG_KICK * (1 - sinceLand / BANG_KICK_BEATS) : 0.0;
-    const kickImp = Math.max(beatKick, bangKick);
     // A straight exit fades to black over DEATH_FADE_BEATS, then holds pure black for DEATH_DARK_BEATS
-    // up to the cut (the landing out of it is the bang); its overdrive is capped at 1 meanwhile
+    // up to the cut; its overdrive is capped at 1 meanwhile
     const beatsToCut = (SEG_BOUNDS[seg + 1] - frac(t)) * LOOP_BEATS;
     const deathX = Math.min(1, Math.max(0, (beatsToCut - DEATH_DARK_BEATS) / DEATH_FADE_BEATS));
     const death = this.straightExit(seg) ? deathX * deathX * (3 - 2 * deathX) : 1;
@@ -2452,7 +2435,6 @@ export class BloomScene implements Scene {
       this.seed + seg * 131,
       false,
       this.whiteFlash,
-      2.0 + (BANG_BEATS - 2.0) * bang,
     );
     // Photosensitivity: the kick pump never pushes steady frames across the 2.0 white rail;
     // only explicit rail flashes (climaxG >= 3.0 when whiteFlash is on) hit white.

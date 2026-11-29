@@ -67,7 +67,7 @@ crisp analysis superimposed.** Two layers, never confused:
   display to dark flakes on a `SNOW_GROUND` grey (`SNOW_INK`: higher = darker). Only zone 0, the
   Plex's void, has it. Unlike the rest of the material it changes only after a landing (in within
   `SNOW_RELEASE_BEATS`), so no light leaks in during a dive; out of zone 0's cut it is gone at once,
-  so the bang (and its `FLASH` frame) lands fully lit.
+  so the next world (and its `FLASH` frame) lands fully lit.
 - **Blind worlds.** A zone can blind the analysis to parts of the lore (`ZoneEnv.blind`: `gates`,
   `rites`, or `analysis`: everything but its own current and its own reticle, not even the next
   zone's active reticle; the HUD stays): zone 0, flatline and loss of signal, sees nothing but the way out (`frame.sees`).
@@ -75,13 +75,12 @@ crisp analysis superimposed.** Two layers, never confused:
   wins); `regime.close` (scene zoom multiplier) presses the camera in and its crown is compact.
   A `straight` zone's exit does not dive: no wormhole, no twist, no spin. Through the dive beat the
   world freezes at launch (`descent().die`) while its coil and focus pull ease to a stop; it fades to
-  black over `DEATH_FADE_BEATS` and stays pure black for `DEATH_DARK_BEATS` before the cut, and it keeps its material to the cut; the next world lands out of the black as the big bang. The roll rides that dive's calm variant (no `ROLL_DIVE_TORQUE`), rejoining the
+  black over `DEATH_FADE_BEATS` and stays pure black for `DEATH_DARK_BEATS` before the cut, and it keeps its material to the cut; the next world lands out of the black. The roll rides that dive's calm variant (no `ROLL_DIVE_TORQUE`), rejoining the
   normal roll at the next launch.
-- **Darkness, then a big bang.** In a snow world the ground darkens into the crisis
-  (`SNOW_CRISIS_DARK`; the overdrive never brightens it, blackout still does), and the landing out of
-  it bangs, weighted by that world's snow: the overdrive releases over `BANG_BEATS`, the swarm is
-  thrown out (`BANG_KICK` over `BANG_KICK_BEATS`, flicker or not) and the diagram bursts from
-  `BANG_EXPAND_FROM`. Under the white rail unless `FLASH` is on.
+- **Darkness.** In a snow world the ground darkens into the crisis (`SNOW_CRISIS_DARK`; the overdrive
+  never brightens it, blackout still does). The landing out of it smashes (`SMASH_*`, a ride/crash
+  cymbal, weighted by that world's snow). A visual big bang (radial burst, tiny unfurl) was tried and
+  looked worse than the ordinary landing.
 - Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the
   true positions. `Tab` → `QUANTUM` (or `?quantum=0`) draws the swarm classically.
 

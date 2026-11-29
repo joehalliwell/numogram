@@ -3,7 +3,7 @@ import { BloomScene } from "../src/core/bloom";
 import { Itinerary } from "../src/core/itinerary";
 import { regimeAt } from "../src/core/regime";
 import { envOf } from "../src/config";
-import { BANG_BEATS, BANG_EXPAND_FROM, EXPAND_FROM, SNOW_RELEASE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BEATS, SEG_BOUNDS, SNOW_CRISIS_DARK, SNOW_GROUND } from "../src/config";
+import { SNOW_RELEASE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BEATS, SEG_BOUNDS, SNOW_CRISIS_DARK, SNOW_GROUND } from "../src/config";
 import display from "../src/gpu/shaders/swarm_display.wgsl?raw";
 import engine from "../src/gpu/swarmEngine.ts?raw";
 import exporter from "../src/export/exporter.ts?raw";
@@ -44,38 +44,8 @@ describe.skipIf(SNOW === undefined)("a snow world darkens into its crisis", () =
   });
 });
 
-describe.skipIf(SNOW === undefined)("leaving a snow world is a big bang", () => {
-  it("the landing out of darkness releases its overdrive over BANG_BEATS", () => {
-    const bang = viaSnow();
-    expect(at(bang, 2, 0.5 * BANG_BEATS).signalGain).toBeGreaterThan(1.0);
-    expect(at(bang, 2, BANG_BEATS + 0.1).signalGain).toBeCloseTo(1.0, 9);
-  });
-
-  it("throws the swarm outward even with FLICKER off, only on the bang landing", () => {
-    const bang = viaSnow();
-    const plain = new BloomScene(0);
-    expect(at(bang, 2, 0.05).kickImpulse).toBeGreaterThan(0);
-    expect(at(plain, 2, 0.05).kickImpulse).toBe(0);
-  });
-
-  it("a bang bursts the diagram from BANG_EXPAND_FROM instead of EXPAND_FROM", () => {
-    class Bang extends BloomScene {
-      protected override bangOf(): number {
-        return 1;
-      }
-    }
-    class NoBang extends BloomScene {
-      protected override bangOf(): number {
-        return 0;
-      }
-    }
-    const k = Math.round(SEG_BOUNDS[2] * LOOP_FRAMES) + 1;
-    const zb = new Bang(0)["zoomStageAt"](k / LOOP_FRAMES, k).sceneZoom as number;
-    const zp = new NoBang(0)["zoomStageAt"](k / LOOP_FRAMES, k).sceneZoom as number;
-    expect(zb / zp).toBeCloseTo(BANG_EXPAND_FROM / EXPAND_FROM, 9);
-  });
-
-  it("photosensitivity: with FLASH off the bang never reaches the white rail", () => {
+describe.skipIf(SNOW === undefined)("leaving a snow world", () => {
+  it("photosensitivity: with FLASH off the landing out of it never reaches the white rail", () => {
     const scene = viaSnow(false);
     for (let k = 0; k < LOOP_FRAMES; k++) {
       expect(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).signalGain).toBeLessThan(2.0);

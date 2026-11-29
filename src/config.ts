@@ -231,11 +231,6 @@ export const SNOW_CRISIS_DARK = 0.85; // fraction of the snow ground lost at ful
 // ── Death: a straight exit (no dive) fades to black, holds it, then cuts to the next world ──────
 export const DEATH_FADE_BEATS = 2; // how long the world takes to fade to black (beats)...
 export const DEATH_DARK_BEATS = 2; // ...then how long it stays pure black before the cut (beats): longer = more lost
-// ── Big bang: a landing out of a snow world (weighted by its snow) ────────────────────────────
-export const BANG_BEATS = 6; // overdrive release after a bang landing (beats; a normal landing eases back faster)
-export const BANG_EXPAND_FROM = 0.12; // diagram scale a bang bursts from (EXPAND_FROM for a normal landing)
-export const BANG_KICK = 1.0; // swarm burst impulse at the bang (0..1, as the kick impulse)...
-export const BANG_KICK_BEATS = 0.5; // ...decaying to zero over this long after landing
 
 // ── Swarm ────────────────────────────────────────────────────────────────────────────────────
 export const VISIBLE = 0.02; // priority below which a cell is empty (mirrored in WGSL)
@@ -374,7 +369,7 @@ export const BIG_VERB_LOW_CUT_HZ = 110; // ...and the high-pass on its return (k
 
 // ── Audio landing ker-chunk (giant machinery dragging the new world into place) ──────────────
 export const KERCHUNK_LEVEL = 0.6; // overall peak gain
-// ── Smash: a ride/crash cymbal on a landing out of a snow world (the bang), scaled by its snow ──
+// ── Smash: a ride/crash cymbal on a landing out of a snow world, scaled by its snow ──────────
 export const SMASH_LEVEL = 0.3; // peak gain
 export const SMASH_SECONDS = 3.5; // ring-out to silence (s): longer = a ride's wash, shorter = a crash
 export const SMASH_PITCH = 0.85; // metal cluster pitch as a multiple of the hi-hat's: lower = bigger cymbal
