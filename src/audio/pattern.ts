@@ -9,8 +9,11 @@ import {
   LOOP_BEATS,
   PHRASE_BEATS,
   SEG_BEATS,
+  SEGMENTS,
 } from "../config";
+import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
+import type { Acoustic } from "../core/types";
 
 export const DRONE_HZ = 440 * 2 ** (DRONE_SEMITONES / 12);
 
@@ -78,6 +81,35 @@ export function worldZone(beat: number): number {
 /** Drone pitch: the world's zone as a pitch class in the drone octave; it retunes only on landings. */
 export function droneHz(beat: number): number {
   return DRONE_HZ * 2 ** (MINOR_PENTATONIC[worldZone(beat) % 5] / 12);
+}
+
+/** The acoustic of the world playing at this beat (from its SEGMENTS entry). */
+export function worldAcoustic(beat: number): Acoustic {
+  return SEGMENTS[segAt(beat).seg].acoustic;
+}
+
+/**
+ * Synthetic stereo room: decorrelated `hnoise` under an exponential decay to -60 dB at `seconds`,
+ * through a one-pole lowpass whose pole is `damp` (higher = darker tail).
+ */
+export function impulseResponse(
+  seconds: number,
+  damp: number,
+  sampleRate: number,
+  seed: number,
+): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
+  const n = Math.round(seconds * sampleRate);
+  const k = Math.log(1000) / n; // amplitude -60 dB at the end
+  const out: [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] = [new Float32Array(n), new Float32Array(n)];
+  for (let ch = 0; ch < 2; ch++) {
+    let y = 0;
+    for (let i = 0; i < n; i++) {
+      const x = (hnoise(seed, ch, i) * 2 - 1) * Math.exp(-k * i);
+      y = (1 - damp) * x + damp * y;
+      out[ch][i] = y;
+    }
+  }
+  return out;
 }
 
 /**

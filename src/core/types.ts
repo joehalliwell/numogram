@@ -167,6 +167,27 @@ export interface Segment {
   readonly regime: Regime;
   /** What the analysis has worked out: 0 detect, 1 + topology, 2 + lore. */
   readonly insight: 0 | 1 | 2;
+  /** How the world sounds: its room, echo and air (switched on the landing cut). */
+  readonly acoustic: Acoustic;
+}
+
+/** A world's acoustic space. */
+export interface Acoustic {
+  /** Reverb decay to -60 dB (s). */
+  readonly roomSeconds: number;
+  /** Reverb tail damping in [0, 1): higher = darker. */
+  readonly roomDamp: number;
+  /** Reverb send level. */
+  readonly roomMix: number;
+  /** Dub echo time (beats; whole sixteenths). */
+  readonly echoBeats: number;
+  /** Echo regeneration in [0, 1): higher = longer tail. */
+  readonly echoFeedback: number;
+  /** Lowpass inside the echo loop: each repeat darker. */
+  readonly echoToneHz: number;
+  /** The world's air band: highpass floor and lowpass ceiling on the whole mix. */
+  readonly lowCutHz: number;
+  readonly highCutHz: number;
 }
 
 export interface SceneFrame {

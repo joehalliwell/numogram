@@ -11,7 +11,9 @@ import {
   droneDrive,
   droneHz,
   duckGain,
+  impulseResponse,
   stepEvent,
+  worldAcoustic,
   worldZone,
   zoneSemitones,
 } from "../src/audio/pattern";
@@ -27,6 +29,7 @@ import {
   DIVE_BEATS,
   INTRO_BEATS,
   SEG_BEATS,
+  SEGMENTS,
   DEFAULTS,
 } from "../src/config";
 
@@ -210,5 +213,49 @@ describe("zones in G minor pentatonic: two octaves, one degree per zone", () => 
         expect(droneHz(b)).toBe(droneHz(segStarts[i]));
       }
     }
+  });
+});
+
+describe("each world has its own acoustic, switched on the landing cut", () => {
+  it("takes the acoustic from the world's SEGMENTS entry and holds it until the next landing", () => {
+    for (let i = 0; i < SEG_BEATS.length; i++) {
+      for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.5) {
+        expect(worldAcoustic(b)).toBe(SEGMENTS[i].acoustic);
+      }
+    }
+    expect(worldAcoustic(LOOP_BEATS)).toBe(worldAcoustic(0));
+  });
+
+  it("makes every world sound different and keeps each one stable and on the grid", () => {
+    const keys = SEGMENTS.map((s) => JSON.stringify(s.acoustic));
+    expect(new Set(keys).size).toBe(SEGMENTS.length);
+    for (const { acoustic: a } of SEGMENTS) {
+      expect(a.echoFeedback).toBeGreaterThanOrEqual(0);
+      expect(a.echoFeedback).toBeLessThan(1);
+      expect(Number.isInteger(a.echoBeats * 4)).toBe(true); // whole sixteenths
+      expect(a.lowCutHz).toBeLessThan(a.highCutHz);
+      expect(a.roomSeconds).toBeGreaterThan(0);
+      expect(a.roomDamp).toBeGreaterThanOrEqual(0);
+      expect(a.roomDamp).toBeLessThan(1);
+    }
+  });
+
+  it("builds a deterministic, decaying, darker-with-damping stereo impulse response", () => {
+    const sr = 8000;
+    const ir = impulseResponse(1.5, 0.3, sr, 1);
+    expect(ir).toHaveLength(2);
+    expect(ir[0].length).toBe(Math.round(1.5 * sr));
+    expect(impulseResponse(1.5, 0.3, sr, 1)[1]).toEqual(ir[1]);
+    expect(ir[0]).not.toEqual(ir[1]); // decorrelated channels
+    const energy = (x: Float32Array, a: number, b: number) =>
+      x.slice(a, b).reduce((s, v) => s + v * v, 0) / (b - a);
+    const n = ir[0].length;
+    expect(energy(ir[0], n - n / 10, n)).toBeLessThan(energy(ir[0], 0, n / 10) * 1e-4);
+    // More damping -> less high-frequency energy relative to total (darker)
+    const hfRatio = (x: Float32Array) =>
+      x.reduce((s, v, i) => (i ? s + (v - x[i - 1]) ** 2 : s), 0) / x.reduce((s, v) => s + v * v, 0);
+    expect(hfRatio(impulseResponse(1.5, 0.8, sr, 1)[0])).toBeLessThan(
+      hfRatio(impulseResponse(1.5, 0.0, sr, 1)[0]),
+    );
   });
 });

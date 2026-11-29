@@ -22,14 +22,27 @@ export const BOOT_SECONDS = 4.5; // length of the cold-boot / shock re-lock enve
 // (radians); regime: its material (whorl: flight curl multiplier, sign = handedness; speed: flight
 // stride multiplier; pull: Bars 2-7 crisis suction multiplier, <= 1 as TRACK_R is the ceiling;
 // spread: crisis branch length); insight: what the analysis has worked out (0 = detect, 1 = + topology
-// with one wrong chord, 2 = + lore; used when insight is staged, see DEFAULTS.insightFull).
+// with one wrong chord, 2 = + lore; used when insight is staged, see DEFAULTS.insightFull);
+// acoustic: how the world sounds (see `Acoustic`), switched on the landing cut.
 export const SEGMENTS: readonly Segment[] = [
-  // -> 7: viscous, heavy curl
-  { beats: PHRASE_BEATS + INTRO_BEATS, stageAngle: 0.0, insight: 0, regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 } },
-  // -> 5: counter-handed, frantic, tight crown
-  { beats: PHRASE_BEATS, stageAngle: 2.72, insight: 1, regime: { whorl: -1.7, speed: 1.9, pull: 0.6, spread: 0.75 } },
-  // -> 1: near-ballistic, slow, sprawling crown
-  { beats: PHRASE_BEATS, stageAngle: -0.4, insight: 2, regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.3 } },
+  // -> 7: viscous, heavy curl; a damp, dark, low-ceilinged chamber with a thick dub tail
+  {
+    beats: PHRASE_BEATS + INTRO_BEATS, stageAngle: 0.0, insight: 0,
+    regime: { whorl: 1.25, speed: 0.8, pull: 1.0, spread: 1.0 },
+    acoustic: { roomSeconds: 2.2, roomDamp: 0.75, roomMix: 0.22, echoBeats: 0.75, echoFeedback: 0.55, echoToneHz: 1100, lowCutHz: 25, highCutHz: 6500 },
+  },
+  // -> 5: counter-handed, frantic, tight crown; a small bright box, thin floor, quick slapback
+  {
+    beats: PHRASE_BEATS, stageAngle: 2.72, insight: 1,
+    regime: { whorl: -1.7, speed: 1.9, pull: 0.6, spread: 0.75 },
+    acoustic: { roomSeconds: 0.6, roomDamp: 0.15, roomMix: 0.14, echoBeats: 0.25, echoFeedback: 0.35, echoToneHz: 3600, lowCutHz: 70, highCutHz: 17000 },
+  },
+  // -> 1: near-ballistic, slow, sprawling crown; a vast open hall, long wide echo
+  {
+    beats: PHRASE_BEATS, stageAngle: -0.4, insight: 2,
+    regime: { whorl: 0.2, speed: 0.45, pull: 1.0, spread: 1.3 },
+    acoustic: { roomSeconds: 5.0, roomDamp: 0.45, roomMix: 0.3, echoBeats: 1.5, echoFeedback: 0.62, echoToneHz: 1800, lowCutHz: 20, highCutHz: 11000 },
+  },
 ];
 // Derived from SEGMENTS (never edit these directly)
 export const SEG_BEATS: readonly number[] = SEGMENTS.map((s) => s.beats);
@@ -166,9 +179,9 @@ export const STAB_SEMITONES = -14; // Zone 0's stab pitch, semitones from A4 (sa
 export const STAB_LEVEL = 0.22; // stab peak gain
 export const STAB_DECAY = 0.32; // stab amplitude and filter decay (s)
 export const STAB_CUTOFF_HZ = [380, 3200] as const; // stab lowpass after the pluck and at the hit
-export const STAB_ECHO_BEATS = 0.75; // dub echo time (beats)
-export const STAB_ECHO_FEEDBACK = 0.48; // echo regeneration: higher = longer tail (< 1)
-export const STAB_ECHO_TONE_HZ = 1600; // lowpass inside the echo loop: each repeat darker
+export const STAB_ECHO_SEND = 1.0; // how much of the stab goes into the world's dub echo
+export const HAT_ECHO_SEND = 0.12; // ...and of the open hat (so the slapback world chatters)
+export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35 } as const; // per-voice room sends, scaled by the world's roomMix
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {

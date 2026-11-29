@@ -18,14 +18,39 @@ import {
   LOOP_SECONDS,
   STAB_CUTOFF_HZ,
   STAB_DECAY,
-  STAB_ECHO_BEATS,
-  STAB_ECHO_FEEDBACK,
-  STAB_ECHO_TONE_HZ,
+  HAT_ECHO_SEND,
+  ROOM_SENDS,
+  SEGMENTS,
+  STAB_ECHO_SEND,
   STAB_LEVEL,
   STAB_SEMITONES,
 } from "../config";
 import { hnoise } from "../core/anim";
-import { DRONE_HZ, droneDrive, droneHz, stepEvent, zoneSemitones } from "./pattern";
+import {
+  DRONE_HZ,
+  droneDrive,
+  droneHz,
+  impulseResponse,
+  stepEvent,
+  worldAcoustic,
+  zoneSemitones,
+} from "./pattern";
+
+type Voice = keyof typeof ROOM_SENDS;
+
+/** The world's acoustic space: dry bus through the air band, a room per world, one dub echo. */
+interface Space {
+  mixIn: GainNode;
+  airLow: BiquadFilterNode;
+  airHigh: BiquadFilterNode;
+  roomSend: Record<Voice, GainNode>;
+  worldRooms: GainNode[];
+  echoIn: GainNode;
+  echoSend: Partial<Record<Voice, GainNode>>;
+  echoDelay: DelayNode;
+  echoTone: BiquadFilterNode;
+  echoFb: GainNode;
+}
 
 export { stepKind, type StepKind } from "./pattern";
 
@@ -62,7 +87,7 @@ export class TechnoEngine {
   private droneLevel: GainNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
   private droneOscs: OscillatorNode[] = [];
-  private stabIn: GainNode | null = null;
+  private space: Space | null = null;
   private lastActiveZone: number | null = null;
   private timerId: number | null = null;
 
@@ -116,13 +141,14 @@ export class TechnoEngine {
     this.driveNode = drive;
     this.masterGain = master;
     this.noiseBuf = nBuf;
-    this.buildDrone(ctx, filter);
-    this.buildStabBus(ctx, filter);
+    this.space = this.buildSpace(ctx, filter);
+    this.buildDrone(ctx);
+    this.applyAcoustic(ctx.currentTime, 0);
     return ctx;
   }
 
   /** Detuned saw stack -> stereo chorus -> resonant lowpass -> kick duck -> phrase level. */
-  private buildDrone(ctx: AudioContext, out: AudioNode): void {
+  private buildDrone(ctx: AudioContext): void {
     const stack = ctx.createGain();
     stack.gain.value = 1 / 3;
     for (const cents of [-DRONE_DETUNE_CENTS, 0, DRONE_DETUNE_CENTS]) {
@@ -163,30 +189,93 @@ export class TechnoEngine {
     lp.frequency.value = rest.cutoff;
     lp.connect(duck);
     duck.connect(level);
-    level.connect(out);
+    this.route(level, "drone");
 
     this.droneFilter = lp;
     this.droneDuck = duck;
     this.droneLevel = level;
   }
 
-  /** Stab input -> dry + dub echo (feedback delay with a darkening lowpass in the loop). */
-  private buildStabBus(ctx: AudioContext, out: AudioNode): void {
-    const input = ctx.createGain();
-    input.connect(out);
-    const delay = ctx.createDelay(2);
-    delay.delayTime.value = STAB_ECHO_BEATS * BEAT_SECONDS;
-    const tone = ctx.createBiquadFilter();
-    tone.type = "lowpass";
-    tone.frequency.value = STAB_ECHO_TONE_HZ;
-    const fb = ctx.createGain();
-    fb.gain.value = STAB_ECHO_FEEDBACK;
-    input.connect(delay);
-    delay.connect(tone);
-    tone.connect(fb);
-    fb.connect(delay);
-    tone.connect(out);
-    this.stabIn = input;
+  /**
+   * Voices -> dry bus -> air band (highpass floor, lowpass ceiling) -> out. Per-voice sends feed a
+   * convolver room per world (only the current world's is fed, so the last one rings out) and one
+   * dub echo (feedback delay, darkening lowpass in the loop). The echo and rooms return to the dry bus.
+   */
+  private buildSpace(ctx: AudioContext, out: AudioNode): Space {
+    const mixIn = ctx.createGain();
+    const airLow = ctx.createBiquadFilter();
+    airLow.type = "highpass";
+    const airHigh = ctx.createBiquadFilter();
+    airHigh.type = "lowpass";
+    mixIn.connect(airLow);
+    airLow.connect(airHigh);
+    airHigh.connect(out);
+
+    const roomBus = ctx.createGain();
+    const roomSend = Object.fromEntries(
+      (Object.keys(ROOM_SENDS) as Voice[]).map((v) => {
+        const g = ctx.createGain();
+        g.gain.value = ROOM_SENDS[v];
+        g.connect(roomBus);
+        return [v, g];
+      }),
+    ) as Record<Voice, GainNode>;
+    const worldRooms = SEGMENTS.map(({ acoustic: a }, i) => {
+      const ir = impulseResponse(a.roomSeconds, a.roomDamp, ctx.sampleRate, 0x900d + i);
+      const buf = ctx.createBuffer(2, ir[0].length, ctx.sampleRate);
+      buf.copyToChannel(ir[0], 0);
+      buf.copyToChannel(ir[1], 1);
+      const conv = ctx.createConvolver();
+      conv.buffer = buf;
+      const send = ctx.createGain();
+      send.gain.value = 0;
+      roomBus.connect(send);
+      send.connect(conv);
+      conv.connect(mixIn);
+      return send;
+    });
+
+    const echoIn = ctx.createGain();
+    const echoDelay = ctx.createDelay(4);
+    const echoTone = ctx.createBiquadFilter();
+    echoTone.type = "lowpass";
+    const echoFb = ctx.createGain();
+    echoIn.connect(echoDelay);
+    echoDelay.connect(echoTone);
+    echoTone.connect(echoFb);
+    echoFb.connect(echoDelay);
+    echoTone.connect(mixIn);
+    const echoSend: Partial<Record<Voice, GainNode>> = {};
+    for (const [v, level] of [["stab", STAB_ECHO_SEND], ["hat", HAT_ECHO_SEND]] as const) {
+      const g = ctx.createGain();
+      g.gain.value = level;
+      g.connect(echoIn);
+      echoSend[v] = g;
+    }
+    return { mixIn, airLow, airHigh, roomSend, worldRooms, echoIn, echoSend, echoDelay, echoTone, echoFb };
+  }
+
+  /** Connect a voice's output: dry, plus its room and echo sends. */
+  private route(node: AudioNode, voice: Voice): void {
+    if (!this.space) return;
+    node.connect(this.space.mixIn);
+    node.connect(this.space.roomSend[voice]);
+    const echo = this.space.echoSend[voice];
+    if (echo) node.connect(echo);
+  }
+
+  /** Switch to the acoustic of the world playing at `beat`, at `time` (a cut, like the drone's). */
+  private applyAcoustic(time: number, beat: number): void {
+    if (!this.space) return;
+    const sp = this.space;
+    const a = worldAcoustic(beat);
+    const world = SEGMENTS.findIndex((s) => s.acoustic === a);
+    sp.worldRooms.forEach((g, i) => g.gain.setValueAtTime(i === world ? a.roomMix : 0, time));
+    sp.echoDelay.delayTime.setValueAtTime(a.echoBeats * BEAT_SECONDS, time);
+    sp.echoFb.gain.setValueAtTime(a.echoFeedback, time);
+    sp.echoTone.frequency.setValueAtTime(a.echoToneHz, time);
+    sp.airLow.frequency.setValueAtTime(a.lowCutHz, time);
+    sp.airHigh.frequency.setValueAtTime(a.highCutHz, time);
   }
 
   /** Re-anchor the drone's phrase automation at the current loop position (after a resync). */
@@ -203,6 +292,7 @@ export class TechnoEngine {
       o.frequency.cancelScheduledValues(now);
       o.frequency.setValueAtTime(hz, now);
     }
+    this.applyAcoustic(now, loopSec / BEAT_SECONDS);
     this.droneDuck?.gain.cancelScheduledValues(now);
     this.droneDuck?.gain.setValueAtTime(1, now);
   }
@@ -331,6 +421,7 @@ export class TechnoEngine {
         this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
+      if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
       this.nextStepTime += EIGHTH_SECONDS;
       this.stepIdx = (this.stepIdx + 1) % totalEighths;
     }
@@ -365,7 +456,7 @@ export class TechnoEngine {
 
   /** The active zone's note: a plucked saw pair with a sub, into the dub echo. */
   private triggerStab(time: number, zone: number): void {
-    if (!this.ctx || !this.stabIn) return;
+    if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
     const hz = 440 * 2 ** ((STAB_SEMITONES + zoneSemitones(zone)) / 12);
     const lp = ctx.createBiquadFilter();
@@ -392,7 +483,7 @@ export class TechnoEngine {
       o.stop(time + STAB_DECAY + 0.02);
     }
     lp.connect(env);
-    env.connect(this.stabIn);
+    this.route(env, "stab");
   }
 
   private triggerKick(time: number, accent = false): void {
@@ -414,7 +505,7 @@ export class TechnoEngine {
     gain.gain.exponentialRampToValueAtTime(0.0008, time + 0.28);
 
     osc.connect(gain);
-    gain.connect(this.masterFilter);
+    this.route(gain, "kick");
     osc.start(time);
     osc.stop(time + 0.3);
 
@@ -428,7 +519,7 @@ export class TechnoEngine {
     clickGain.gain.exponentialRampToValueAtTime(0.001, time + 0.017);
 
     click.connect(clickGain);
-    clickGain.connect(this.masterFilter);
+    this.route(clickGain, "kick");
     click.start(time);
     click.stop(time + 0.02);
   }
@@ -480,7 +571,7 @@ export class TechnoEngine {
     noiseGain.connect(hp);
     hp.connect(bp);
     bp.connect(env);
-    env.connect(this.masterFilter);
+    this.route(env, "hat");
 
     noise.start(time);
     noise.stop(time + decay + 0.02);
