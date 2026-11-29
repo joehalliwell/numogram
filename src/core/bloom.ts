@@ -1780,7 +1780,7 @@ export class BloomScene implements Scene {
       if (depth === 0 && detail > 0 && insight >= 2) {
         // Region names, at each region's zone centroid (Warp and Plex nudged outward from the centre)
         const [ccx, ccy] = this.lay.centre;
-        for (const rg of ["WARP", "PLEX", "TIME-CIRCUIT"] as const satisfies readonly Region[]) {
+        for (const rg of ["WARP", "PLEX", "TORQUE"] as const satisfies readonly Region[]) {
           const zs = ZONES.filter((z) => region(z) === rg);
           let rx = zs.reduce((acc, z) => acc + this.lay.pos[z][0], 0) / zs.length;
           let ry = zs.reduce((acc, z) => acc + this.lay.pos[z][1], 0) / zs.length;

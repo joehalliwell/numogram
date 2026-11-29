@@ -50,13 +50,13 @@ export function currentCycle(start: number): number[] {
   return seen;
 }
 
-export type Region = "PLEX" | "WARP" | "TIME-CIRCUIT";
+export type Region = "PLEX" | "WARP" | "TORQUE"; // "Torque-region": the six zones of the Time-Circuit
 
 export function region(zone: number): Region {
   const [a, b] = syzygy(zone);
   if (a === 9 && b === 0) return "PLEX";
   if (a === 6 && b === 3) return "WARP";
-  return "TIME-CIRCUIT";
+  return "TORQUE";
 }
 
 export const GATES: readonly number[] = ZONES.map((n) =>
@@ -115,8 +115,8 @@ export const DEMONS: readonly Demon[] = (() => {
     for (let b = 0; b < a; b++) {
       const mesh = meshNumber(a, b);
       const name = PANDEMONIUM[mesh];
-      const tcA = region(a) === "TIME-CIRCUIT";
-      const tcB = region(b) === "TIME-CIRCUIT";
+      const tcA = region(a) === "TORQUE";
+      const tcB = region(b) === "TORQUE";
       const padded = String(mesh).padStart(2, "0");
       list.push({
         pair: [a, b],
