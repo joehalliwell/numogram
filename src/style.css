@@ -226,6 +226,10 @@ body,
   gap: 28px;
 }
 
+.start-title .start-label {
+  display: block;
+}
+
 .start-play {
   width: 72px;
   height: 72px;

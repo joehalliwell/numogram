@@ -117,8 +117,8 @@ export class StartDialogController {
   }
 }
 
-function renderHersheyLabel(text: string): string {
-  const { d, width, height } = hersheySvg(text, LABEL_PX);
+function renderHersheyLabel(text: string, px = LABEL_PX): string {
+  const { d, width, height } = hersheySvg(text, px);
   const w = width.toFixed(2);
   const h = height.toFixed(2);
   return (
@@ -142,6 +142,8 @@ function renderCheckbox(id: string, text: string, checked: boolean): string {
   );
 }
 
+const TITLE = "ccru // numogram";
+
 export class StartDialog {
   private readonly root: HTMLDivElement;
   private readonly controller: StartDialogController;
@@ -157,9 +159,10 @@ export class StartDialog {
     root.id = "start-dialog";
     root.setAttribute("role", "dialog");
     root.setAttribute("aria-modal", "true");
-    root.setAttribute("aria-label", "numogram");
+    root.setAttribute("aria-label", TITLE);
     root.innerHTML =
       `<form class="start-box">` +
+      `<div class="start-title">${renderHersheyLabel(TITLE, LABEL_PX * 1.5)}</div>` +
       `<button type="submit" class="start-play" aria-label="play">` +
       `<svg class="start-play-icon" viewBox="0 0 ${PLAY_VIEWBOX} ${PLAY_VIEWBOX}" width="${PLAY_VIEWBOX}" height="${PLAY_VIEWBOX}" aria-hidden="true">` +
       `<polygon points="${playPoints}" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="miter" vector-effect="non-scaling-stroke" />` +
