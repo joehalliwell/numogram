@@ -230,9 +230,7 @@ export const SNOW_RELEASE_BEATS = 0.25; // entering a snow world, the snow comes
 export const SNOW_CRISIS_DARK = 0.85; // fraction of the snow ground lost at full crisis: higher = darker coil
 // ── Death: a straight exit (no dive) fades to black, holds it, then cuts to the next world ──────
 export const DEATH_FADE_BEATS = 4; // how long the world takes to fade to black (beats)...
-export const DEATH_AUDIO_FLOOR = 0.05; // the dying world's own sound in the black (gain): it tapers with the fade to this...
-export const DEATH_AUDIO_LAG_BEATS = 4; // ...this many beats behind the picture: higher = the sound outlives the light longer
-export const DEATH_DARK_BEATS = 12; // ...then how long it stays pure black before the cut (beats): longer = more lost
+export const DEATH_DARK_BEATS = 8; // ...then how long it stays pure black before the cut (beats): longer = more lost
 
 // ── Swarm ────────────────────────────────────────────────────────────────────────────────────
 export const VISIBLE = 0.02; // priority below which a cell is empty (mirrored in WGSL)
@@ -483,7 +481,7 @@ export const CORE_LEVEL = 0.07; // metal tone at full fade-in
 export const CORE_STRIKE_LEVEL = 0.14; // clangorous iron-plate strike peak gain
 export const CORE_SWELL_CYCLES = 9; // its slow swell (whole cycles per loop)
 export const VOID_LEVEL = 0.1; // black-snow hiss at full fade-in
-export const VOID_HZ = 600; // centre of the hiss's band
+export const VOID_HZ = [1400, 45] as const; // void low-pass cutoff at landing and at the cut (swept exponentially across the world)
 export const BUZZ_OCTAVES = 2; // the buzz cluster above the drone's world root (octaves)
 export const BUZZ_LEVEL = 0.06; // buzz burst peak gain
 export const BUZZ_FLOOR = 0.15; // the swarm's level between bursts, relative to a burst

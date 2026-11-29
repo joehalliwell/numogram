@@ -31,6 +31,7 @@ import {
   BASS_GATE,
   BPM,
   REESE_DROP_SEMIS,
+  VOID_HZ,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -169,6 +170,13 @@ export function sweepPos(beat: number, zone = worldZone(beat)): number | null {
   if (entryVoice(beat, zone) !== "sweep") return null;
   const { seg, x } = segAt(beat);
   return Math.min(1, x / SEG_BEATS[seg]);
+}
+
+/** Void low-pass cutoff (Hz), swept exponentially down over the whole section, or null outside a void world. */
+export function voidHz(beat: number, zone = worldZone(beat)): number | null {
+  if (entryVoice(beat, zone) !== "void") return null;
+  const [hi, lo] = VOID_HZ;
+  return hi * (lo / hi) ** phraseProgress(beat);
 }
 
 /** How far through its world a beat is, in [0, 1) (landing -> next landing). */
