@@ -289,10 +289,11 @@ export const MOTOR_FILTER_HZ = [380, 650] as const; // heavy low-pass on every s
 export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 dB/octave)
 
 /**
- * Which bus each voice plays on. instrument: the track and the AI (kick, hat, snare, bass, drone,
- * zone motif), dry to the master bus, never through the zone's effects. zone: the world's own
- * sounds, through its air band, room, dub echo and wobble. machine: machinery, dry plus the heavy
- * machinery reverb (low-passed return). The servo motors are outside all of these.
+ * Which bus each voice plays on. instrument: non-diegetic, the score and the AI (kick, hat, snare,
+ * bass, drone, zone motif), dry to the master bus, never through a zone's effects. zone: diegetic,
+ * the world's own sounds, through its air band, room, dub echo and wobble. machine: diegetic
+ * machinery, dry plus the heavy machinery reverb (low-passed return). The servo motors are outside
+ * all of these.
  */
 export const VOICE_BUS = {
   kick: "instrument", hat: "instrument", snare: "instrument", bass: "instrument", drone: "instrument", stab: "instrument",
