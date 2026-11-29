@@ -152,8 +152,10 @@ export const TRACKER_SERVO_SHOW = 0.1; // servo engagement above which the squar
 // ── Quantum display (changes where particles are drawn, never where they are) ──────────────────
 export const QUANTUM_SMEAR_CELLS = 3; // superposition spread of unobserved particles (cells); observed = crisp
 export const QUANTUM_STATES = 3; // candidate cells each particle flickers between while unobserved
+export const QUANTUM_GROUND = 0.6; // chance per frame an unobserved particle is drawn home: higher = more detail
+export const QUANTUM_BOUND = 0.35; // spread of settled (bound) particles relative to flying (free) ones
 export const OBSERVE_SOFT = 0.4; // collapse falloff beyond a reticle's radius (fraction of that radius)
-export const SHOT_PHOTONS = 12; // photons per unit density: lower = grainier shot noise in dim regions
+export const SHOT_PHOTONS = 24; // photons per unit density: lower = grainier shot noise in dim regions
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {

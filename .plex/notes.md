@@ -53,7 +53,9 @@ crisp analysis superimposed.** Two layers, never confused:
 - **Observation collapses the swarm.** Unobserved particles are drawn in superposition, flickering
   between `QUANTUM_STATES` candidate cells within `QUANTUM_SMEAR_CELLS`; inside a reticle the detector
   drew they collapse to their true cell. The always-watched active zone is the crispest thing on screen
-  (Zeno); lost lock dissolves the rest into probability.
+  (Zeno); lost lock dissolves the rest into probability. To keep fine detail the spread has a shape: a
+  ground state (`QUANTUM_GROUND`: most frames a particle is drawn home, so structure reads through) and
+  bound vs free (`QUANTUM_BOUND`: settled particles are far more localised than flying ones).
 - **Shot noise.** The display counts photons: each cell's density is a Poisson draw of `SHOT_PHOTONS`
   per unit density, so dim regions are grainy and dense structure stays smooth.
 - Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the

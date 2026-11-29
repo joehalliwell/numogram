@@ -7,7 +7,15 @@ import { renderOverlay } from "../src/overlay/overlayRenderer";
 import stepWgsl from "../src/gpu/shaders/swarm_step.wgsl?raw";
 import displayWgsl from "../src/gpu/shaders/swarm_display.wgsl?raw";
 import engineSrc from "../src/gpu/swarmEngine.ts?raw";
-import { DEFAULTS, OBSERVE_SOFT, QUANTUM_SMEAR_CELLS, QUANTUM_STATES, SHOT_PHOTONS } from "../src/config";
+import {
+  DEFAULTS,
+  OBSERVE_SOFT,
+  QUANTUM_BOUND,
+  QUANTUM_GROUND,
+  QUANTUM_SMEAR_CELLS,
+  QUANTUM_STATES,
+  SHOT_PHOTONS,
+} from "../src/config";
 
 const anchor = (zone: number, diveTarget = false): ZoneAnchor =>
   ({ zone, x: 0.5, y: 0.5, r: 0.05, alpha: 1, diveTarget }) as ZoneAnchor;
@@ -65,6 +73,20 @@ describe("quantum display (GPU): only where particles are drawn changes, never w
     expect(stepWgsl).toMatch(/let fy = i32\(round\(sp\.x\)\)/);
     // ...while telemetry (centroid, zone counts) keeps the true draw position
     expect(stepWgsl).toMatch(/let py = \(drawPos\.x/);
+  });
+
+  it("keeps fine detail: a ground state on the true cell, and bound (settled) particles less spread", () => {
+    expect(QUANTUM_GROUND).toBeGreaterThan(0);
+    expect(QUANTUM_GROUND).toBeLessThan(1);
+    expect(QUANTUM_BOUND).toBeGreaterThan(0);
+    expect(QUANTUM_BOUND).toBeLessThan(1);
+    expect(Number(/const QUANTUM_GROUND: f32 = ([0-9.]+)/.exec(stepWgsl)![1])).toBe(QUANTUM_GROUND);
+    expect(Number(/const QUANTUM_BOUND: f32 = ([0-9.]+)/.exec(stepWgsl)![1])).toBe(QUANTUM_BOUND);
+    // the per-frame draw keeps the particle home with probability QUANTUM_GROUND...
+    expect(stepWgsl).toMatch(/let roll = hash01\(i, frameKey, 23u\)/);
+    expect(stepWgsl).toMatch(/roll >= QUANTUM_GROUND/);
+    // ...and settled particles spread by QUANTUM_BOUND of the free (flying) spread
+    expect(stepWgsl).toMatch(/select\(1\.0, QUANTUM_BOUND, isVis\)/);
   });
 
   it("mirrors the quantum constants from config, and names the anchor weight field", () => {

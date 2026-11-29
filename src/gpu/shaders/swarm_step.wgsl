@@ -68,6 +68,8 @@ const TWO_PI: f32 = 6.28318530718;
 const FLY_FLAG: u32 = 0x100u;
 const QUANTUM_STATES: u32 = 3u; // mirrors config.ts
 const OBSERVE_SOFT: f32 = 0.4; // mirrors config.ts
+const QUANTUM_GROUND: f32 = 0.6; // mirrors config.ts
+const QUANTUM_BOUND: f32 = 0.35; // mirrors config.ts
 
 var<workgroup> wgTel: array<atomic<u32>, 75>;
 
@@ -523,10 +525,17 @@ fn step_and_scatter(
         let d = length(vec2<f32>(qx - anc.x, qy - anc.y));
         obs = max(obs, anchors[a].w * (1.0 - smoothstep(anc.r, anc.r * (1.0 + OBSERVE_SOFT), d)));
       }
-      let spread = u.quantumSmear * (1.0 - obs);
-      if (spread > 0.05) {
-        let frameKey = bitcast<u32>(u.t);
-        let state = min(u32(hash01(i, frameKey, 23u) * f32(QUANTUM_STATES)), QUANTUM_STATES - 1u);
+      // Bound (settled) particles are far more localised than free (flying) ones
+      let spread = u.quantumSmear * (1.0 - obs) * select(1.0, QUANTUM_BOUND, isVis);
+      let frameKey = bitcast<u32>(u.t);
+      let roll = hash01(i, frameKey, 23u);
+      // Ground state: most frames the particle is drawn home, so fine structure reads through
+      if (spread > 0.05 && roll >= QUANTUM_GROUND) {
+        // Excited: one of QUANTUM_STATES candidate cells, chosen by the remaining probability mass
+        let state = min(
+          u32((roll - QUANTUM_GROUND) / (1.0 - QUANTUM_GROUND) * f32(QUANTUM_STATES)),
+          QUANTUM_STATES - 1u
+        );
         let oy = (hash01(i, state, 31u) * 2.0 - 1.0) * spread;
         let ox = (hash01(i, state, 37u) * 2.0 - 1.0) * spread;
         sp = drawPos + vec2<f32>(oy, ox);
