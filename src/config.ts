@@ -263,7 +263,7 @@ export const TEXT_MIN: Partial<Record<TextRole, number>> = {
 };
 // ── Teletype: the instrument's log (behind LOG), typed out line by line ──────────────────────
 // What it prints for each event (after its subsystem's prefix): lower case at draw time; {zone} (number), {name} (the zone's lore
-// name, as on the active reticle) and {mesh} are filled in.
+// name, as on the active reticle), {mesh}, and for intercepts {text} and its AQ value {aq} are filled in.
 // A line may be one string or a list of variants (one is picked per moment, deterministically).
 // STUB flavour text: rework freely.
 export const TELETYPE_TEXT = {
@@ -277,7 +277,7 @@ export const TELETYPE_TEXT = {
   rxLost: ["rx lost", "carrier lost"],
   rx: ["rx", "carrier"],
   meshLost: "{mesh} lost",
-  intercept: "{text}",
+  intercept: "read {aq} {text}",
 } as const satisfies Record<string, string | readonly string[]>;
 // Which part of the instrument reports each event, and the prefix each subsystem's lines carry
 export const TELETYPE_SUBSYSTEM = {
@@ -301,16 +301,16 @@ export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport h
 // (a secondary copy): every line is UNVERIFIED against Ccru: Writings 1997-2003 until checked.
 export const TELETYPE_INTERCEPT_BEATS: readonly number[] = [6, 20];
 export const TELETYPE_INTERCEPTS: Readonly<Partial<Record<number, readonly string[]>>> = {
-  0: ["flatline and loss of signal", "absolute desolation crosses infinity", "the dense void of the cosmic hypermatrix"],
-  1: ["'gl'", "collapsed gargle", "(meta)static pod-deliria", "techno-immortalism"],
-  2: ["'dt'", "crypt-navigation", "occulted cyberspace", "time fragmentation", "the way of the storm-worm"],
-  3: ["'zx'", "swirling nebulae", "alien pattern"],
-  4: ["'skr'", "terminal deliria", "geoconvulsions", "red-out"],
-  5: ["'ktt'", "paravocal tic", "hyperborean or wendigo mythology"],
-  6: ["'tch'", "the occulted dimensions of undu", "turbular erosion", "the dead eye of the cyclone"],
-  7: ["'pb'", "compounded plosive", "emergence from the depths", "amphibious colonization"],
-  8: ["'mnm'", "the diffuse subvocal hum", "limbic drift", "foetal sentience"],
-  9: ["'tn'", "the ultimate unutterable mystery of vocal nullity", "the cthellloid metallic ocean of the earth's iron core"],
+  0: ["flatline", "absolute desolation", "dense void"],
+  1: ["collapsed gargle", "metaecstatic pod-deliria", "immortal-gateway"], //gl
+  2: ["crypt-navigation", "occulted cyberspace", "time fragmentation", "storm-worm cast"], //dt
+  3: ["zxxx", "nebulae", "xeno-pattern detected"], // zx
+  4: ["skritt", "terminal deliria", "geoconvulsions", "red-out"], //skr
+  5: ["kitty", "paravocal tic", "hyperborean", "wendigo mythology"],
+  6: ["bump-itch", "occulted undu", "turbular erosion", "the dead eye of the cyclone"],
+  7: ["pob", "compounded plosive", "emergence from the depths", "amphibious colonization"],
+  8: ["immmanent", "the diffuse subvocal hum", "limbic drift", "foetal sentience"],
+  9: ["tonal warp", "unutterable mystery", "vocal nullity", "the cthellloid metallic ocean of the earth's iron core"],
 };
 export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)
 export const TELETYPE_CHARS_PER_FRAME = 1; // typing speed: higher = faster

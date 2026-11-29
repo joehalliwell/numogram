@@ -3,6 +3,7 @@ import { BloomScene } from "../src/core/bloom";
 import type { SceneFrame, WormholeFlow } from "../src/core/types";
 import { Teletype, frameEvents, teletypeLine } from "../src/overlay/teletype";
 import { activeZoneLore } from "../src/overlay/overlayRenderer";
+import { aq } from "../src/core/aq";
 import { telemetryDropouts } from "../src/core/dropout";
 import { LOOP_BEATS, OVERLAY_MIN_GAIN, SEG_BOUNDS, TELETYPE_INTERCEPTS, TELETYPE_INTERCEPT_BEATS, TELETYPE_CHARS_PER_FRAME, TELETYPE_LINES, TELETYPE_PREFIX, TELETYPE_SUBSYSTEM, TELETYPE_TEXT } from "../src/config";
 
@@ -72,10 +73,10 @@ describe("teletype flavour: variants and intercepts", () => {
   it("picks one of an event's variants, deterministically by its salt", () => {
     for (const kind of Object.keys(TELETYPE_TEXT) as (keyof typeof TELETYPE_TEXT)[]) {
       const prefix: string = TELETYPE_PREFIX[TELETYPE_SUBSYSTEM[kind]];
-      const fill = (t: string) => t.replace("{zone}", "9").replace("{name}", "z_09 tn x").replace("{mesh}", "mesh_30 8::2");
+      const fill = (t: string) => t.replace("{zone}", "9").replace("{name}", "z_09 tn x").replace("{mesh}", "mesh_30 8::2").replace("{aq}", "60").replace("{text}", "tn");
       const allowed = variants(kind).map((v) => (prefix ? `${prefix} ${fill(v)}` : fill(v)));
       for (let salt = 0; salt < 20; salt++) {
-        const e = { kind, fields: { zone: "9", name: "z_09 tn x", mesh: "mesh_30 8::2" }, salt };
+        const e = { kind, fields: { zone: "9", name: "z_09 tn x", mesh: "mesh_30 8::2", aq: "60", text: "tn" }, salt };
         expect(allowed).toContain(teletypeLine(e));
         expect(teletypeLine(e)).toBe(teletypeLine({ ...e }));
       }
@@ -91,6 +92,7 @@ describe("teletype flavour: variants and intercepts", () => {
         else {
           expect(ev).toHaveLength(1);
           expect(lines).toContain(ev[0].fields.text);
+          expect(ev[0].fields.aq).toBe(String(aq(ev[0].fields.text)));
         }
       }
       expect(frameEvents(at(2.0, world), at(2.02, world), 0).filter((e) => e.kind === "intercept")).toHaveLength(

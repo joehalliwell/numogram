@@ -18,6 +18,7 @@ import {
   TELETYPE_TEXT,
 } from "../config";
 import { frac, hnoise } from "../core/anim";
+import { aq } from "../core/aq";
 import { overlayLocked } from "./glitch";
 import { activeZoneLore } from "./overlayRenderer";
 
@@ -71,7 +72,8 @@ export function frameEvents(prev: SceneFrame | null, f: SceneFrame, seed: number
     const b = since(f.t);
     for (const beat of TELETYPE_INTERCEPT_BEATS) {
       if (b >= beat && (a < beat || a > b)) {
-        ev("intercept", { text: lines[Math.floor(hnoise(seed, 0x1c7, f.world, salt, beat) * lines.length)] });
+        const text = lines[Math.floor(hnoise(seed, 0x1c7, f.world, salt, beat) * lines.length)];
+        ev("intercept", { text, aq: String(aq(text)) });
       }
     }
   }
