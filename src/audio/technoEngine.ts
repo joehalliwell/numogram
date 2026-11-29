@@ -29,7 +29,8 @@ import {
   WHINE_LEVEL,
   PAN_WHINE_LEVEL,
   MOTOR_STEREO,
-  MOTOR_TONE_HZ,
+  MOTOR_FILTER_HZ,
+  MOTOR_FILTER_Q,
   DEEP_BUBBLE_LEVEL,
   DEEP_HUM_FORMANTS_HZ,
   DEEP_HUM_LEVEL,
@@ -122,6 +123,7 @@ interface Motor {
   oscs: [OscillatorNode, number][];
   flutter: OscillatorNode;
   level: GainNode;
+  filters: BiquadFilterNode[];
 }
 
 /** The world's acoustic space: dry bus through the air band, a room per world, one dub echo. */
@@ -699,17 +701,22 @@ export class TechnoEngine {
       o.start();
       oscs.push([o, mult]);
     }
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = MOTOR_TONE_HZ;
-    bp.Q.value = 0.8;
+    // Heavy filter: two resonant low-pass stages (24 dB/octave), opening a little with effort
+    const filters = [0, 1].map(() => {
+      const f = ctx.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.value = MOTOR_FILTER_HZ[0];
+      f.Q.value = MOTOR_FILTER_Q;
+      return f;
+    });
     const pan = ctx.createStereoPanner();
     pan.pan.value = stereo;
-    tone.connect(bp);
-    bp.connect(level);
+    tone.connect(filters[0]);
+    filters[0].connect(filters[1]);
+    filters[1].connect(level);
     level.connect(pan);
     this.route(pan, "whine");
-    return { oscs, flutter, level };
+    return { oscs, flutter, level, filters };
   }
 
   private driveMotor(m: Motor | undefined, w: { level: number; hz: number }, peak: number, now: number): void {
@@ -717,6 +724,8 @@ export class TechnoEngine {
     m.level.gain.setTargetAtTime(this.paused ? 0 : w.level * peak, now, 0.04);
     for (const [o, mult] of m.oscs) o.frequency.setTargetAtTime(w.hz * mult, now, 0.05);
     m.flutter.frequency.setTargetAtTime(w.hz / 12, now, 0.05); // gear teeth
+    const cut = MOTOR_FILTER_HZ[0] * (MOTOR_FILTER_HZ[1] / MOTOR_FILTER_HZ[0]) ** w.level;
+    for (const f of m.filters) f.frequency.setTargetAtTime(cut, now, 0.05);
   }
 
   /**

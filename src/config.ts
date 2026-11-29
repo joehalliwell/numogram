@@ -281,7 +281,8 @@ export const PAN_WHINE_HZ = { x: [200, 320], y: [175, 280] } as const; // pan se
 export const PAN_EFFORT_FULL = 0.04; // pan tracking error (viewport heights) at which a pan servo is loudest and highest
 export const PAN_WHINE_LEVEL = 0.035; // pan servo whine peak gain
 export const MOTOR_STEREO = { roll: 0, panX: -0.45, panY: 0.45 } as const; // where each servo motor sits in the stereo field
-export const MOTOR_TONE_HZ = 700; // band-pass centre on every servo motor (its body)
+export const MOTOR_FILTER_HZ = [380, 650] as const; // heavy low-pass on every servo motor: at no effort and full effort
+export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 dB/octave)
 
 export const STAB_ECHO_SEND = 1.0; // how much of the stab goes into the world's dub echo
 export const HAT_ECHO_SEND = 0.12; // ...and of the open hat (so the slapback world chatters)
