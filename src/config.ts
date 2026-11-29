@@ -282,7 +282,7 @@ export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 
 export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
 export const ARP_RESONANCE = 10; // arp filter Q
 
-export const BREATH_OCTAVES = 3; // the breath line's root above the drone's world root (octaves)
+export const BREATH_OCTAVES = 4; // the breath line's root above the drone's world root (octaves)
 export const BREATH_LEVEL = 0.06; // breath line at full fade-in
 export const BREATH_GLIDE = 0.25; // glide time constant between its notes (s)
 export const BREATH_CUTOFF_HZ = 2600; // soft low-pass on its strings
