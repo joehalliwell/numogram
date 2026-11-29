@@ -49,6 +49,7 @@ import {
   REESE_CUTOFF_HZ,
   REESE_DETUNE_CENTS,
   REESE_DRIVE,
+  WHALE_BIG_VERB,
   WHALE_FORMANT_HZ,
   WHALE_GLIDE_SEMIS,
   WHALE_LEVEL,
@@ -57,6 +58,7 @@ import {
   WHALE_VIBRATO,
   REESE_BASS_DUCK,
   REESE_DUCK_RELEASE,
+  REESE_GLIDE,
   REESE_LEVEL,
   REESE_LFO_CYCLES,
   REESE_OCTAVES,
@@ -84,6 +86,7 @@ import {
   BREATH_NOISE,
   BREATH_OCTAVES,
   DEEP_HUM_Q,
+  DEEP_SONAR_VIBRATO,
   WOBBLE_CYCLES,
   WOBBLE_DEPTH,
   ZONES,
@@ -177,6 +180,7 @@ import {
   kickAt,
   microPercAt,
   reeseLevel,
+  reeseSemis,
   sonarAt,
   eyeFall,
   tchAt,
@@ -857,7 +861,7 @@ export class TechnoEngine {
         const mp = microPercAt(played, s, this.stepZone);
         if (mp) this.triggerMicroPerc(t16, s, mp.kind, mp.semis, mp.vel, mp.pan, mp.echoThrow);
         const chord = dubChordAt(played, s, this.stepZone);
-        if (chord) this.triggerDubChord(t16, s, chord.vel);
+        if (chord) this.triggerDubChord(t16, s, chord.vel, chord.semis);
         const arp = arpNote(s, this.stepZone);
         if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
         const bubble = bubbleAt(s, this.stepZone);
@@ -1144,7 +1148,7 @@ export class TechnoEngine {
     return { oscs, filter, duck, bassDuck, level, sources: [...oscs, lfo] };
   }
 
-  /** Ramp the single-note Reese's level and filter creep each eighth; jump/dismiss on landing. */
+  /** Ramp the Reese's level, filter creep and halfway pitch drop each eighth; jump/dismiss on landing. */
   private driveReese(time: number, beat: number, jump: boolean): void {
     const fade = reeseLevel(beat, this.stepZone);
     const fresh = !this.reese && fade !== null;
@@ -1154,23 +1158,30 @@ export class TechnoEngine {
     const [c0, c1] = REESE_CUTOFF_HZ;
     const cut = c0 * (c1 / c0) ** (0.2 + 0.8 * phraseProgress(beat));
     const { oscs, filter, level } = this.reese;
+    const semis = reeseSemis(beat, this.stepZone);
+    const hz = semis === null ? null : droneHz(beat, this.stepZone) * 2 ** (REESE_OCTAVES + semis / 12);
     if (jump) {
       level.gain.cancelScheduledValues(time);
       filter.frequency.cancelScheduledValues(time);
       level.gain.setValueAtTime(lvl, time);
       filter.frequency.setValueAtTime(cut, time);
-      if (fade !== null) {
-        const hz = droneHz(beat, this.stepZone) * 2 ** REESE_OCTAVES;
-        for (const o of oscs) o.frequency.setValueAtTime(hz, time);
+      if (hz !== null) {
+        for (const o of oscs) {
+          o.frequency.cancelScheduledValues(time);
+          o.frequency.setValueAtTime(hz, time);
+        }
       }
     } else {
       level.gain.linearRampToValueAtTime(lvl, time);
       filter.frequency.exponentialRampToValueAtTime(cut, time);
+      if (hz !== null) {
+        for (const o of oscs) o.frequency.setTargetAtTime(hz, time, REESE_GLIDE);
+      }
     }
     if (fade === null && jump) this.reese = this.dismiss(this.reese, time);
   }
 
-  /** Drexciyan hydrophone sonar ping (Zone 8): pure FM bell ping into the underwater room/echo. */
+  /** Drexciyan hydrophone sonar ping (Zone 8): pure FM bell ping with vibrato into the underwater room/echo. */
   private triggerSonar(time: number, ratio: number): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
@@ -1186,6 +1197,15 @@ export class TechnoEngine {
     modG.gain.exponentialRampToValueAtTime(0.01, time + 0.045);
     mod.connect(modG);
     modG.connect(car.frequency);
+    const vib = ctx.createOscillator();
+    vib.type = "sine";
+    vib.frequency.value = DEEP_SONAR_VIBRATO[0];
+    const vibDepth = ctx.createGain();
+    vibDepth.gain.setValueAtTime(DEEP_SONAR_VIBRATO[1] * 0.25, time);
+    vibDepth.gain.linearRampToValueAtTime(DEEP_SONAR_VIBRATO[1], time + 0.08);
+    vib.connect(vibDepth);
+    vibDepth.connect(car.detune);
+    vibDepth.connect(mod.detune);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
     env.gain.linearRampToValueAtTime(DEEP_SONAR_LEVEL, time + 0.004);
@@ -1194,8 +1214,10 @@ export class TechnoEngine {
     this.route(env, "deep");
     car.start(time);
     mod.start(time);
+    vib.start(time);
     car.stop(time + 0.68);
     mod.stop(time + 0.08);
+    vib.stop(time + 0.68);
   }
 
   /** Heavy clangorous iron-plate strike (Zone 9): inharmonic metal cluster + sharp impact burst. */
@@ -1369,12 +1391,17 @@ export class TechnoEngine {
   }
 
   /** Ghostly cold dark dub chord stab: low-passed minor/fifth cluster routed into the score dub echo. */
-  private triggerDubChord(time: number, s: number, vel: number): void {
+  private triggerDubChord(
+    time: number,
+    s: number,
+    vel: number,
+    voicing: readonly number[] = [0, 3, 7],
+  ): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
     const root = droneHz(s / 4, this.stepZone) * 4;
     const sum = ctx.createGain();
-    sum.gain.value = 1 / 3;
+    sum.gain.value = 1 / voicing.length;
     const lp = ctx.createBiquadFilter();
     lp.type = "lowpass";
     lp.Q.value = 2.8;
@@ -1385,12 +1412,12 @@ export class TechnoEngine {
     env.gain.linearRampToValueAtTime(CHORD_LEVEL * vel, time + 0.004);
     env.gain.exponentialRampToValueAtTime(0.0001, time + CHORD_DECAY + 0.06);
 
-    for (const semis of [0, 3, 7] as const) {
+    for (const semis of voicing) {
       const hz = root * 2 ** (semis / 12);
       const o = ctx.createOscillator();
       o.type = semis === 3 ? "triangle" : "sawtooth";
       o.frequency.value = hz;
-      o.detune.value = semis === 0 ? -5 : semis === 7 ? 5 : 0;
+      o.detune.value = semis === 0 ? -5 : semis >= 7 ? 5 : 0;
       o.connect(sum);
       o.start(time);
       o.stop(time + CHORD_DECAY + 0.09);
@@ -1651,9 +1678,9 @@ export class TechnoEngine {
   }
 
   /**
-   * A whale call: a soft triangle + sine voice that swells in, moans up WHALE_GLIDE_SEMIS and sags
-   * half that below over WHALE_SECONDS, with a slow vibrato, through a vowel band opening and closing.
-   * Quiet, and in the world's own room.
+   * A whale call: a chorused sawtooth + octave-sine voice that swells in, moans up WHALE_GLIDE_SEMIS
+   * and sags half that below over WHALE_SECONDS, with a slow vibrato, through a vowel band opening and
+   * closing, in the world's own room.
    */
   private triggerWhale(time: number, beat: number): void {
     if (!this.ctx || !this.space) return;
@@ -1666,29 +1693,29 @@ export class TechnoEngine {
     vib.frequency.value = WHALE_VIBRATO[0];
     const vibDepth = ctx.createGain();
     vibDepth.gain.setValueAtTime(0, time);
-    vibDepth.gain.linearRampToValueAtTime(WHALE_VIBRATO[1], time + 0.5 * T); // the vibrato blooms
+    vibDepth.gain.linearRampToValueAtTime(WHALE_VIBRATO[1], time + 0.35 * T); // the vibrato blooms
     vib.connect(vibDepth);
     const formant = ctx.createBiquadFilter();
     formant.type = "bandpass";
-    formant.Q.value = 2.5;
+    formant.Q.value = 1.6;
     formant.frequency.setValueAtTime(WHALE_FORMANT_HZ[0], time);
-    formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[1], time + 0.4 * T);
+    formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[1], time + 0.24 * T);
     formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[0], time + T);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.exponentialRampToValueAtTime(WHALE_LEVEL, time + 0.3 * T);
-    env.gain.setValueAtTime(WHALE_LEVEL, time + 0.6 * T);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + T);
+    env.gain.linearRampToValueAtTime(WHALE_LEVEL, time + 0.14 * T);
+    env.gain.exponentialRampToValueAtTime(WHALE_LEVEL * 0.25, time + 0.34 * T); // tuck into the mix early
+    env.gain.exponentialRampToValueAtTime(0.0001, time + T); // then tail out slowly
     for (const [type, mult, cents, lvl] of [
-      ["triangle", 1, -6, 1],
-      ["triangle", 1, 6, 1],
-      ["sine", 2, 0, 0.35],
+      ["sawtooth", 1, -7, 1.0],
+      ["sawtooth", 1, 7, 1.0],
+      ["sine", 2, 0, 0.7],
     ] as [OscillatorType, number, number, number][]) {
       const o = ctx.createOscillator();
       o.type = type;
       o.detune.value = cents;
       o.frequency.setValueAtTime(bend(-2) * mult, time);
-      o.frequency.exponentialRampToValueAtTime(bend(g) * mult, time + 0.4 * T);
+      o.frequency.exponentialRampToValueAtTime(bend(g) * mult, time + 0.24 * T);
       o.frequency.exponentialRampToValueAtTime(bend(-g / 2) * mult, time + T);
       vibDepth.connect(o.detune);
       const og = ctx.createGain();
@@ -1700,6 +1727,11 @@ export class TechnoEngine {
     }
     formant.connect(env);
     this.route(env, "whale");
+    // Feed the big cavern reverb too so the whale blooms beyond Zone 7's tight box
+    const big = ctx.createGain();
+    big.gain.value = WHALE_BIG_VERB;
+    env.connect(big);
+    big.connect(this.space.bigVerb);
     vib.start(time);
     vib.stop(time + T + 0.05);
   }

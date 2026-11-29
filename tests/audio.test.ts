@@ -12,6 +12,7 @@ import {
   bassHz,
   bassNote,
   reeseLevel,
+  reeseSemis,
   stabMotif,
   zoneSemitones,
   entryVoice,
@@ -48,6 +49,7 @@ import {
   CHH_ENTRY_BARS,
   HAT_ENTRY_BARS,
   MICRO_ENTRY_BARS,
+  REESE_DROP_SEMIS,
   SCORE_SWARM_CUTOFF_HZ,
   SNARE_ENTRY_BARS,
 } from "../src/config";
@@ -293,6 +295,13 @@ describe("zone entry voices: dispatch", () => {
       }
     }
   });
+
+  it("triggers Zone 7's whale call on Bar 3 Beat 1 (beat 8 after landing), not on landing", () => {
+    expect(whaleAt(0, 7)).toBe(false);
+    expect(whaleAt(16, 7)).toBe(true);
+    const hits = Array.from({ length: SEG_BEATS[0] * 2 }, (_, e) => e).filter((e) => whaleAt(e, 7));
+    expect(hits).toEqual([16]);
+  });
 });
 
 describe("open hat: gated by HAT_ENTRY_BARS on the running bar count", () => {
@@ -491,4 +500,49 @@ describe("Reese rhythm: ducked against the bass", () => {
       expect(reeseDuckAt(LOOP_BEATS * 4 + 6, zone)).toBe(reeseDuckAt(6, zone));
     });
   }
+
+  it("holds root through the first half of a Reese world and drops by REESE_DROP_SEMIS at the halfway mark", () => {
+    const half = SEG_BEATS[0] / 2;
+    expect(reeseSemis(0, 4)).toBe(0);
+    expect(reeseSemis(half - 0.5, 4)).toBe(0);
+    expect(reeseSemis(half, 4)).toBe(-REESE_DROP_SEMIS);
+    expect(reeseSemis(SEG_BEATS[0] - 0.5, 4)).toBe(-REESE_DROP_SEMIS);
+    expect(reeseSemis(LOOP_BEATS + half, 4)).toBe(-REESE_DROP_SEMIS);
+    expect(reeseSemis(half, 1)).toBeNull();
+  });
+});
+
+describe("sparing non-pentatonic color", () => {
+  const PENTATONIC = new Set([0, 3, 5, 7, 10]);
+  const isPentatonic = (semis: number) => PENTATONIC.has(((semis % 12) + 12) % 12);
+  const segSixteenths = SEG_BEATS[0] * 4;
+
+  it("bass stays almost entirely root/octave with one Phrygian b2 turnaround per phrase", () => {
+    const hits = Array.from({ length: segSixteenths }, (_, s) => bassNote(s, 1)).filter(
+      (n): n is NonNullable<typeof n> => n !== null,
+    );
+    const outside = hits.filter((n) => !isPentatonic(n.semis));
+    expect(hits.length).toBeGreaterThan(20);
+    expect(outside.length).toBe(1);
+    expect(outside[0].semis).toBe(1);
+  });
+
+  it("Zone 5 electro arp stays overwhelmingly pentatonic with one flat-6 inflection per 4-bar cycle", () => {
+    const hits = Array.from({ length: segSixteenths }, (_, s) => arpNote(s, 5)).filter(
+      (n): n is NonNullable<typeof n> => n !== null,
+    );
+    const outside = hits.filter((n) => !isPentatonic(n.semis));
+    expect(hits.length).toBeGreaterThan(40);
+    expect(outside.length).toBe(1);
+    expect(outside[0].semis).toBe(8);
+  });
+
+  it("dark dub chord shifts one voice out of pentatonic (b6) only on the second half of the phrase", () => {
+    const hits = Array.from({ length: segSixteenths }, (_, s) => dubChordAt(200, s, 1)).filter(
+      (c): c is NonNullable<typeof c> => c !== null,
+    );
+    expect(hits.length).toBe(2);
+    expect(hits[0].semis.every(isPentatonic)).toBe(true);
+    expect(hits[1].semis.filter((n) => !isPentatonic(n))).toEqual([8]);
+  });
 });

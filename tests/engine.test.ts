@@ -6,7 +6,7 @@ import { deathLevel } from "../src/core/death";
 
 const STRAIGHT = zoneWhere((e) => e.straight === true);
 const SNOW = zoneWhere((e) => e.regime.snow > 0);
-import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS } from "../src/config";
+import { BPM, DEATH_AUDIO_FLOOR, DEATH_AUDIO_LAG_BEATS, DEEP_SONAR_VIBRATO, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, REESE_DROP_SEMIS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS, WHALE_BIG_VERB, WHALE_LEVEL, WHALE_OCTAVES, WHALE_SECONDS, WHALE_VIBRATO } from "../src/config";
 
 const EIGHTH = 30 / BPM;
 
@@ -29,15 +29,19 @@ class Param {
     if (v > this.max) throw new RangeError(`setValueAtTime: ${v} > max ${this.max}`);
     return this;
   }
+  readonly linearRamps: [number, number][] = [];
   linearRampToValueAtTime(v: number, t: number) {
     this.check(v, "linearRamp");
     this.check(t, "linearRamp time");
+    this.linearRamps.push([v, t]);
     return this;
   }
+  readonly expRamps: [number, number][] = [];
   exponentialRampToValueAtTime(v: number, t: number) {
     this.check(v, "exponentialRamp");
     this.check(t, "exponentialRamp time");
     if (v <= 0) throw new RangeError(`exponentialRamp to ${v}`);
+    this.expRamps.push([v, t]);
     return this;
   }
   setTargetAtTime(v: number, t: number, tc: number) {
@@ -133,6 +137,7 @@ class FakeContext {
   destination = new Node();
   readonly filters: Filter[] = [];
   readonly gains: Gain[] = [];
+  readonly oscs: Osc[] = [];
   async resume() {}
   async close() {}
   createGain = () => {
@@ -140,7 +145,11 @@ class FakeContext {
     this.gains.push(g);
     return g;
   };
-  createOscillator = () => new Osc();
+  createOscillator = () => {
+    const o = new Osc();
+    this.oscs.push(o);
+    return o;
+  };
   createBiquadFilter = () => {
     const f = new Filter();
     this.filters.push(f);
@@ -425,6 +434,132 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     engine.updateSync(1.7, false, 1.0, 0, null, 0, false);
     expect(scoreSwarmGain!.gain.lastTarget).toBeCloseTo(1, 6);
     expect(scoreSwarmFilter!.frequency.lastTarget).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[1], 6);
+
+    engine.dispose();
+  });
+
+  it("modulates Zone 8's piano-like sonar ping with a vibrato LFO at DEEP_SONAR_VIBRATO", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    engine.setMuted(false);
+    expect(await engine.start(0)).toBe(true);
+
+    const beforeOscs = fake.oscs.length;
+    (engine as unknown as { triggerSonar: (t: number, r: number) => void }).triggerSonar(1.0, 1.0);
+    const createdOscs = fake.oscs.slice(beforeOscs);
+
+    const carrier = createdOscs.find((o) => o.frequency.value === 1180);
+    const vib = createdOscs.find((o) => Math.abs(o.frequency.value - DEEP_SONAR_VIBRATO[0]) < 1e-6);
+    expect(carrier).toBeDefined();
+    expect(vib).toBeDefined();
+    const vibDepth = vib!.outs.find((n): n is Gain => n instanceof Gain);
+    expect(vibDepth).toBeDefined();
+    expect(vibDepth!.outs).toContain(carrier!.detune);
+    expect(DEEP_SONAR_VIBRATO[1]).toBeGreaterThanOrEqual(30);
+
+    engine.dispose();
+  });
+
+  it("voices Zone 7's whale call deep, harmonically rich, linearly swelled, and fed into the big reverb", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    engine.setMuted(false);
+    expect(await engine.start(0)).toBe(true);
+
+    expect(WHALE_OCTAVES).toBe(0);
+    expect(WHALE_LEVEL).toBeGreaterThanOrEqual(0.25);
+    expect(WHALE_BIG_VERB).toBeGreaterThan(0);
+    expect(WHALE_SECONDS).toBeGreaterThanOrEqual(7.5);
+    expect(WHALE_VIBRATO[0]).toBeLessThanOrEqual(3);
+
+    const beforeOscs = fake.oscs.length;
+    const beforeGains = fake.gains.length;
+    (engine as unknown as { triggerWhale: (t: number, beat: number) => void }).triggerWhale(1.0, 0);
+    const createdOscs = fake.oscs.slice(beforeOscs);
+    const createdGains = fake.gains.slice(beforeGains);
+    const bigVerb = (engine as unknown as { space: { bigVerb: Gain } }).space.bigVerb;
+
+    // At least one sawtooth oscillator feeds harmonics into the vocal formant bandpass
+    expect(createdOscs.some((o) => o.type === "sawtooth")).toBe(true);
+    // The amplitude envelope swells linearly to WHALE_LEVEL, drops lower in the mix early, then tails slowly
+    const envGain = createdGains.find((gn) => gn.gain.linearRamps.some(([v]) => Math.abs(v - WHALE_LEVEL) < 1e-6));
+    expect(envGain).toBeDefined();
+    expect(envGain!.gain.expRamps.length).toBeGreaterThanOrEqual(2);
+    const [dropVal, dropAt] = envGain!.gain.expRamps[0];
+    expect(dropVal).toBeLessThanOrEqual(WHALE_LEVEL * 0.35);
+    expect(dropAt - 1.0).toBeLessThan(WHALE_SECONDS * 0.45);
+    // Feeds into the big reverb for a cavernous tail independent of Zone 7's tight box
+    expect(createdGains.some((gn) => gn.outs.includes(bigVerb) && Math.abs(gn.gain.value - WHALE_BIG_VERB) < 1e-6)).toBe(true);
+
+    engine.dispose();
+  });
+
+  it("drops the Zone 4 Reese pitch by REESE_DROP_SEMIS at the halfway mark of the phrase", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    engine.setMuted(false);
+    expect(await engine.start(0)).toBe(true);
+
+    const eng = engine as unknown as {
+      stepZone: number | undefined;
+      driveReese: (t: number, beat: number, jump: boolean) => void;
+      reese: { oscs: Osc[] } | null;
+    };
+    eng.stepZone = 4;
+    eng.driveReese(1.0, 0, true);
+    expect(eng.reese).not.toBeNull();
+    const osc = eng.reese!.oscs[0];
+    // First half (beat 4): stays at root
+    eng.driveReese(2.0, 4, false);
+    const firstHalfHz = osc.frequency.lastTarget;
+    // Halfway mark (beat 16): drops by REESE_DROP_SEMIS
+    eng.driveReese(3.0, 16, false);
+    const secondHalfHz = osc.frequency.lastTarget;
+    expect(firstHalfHz).not.toBeNull();
+    expect(secondHalfHz).not.toBeNull();
+    expect(secondHalfHz! / firstHalfHz!).toBeCloseTo(2 ** (-REESE_DROP_SEMIS / 12), 6);
 
     engine.dispose();
   });

@@ -230,9 +230,9 @@ export const SNOW_RELEASE_BEATS = 0.25; // entering a snow world, the snow comes
 export const SNOW_CRISIS_DARK = 0.85; // fraction of the snow ground lost at full crisis: higher = darker coil
 // ── Death: a straight exit (no dive) fades to black, holds it, then cuts to the next world ──────
 export const DEATH_FADE_BEATS = 4; // how long the world takes to fade to black (beats)...
-export const DEATH_AUDIO_FLOOR = 0.3; // the dying world's own sound in the black (gain): it tapers with the fade to this...
+export const DEATH_AUDIO_FLOOR = 0.05; // the dying world's own sound in the black (gain): it tapers with the fade to this...
 export const DEATH_AUDIO_LAG_BEATS = 4; // ...this many beats behind the picture: higher = the sound outlives the light longer
-export const DEATH_DARK_BEATS = 8; // ...then how long it stays pure black before the cut (beats): longer = more lost
+export const DEATH_DARK_BEATS = 12; // ...then how long it stays pure black before the cut (beats): longer = more lost
 
 // ── Swarm ────────────────────────────────────────────────────────────────────────────────────
 export const VISIBLE = 0.02; // priority below which a cell is empty (mirrored in WGSL)
@@ -416,12 +416,13 @@ export const SWEEP_HZ = [180, 7000] as const; // noise band-pass centre at landi
 export const SWEEP_Q = 4; // noise band-pass resonance: higher = more whistling
 export const SWEEP_LEVEL = 0.22; // noise level at full fade-in
 export const SWEEP_FADE_BEATS = 4; // fade-in after landing
-export const WHALE_SECONDS = 3.2; // one whale call, swell to fade (s)
-export const WHALE_OCTAVES = 1; // its pitch above the drone's world root (octaves)
-export const WHALE_LEVEL = 0.07; // its peak gain (quiet: a creature in the room, not an alarm)
+export const WHALE_SECONDS = 8.0; // one whale call, swell to fade (s)
+export const WHALE_OCTAVES = 0; // its pitch above the drone's world root (octaves)
+export const WHALE_LEVEL = 0.42; // its peak gain into the vowel formant (higher = cuts further through the groove)
 export const WHALE_GLIDE_SEMIS = 5; // how far the moan rises above its pitch, and half that it sags below at the end
-export const WHALE_VIBRATO = [4.5, 22] as const; // its slow vibrato: rate (Hz) and depth (cents)
-export const WHALE_FORMANT_HZ = [450, 1300] as const; // the vowel band it opens through ("ooo" to "aaa" and back)
+export const WHALE_VIBRATO = [2.2, 18] as const; // its slow vibrato: rate (Hz) and depth (cents)
+export const WHALE_FORMANT_HZ = [180, 560] as const; // the dark submarine vowel band it opens through
+export const WHALE_BIG_VERB = 0.95; // the whale's send into the big reverb (BIG_VERB_SECONDS): higher = more cavernous
 export const BIG_VERB_SECONDS = 7; // the big reverb (landing ker-chunk, the smash; whatever the world's room): decay to -60 dB (s)...
 export const BIG_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
 export const BIG_VERB_MIX = 0.9; // ...send level...
@@ -465,7 +466,9 @@ export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 
 export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
 export const ARP_RESONANCE = 10; // arp filter Q
 
-export const REESE_OCTAVES = 1; // single-note Reese root above the drone's world root (octaves)
+export const REESE_OCTAVES = 1; // Reese root above the drone's world root (octaves)
+export const REESE_DROP_SEMIS = 1; // semitones the Reese drops at the halfway mark (even when discordant against the bass)
+export const REESE_GLIDE = 0.035; // pitch-bend time constant on the Reese drop (s)
 export const REESE_LEVEL = 0.2; // Reese peak gain at full fade-in (ducked by kick)
 export const REESE_DETUNE_CENTS = [-26, -9, 9, 26] as const; // detuned sawtooth spread for slow phase-beating
 export const REESE_CUTOFF_HZ = [240, 1250] as const; // low-pass floor at rest and peak heat-haze creep (Hz)
@@ -503,6 +506,7 @@ export const DEEP_HUM_Q = 5; // formant resonance: higher = more vocal
 export const DEEP_BUBBLE_RATE = 0.07; // chance of a bubble on each sixteenth
 export const DEEP_BUBBLE_LEVEL = 0.05; // bubble blip peak gain
 export const DEEP_SONAR_LEVEL = 0.095; // Drexciyan hydrophone sonar ping peak gain
+export const DEEP_SONAR_VIBRATO = [6.2, 48] as const; // underwater vibrato on the hydrophone ping: rate (Hz) and depth (cents)
 export const WOBBLE_DEPTH = 0.004; // pitch-wobble delay swing at full wobble (s)
 export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
 
@@ -531,8 +535,8 @@ export const VOICE_BUS = {
   sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone", smash: "zone", whale: "zone",
   kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05, smash: 0.8, whale: 0.6 } as const; // zone voices' room sends, scaled by the world's roomMix
-export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3, smash: 0.6, whale: 0.35 } as const; // zone voices' sends into the world's dub echo
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05, smash: 0.8, whale: 1.0 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3, smash: 0.6, whale: 0.5 } as const; // zone voices' sends into the world's dub echo
 export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND } as const; // rhythm track's sends into its own dub echo
 export const SCORE_SWARM_CUTOFF_HZ = [180, 18500] as const; // music (score) bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)

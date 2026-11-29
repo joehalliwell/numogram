@@ -30,6 +30,7 @@ import {
   BASS_ENV_DECAY,
   BASS_GATE,
   BPM,
+  REESE_DROP_SEMIS,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -189,10 +190,16 @@ export function breathSwell(beat: number): number {
   return Math.sin((Math.PI * segAt(beat).x) / 16) ** 2;
 }
 
-/** Single-note beating Reese fade-in in [0, 1] across a reese world, or null outside one. */
+/** Beating Reese fade-in in [0, 1] across a reese world, or null outside one. */
 export function reeseLevel(beat: number, zone = worldZone(beat)): number | null {
   if (entryVoice(beat, zone) !== "reese") return null;
   return sweepFade(beat);
+}
+
+/** Reese pitch offset (semitones from its world root): holds root through the first half, drops by REESE_DROP_SEMIS at the halfway mark. */
+export function reeseSemis(beat: number, zone = worldZone(beat)): number | null {
+  if (entryVoice(beat, zone) !== "reese") return null;
+  return phraseProgress(beat) >= 0.5 ? -REESE_DROP_SEMIS : 0;
 }
 
 /** Hydrophone sonar ping on loop sixteenth `s` in a deep world: pitch ratio, or null (never on dive). */
@@ -257,8 +264,8 @@ export function sweepFade(beat: number): number {
   return Math.min(1, segAt(beat).x / SWEEP_FADE_BEATS);
 }
 
-/** Whale calls, in beats after landing. */
-const WHALE_CALLS = [0];
+/** Whale calls, in beats after landing (Bar 3 Beat 1). */
+const WHALE_CALLS = [8];
 
 /** Whether a whale call starts on loop eighth `e`. */
 export function whaleAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): boolean {
@@ -286,7 +293,11 @@ export function arpNote(
   const beat = wrap(s, LOOP_BEATS * 4) / 4;
   const { x, live } = inWorld(beat);
   if (entryVoice(beat, zone) !== "arp" || !live || x < ARP_FROM_BEATS) return null;
-  const step = ARP_BAR[Math.round((x - ARP_FROM_BEATS) * 4) % ARP_BAR.length];
+  const idx = Math.round((x - ARP_FROM_BEATS) * 4);
+  const inBar = idx % ARP_BAR.length;
+  const arpBar = Math.floor(idx / ARP_BAR.length);
+  // Sparing flat-6th inflection once per four-bar arp cycle
+  const step = arpBar % 4 === 3 && inBar === 13 ? ([8, true] as const) : ARP_BAR[inBar];
   return step ? { semis: step[0], vel: step[1] ? 1 : 0.6 } : null;
 }
 
@@ -423,14 +434,17 @@ export function dubChordAt(
   played: number,
   s: number,
   zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
-): { vel: number } | null {
+): { vel: number; semis: readonly [number, number, number] } | null {
   if (played < CHH_ENTRY_BARS * 8) return null;
   const i = wrap(s, LOOP_SIXTEENTHS);
   const beat = i / 4;
   const { x, live } = inWorld(beat);
   if (!live || !envOf(zone).groove.chord) return null;
-  if (Math.round(x * 4) % 64 !== 22) return null;
-  return { vel: 0.72 + 0.25 * hnoise(0xd0b0, zone, i) };
+  const step = Math.round(x * 4);
+  if (step % 64 !== 22) return null;
+  // First stab: minor triad; second half of the phrase bends the fifth up to the flat-6th
+  const semis: readonly [number, number, number] = Math.floor(step / 64) % 2 === 1 ? [0, 3, 8] : [0, 3, 7];
+  return { vel: 0.72 + 0.25 * hnoise(0xd0b0, zone, i), semis };
 }
 
 // ── Stab motif ───────────────────────────────────────────────────────────────────────────────
@@ -490,7 +504,11 @@ export function bassNote(
   if (mode === "mute") return null;
   const p = x - (SEG_BEATS[seg] - PHRASE_BEATS);
   if (p < 0) return null;
-  const hit = BAR[Math.round((p % 4) * 4) % 16];
+  const step = Math.round(p * 4);
+  const inBar = step % 16;
+  const bar = Math.floor(step / 16);
+  // Sparing Phrygian flat-2 turnaround on the final sixteenth of every fourth bar
+  const hit = bar % 4 === 3 && inBar === 15 ? n(1, A) : BAR[inBar];
   if (!hit) return null;
   if (mode === "dropout") {
     return hnoise(0x0b55, i) > 0.48 ? { semis: hit.semis, vel: hit.vel * 0.78 } : null;
