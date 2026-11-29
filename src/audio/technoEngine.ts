@@ -555,7 +555,8 @@ export class TechnoEngine {
   }
 
   /**
-   * A dive klaxon blast: a wide-detuned saw/square stack with a sub-octave saw, bent up into pitch,
+   * A dive klaxon blast: a wide-detuned saw/square stack with a sub-octave saw and detuned octave and
+   * twelfth above, bent up into pitch,
    * slammed through its own waveshaper, then high-pass -> snapping resonant low-pass -> presence peak.
    */
   private triggerKlaxon(time: number, beat: number): void {
@@ -569,6 +570,10 @@ export class TechnoEngine {
       ["square", 1, -d / 2],
       ["square", 1, d / 2],
       ["sawtooth", 0.5, 0],
+      // Harmonic spread above the fundamental: octave and twelfth, detuned against each other
+      ["sawtooth", 2, -d * 1.5],
+      ["sawtooth", 2, d * 1.5],
+      ["square", 3, d],
     ];
     const pre = ctx.createGain();
     pre.gain.value = KLAXON_DRIVE / voices.length;

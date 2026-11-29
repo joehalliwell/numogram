@@ -114,7 +114,7 @@ export function sweepFade(beat: number): number {
 }
 
 /** Klaxon blasts, in beats after landing. */
-const KLAXON_HITS = [0, 2];
+const KLAXON_HITS = [0];
 
 /** Whether a klaxon blast starts on loop eighth `e`. */
 export function klaxonAt(e: number): boolean {

@@ -210,10 +210,10 @@ export const KLAXON_OCTAVES = 1; // klaxon pitch above the drone's world root (o
 export const KLAXON_LEVEL = 0.16; // klaxon peak gain
 export const KLAXON_ATTACK = 0.002; // blast attack (s): shorter = more bite
 export const KLAXON_LOW_CUT_HZ = 150; // high-pass under the blast (clears mud below the stack)
-export const KLAXON_RASP_HZ = [6000, 1800] as const; // resonant low-pass at the hit and at the end of the blast
+export const KLAXON_RASP_HZ = [11000, 3200] as const; // resonant low-pass at the hit and at the end of the blast
 export const KLAXON_RASP_Q = 6; // that low-pass's resonance: higher = more rasp
-export const KLAXON_PRESENCE_HZ = 2600; // presence peak that carries the drive's harmonics...
-export const KLAXON_PRESENCE_DB = 7; // ...and its boost
+export const KLAXON_PRESENCE_HZ = 3800; // presence peak that carries the drive's harmonics...
+export const KLAXON_PRESENCE_DB = 8; // ...and its boost
 export const KLAXON_DETUNE_CENTS = 28; // spread of the oscillator stack either side of pitch
 export const KLAXON_DRIVE = 6; // gain into the blast's own waveshaper: higher = more saturated
 export const KLAXON_DRIVE_CURVE = 40; // hardness of that waveshaper's knee
