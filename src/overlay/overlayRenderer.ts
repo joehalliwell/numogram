@@ -31,8 +31,7 @@ import {
   TRACKER_TRAIL_STRIDE,
   TEXT_SIZE,
   HUD_BASELINE_Y,
-  TELETYPE_LINE_SPACING,
-  TELETYPE_SIZE,
+  LOG_LINE_SPACING,
 } from "../config";
 
 const T_LABEL = TEXT_MEDIUM;
@@ -323,7 +322,7 @@ function drawTracker(ctx: CanvasRenderingContext2D, h: number, g: TrackerGeometr
 
 /** Instrument HUD text (beat counter, zone path): drawn every frame, whatever the analysis' lock. */
 export function isHud(op: TextOp): boolean {
-  return op.role === "counter" || op.role === "timeloop";
+  return op.role === "counter";
 }
 
 /** Current-frame anchors joined with the (async, possibly older) live telemetry counts. */
@@ -463,9 +462,9 @@ export function renderOverlay(
   }
   // The teletype: the instrument's log, stacked up from just above the beat counter
   if (log) {
-    const size = TEXT_MEDIUM * TELETYPE_SIZE;
+    const size = TEXT_SIZE.counter; // the log's size, shared with the beat counter
     teletype.forEach((line, i) => {
-      const y = HUD_BASELINE_Y - TEXT_SIZE.counter * 0.6 - (teletype.length - 1 - i) * size * TELETYPE_LINE_SPACING - size;
+      const y = HUD_BASELINE_Y - (teletype.length - i) * size * LOG_LINE_SPACING;
       drawText(ctx, h, line, 0.04, y, size, 1, "left", true);
     });
   }

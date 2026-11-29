@@ -868,10 +868,6 @@ export class BloomScene implements Scene {
     return this.remergeZone(seg);
   }
 
-  private destOf(w: number): number {
-    return this.itinerary ? this.itinerary.to(w) : ROUTE[((w % ROUTE.length) + ROUTE.length) % ROUTE.length];
-  }
-
   private remergeZone(seg: number): number {
     const steered = this.live.get(seg);
     if (steered) return steered.from;
@@ -2344,56 +2340,8 @@ export class BloomScene implements Scene {
       );
     }
 
-    // Portal-driven timeloop log:
-    // Nothing is shown before the first dive crosses zone 7's rim. Once g >= 0.45 enters a portal,
-    // all prior segments are locked in by the journey (constant prefix & width); ONLY the final
-    // bracketed slot varies via classification uncertainty ([_] / twin [9-z] / [z]) until g >= 0.85.
-    const diveIdx = Math.max(0, loopCount) * SEG_HOLDS.length + seg;
-    const prevDive = diveIdx - 1;
-    const gb = frameIdx;
-    const gh = (i: number) => hnoise(this.seed, 901, gb, i);
-
-    const shownStep = g < 0.45 ? prevDive : diveIdx;
-    let currentGlyph: string | null = null;
-    if (shownStep >= 0) {
-      const zCur = this.destOf(shownStep);
-      if (g < 0.45 || g >= 0.85) {
-        currentGlyph = String(zCur);
-      } else {
-        // Crossing the portal rim: uncertainty decays 1 -> 0 as g goes 0.45 -> 0.85
-        const unc = 1.0 - (g - 0.45) / 0.4;
-        const r = gh(0);
-        if (r < unc * 0.55) {
-          currentGlyph = "_"; // portal entered, classifier not yet locked
-        } else if (r < unc * 0.85) {
-          currentGlyph = String(9 - zCur); // syzygetic twin misread
-        } else {
-          currentGlyph = String(zCur);
-        }
-      }
-    }
-
-    let rawTimeloop: string | null = null;
-    if (shownStep >= 0 && currentGlyph !== null) {
-      const trailLen = Math.min(4, shownStep + 1);
-      const trailStart = shownStep - trailLen + 1;
-      const routeParts: string[] = [];
-      for (let sIdx = trailStart; sIdx <= shownStep; sIdx++) {
-        if (sIdx === shownStep) {
-          routeParts.push(`[${currentGlyph}]`);
-        } else {
-          routeParts.push(String(this.destOf(sIdx)));
-        }
-      }
-      rawTimeloop = routeParts.join(" > ");
-    } else if (!coldBoot || elapsedSec >= 2.5) {
-      rawTimeloop = "[?]";
-    }
-
-    const timeloopText = rawTimeloop && textGate >= 0.5 ? rawTimeloop : null;
     // The instrument's beat counter, in Tic Xenotation (beat 1 is the empty product)
     pushHud(tx(Math.floor(t * LOOP_BEATS) + 1), 0.04, HUD_BASELINE_Y, "left", "counter");
-    if (rawTimeloop) pushHud(rawTimeloop, aspect - 0.04, HUD_BASELINE_Y, "right", "timeloop");
 
     // Everything crescendos monotonically across the section AND through the 1-beat dive right up to
     // Beat 1 of the next 32-beat segment, when all tension suddenly releases into the stiff spring catch.
@@ -2465,9 +2413,8 @@ export class BloomScene implements Scene {
       sproutAnchors,
       // A blind world: only its own current (its way out) survives, and no lore text at all
       graphEdges: blindAll ? graphEdges.filter((e) => e.kind === "current" && e.zones.includes(worldZone)) : graphEdges,
-      timeloopText,
       rite,
-      texts: blindAll ? texts.filter((op) => op.role === "counter" || op.role === "timeloop") : texts,
+      texts: blindAll ? texts.filter((op) => op.role === "counter") : texts,
       sees: blindAll ? [worldZone] : null,
     };
   }

@@ -11,7 +11,6 @@ import { exportStillPng, exportVideoMp4 } from "./export/exporter";
 import { type GpuContext, initWebGpu } from "./gpu/context";
 import { WebGpuSceneRenderer } from "./gpu/sceneRenderer";
 import { WebGpuSwarmEngine } from "./gpu/swarmEngine";
-import { overlayLocked } from "./overlay/glitch";
 import { Teletype } from "./overlay/teletype";
 import { renderOverlay } from "./overlay/overlayRenderer";
 import { TrackerTrail, trackerGeometry } from "./overlay/tracker";
@@ -74,7 +73,6 @@ declare global {
 async function main(): Promise<void> {
   const gpuCanvas = document.getElementById("gpu-canvas") as HTMLCanvasElement;
   const overlayCanvas = document.getElementById("overlay-canvas") as HTMLCanvasElement;
-  const aboutLink = document.getElementById("about-link") as HTMLAnchorElement | null;
   const overlayCtx = overlayCanvas.getContext("2d");
   if (!gpuCanvas || !overlayCanvas || !overlayCtx) {
     showFatal("NUMOGRAM // CANVAS INIT FAILED");
@@ -698,13 +696,6 @@ async function main(): Promise<void> {
       y: tracking ? measured![1] - trackedCentroid![1] : 0,
       tracking,
     });
-    if (aboutLink) {
-      const txt = overlayLocked(lastFrame) ? lastFrame.timeloopText : null;
-      if (aboutLink.textContent !== (txt ?? "")) {
-        aboutLink.textContent = txt ?? "";
-      }
-      aboutLink.style.pointerEvents = txt ? "auto" : "none";
-    }
 
     const elapsed = performance.now() - tStart;
     smoothFrameMs = smoothFrameMs === 0 ? elapsed : smoothFrameMs * 0.9 + elapsed * 0.1;

@@ -97,8 +97,8 @@ crisp analysis superimposed.** Two layers, never confused:
 - No text explains what you are seeing. Titles, taglines and didactic labels (`x+y=9`) were cut.
 - What stays is lore and measurement: zone numerals, gates by cumulation (`Gt-36`), region names
   (`WARP`, `PLEX`, `TORQUE`), demon names in lower case (`djynxx`), mesh crossings with their
-  demon and its epithet (`MESH-30 8::2 nammamad` / `mirroracle`), portal-driven timeloop logs (`7 > 5 > [1]`), and the instrument's
-  beat counter in Tic Xenotation.
+  demon and its epithet (`MESH-30 8::2 nammamad` / `mirroracle`), and the instrument's log: its
+  beat counter in Tic Xenotation and its teletype. (A portal-driven zone-path log, `7 > 5 > [1]`, was cut.)
 - The detector's mistakes are numogrammatic: a low-confidence zone is misread as its syzygetic
   twin (`z_3` shows up as `z_6`), and portal entries classify through `[_]` / twin / `[z]`.
 
@@ -285,13 +285,14 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   reaches `ACTIVE_FOLLOW_LEVEL`), so the reticle trails the handover like a detector catching up with the
   flow. Its reticle is always drawn, even while the rest of the overlay has lost lock, never drops out,
   keeps a legible minimum size (`ACTIVE_MIN_R`), and is drawn as a double box (`ACTIVE_GAP_PX` apart).
-- **Instrument HUD** (`isHud`: the TX beat counter, the zone-path log, the `kf` crosshair with its roll
+- **Instrument HUD** (`isHud`: the TX beat counter and teletype, the `kf` crosshair with its roll
   servo) is constant: drawn every frame at full strength, before and regardless of the lock below.
-  The beat count and zone path are behind `LOG` (default off); the crosshair is always on.
+  The beat count and teletype are behind `LOG` (default on); the crosshair is always on.
 - **Teletype** (`teletype.ts`, behind `LOG`): the instrument's log, read off consecutive frames (dive,
   landing, tracking lost/back, refocusing, rx lost/back, mesh discarded), worded by `TELETYPE_TEXT`,
   typed out `TELETYPE_CHARS_PER_FRAME` at a time, the last `TELETYPE_LINES` stacked above the counter,
-  smaller and tighter (`TELETYPE_SIZE`, `TELETYPE_LINE_SPACING`): the one exception to the two text sizes.
+  in the log's own size and line pitch, shared with the beat counter (`LOG_SIZE`, `LOG_LINE_SPACING`):
+  the one exception to the two text sizes.
   HUD: it never drops out with the analysis. Lore intercepts come later, checked against the book.
 - `overlayLocked(frame)` gates the rest of the layer: lost below `OVERLAY_MIN_GAIN`, at the white rail,
   and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, past `DIVE_PHASE_SPLIT`).

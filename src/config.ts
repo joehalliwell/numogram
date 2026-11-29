@@ -247,8 +247,11 @@ export const TEXT_LARGE = 0.04;
 export const TEXT_MEDIUM = 0.017;
 export const TEXT_STROKE_PX = 1; // Hershey stroke width (px); 1 = hairline, like every other overlay line
 /** Drawn label size per role: zone numerals large, everything else medium. */
+// The log (beat counter + teletype) is the one exception to the two sizes: smaller, tight lines
+export const LOG_SIZE = 0.7; // log text size as a fraction of TEXT_MEDIUM
+export const LOG_LINE_SPACING = 1.25; // log line pitch as a multiple of its text size: lower = tighter
 export const TEXT_SIZE = Object.fromEntries(
-  TEXT_ROLES.map((r) => [r, r === "zone" ? TEXT_LARGE : TEXT_MEDIUM]),
+  TEXT_ROLES.map((r) => [r, r === "zone" ? TEXT_LARGE : r === "counter" ? TEXT_MEDIUM * LOG_SIZE : TEXT_MEDIUM]),
 ) as Record<TextRole, number>;
 // Screen-space size below which a label of a role is not drawn at all (roles not listed: always drawn).
 export const TEXT_MIN: Partial<Record<TextRole, number>> = {
@@ -270,10 +273,8 @@ export const TELETYPE_TEXT = {
   rx: "+++rx",
   meshDiscarded: "{mesh} discarded",
 } as const;
-export const HUD_BASELINE_Y = 0.945; // baseline of the bottom HUD row (beat counter, zone path; viewport heights); the teletype stacks above it
+export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport heights); the teletype stacks above it
 export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)
-export const TELETYPE_SIZE = 0.7; // its text size as a fraction of TEXT_MEDIUM (the one exception to the two sizes)
-export const TELETYPE_LINE_SPACING = 1.25; // line pitch as a multiple of its text size: lower = tighter
 export const TELETYPE_CHARS_PER_FRAME = 1; // typing speed: higher = faster
 export const OVERLAY_MIN_GAIN = 0.68; // signal gain below which the overlay loses lock
 export const ACTIVE_FOLLOW_LEVEL = 0.2; // target crisis level at which the active reticle follows it
@@ -507,7 +508,7 @@ export const DEFAULTS = {
   speed: "0.1:0.4",
   density: 0.38,
   quantum: true, // ?quantum=0 draws the swarm classically (no superposition, no shot noise)
-  log: false, // ?log=1 shows the TX beat count and the zone-path log
+  log: true, // ?log=0 hides the log: the TX beat count and the teletype
   insightFull: true, // ?insight=staged stages the analysis across the loop
   flash: true, // ?flash=0 disables white-rail flashes and visual kick-pump flicker (photosensitivity)
   flicker: true, // ?flicker=0 disables kick-locked visual gain pump independently of white flashes

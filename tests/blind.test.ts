@@ -39,7 +39,7 @@ describe("a world can blind the analysis to parts of the lore (ZoneEnv.blind)", 
 const BLIND = [...Array(10).keys()].find((z) => envOf(z).blind?.includes("analysis"));
 
 describe.skipIf(BLIND === undefined)("a world can blind the whole analysis (blind: analysis)", () => {
-  const isHudRole = (r?: string) => r === "counter" || r === "timeloop";
+  const isHudRole = (r?: string) => r === "counter";
   it("only its own current and its own reticle, never the next zone's; no lore text, no stray detections", () => {
     (globalThis as Record<string, unknown>).Path2D ??= class {
       moveTo() {}

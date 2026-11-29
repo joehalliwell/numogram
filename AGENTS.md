@@ -37,9 +37,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - Toggles live in the `Tab` debug pane; app defaults are in `DEFAULTS`. Mid-loop gain flicker
   (`FLICKER`) defaults **OFF**; audio (`M` toggles, `?audio=0`), full insight and white flashes (`FLASH`, `?flash=0` to disable)
   default **ON**. `BloomScene` itself defaults `whiteFlash` off (tests rely on it).
-- **HUD is constant:** the beat counter, zone-path log and `kf` crosshair (`isHud`, tracker) never
+- **HUD is constant:** the beat counter, the teletype and the `kf` crosshair (`isHud`, tracker) never
   drop out with the analysis (no lock gate, no text gate); a test sweeps the loop for it. The beat
-  count and zone path only draw with `LOG` on (`DEFAULTS.log`, off); the scene still emits them.
+  count and teletype draw with `LOG` on (`DEFAULTS.log`); the scene still emits the count.
 - **Active zone:** outside startup exactly one zone anchor is `active` every frame and its reticle is
   always shown (even with the overlay unlocked); a full-loop test enforces it. The one exception: a
   world blind to the `analysis` (`ZoneEnv.blind`, zone 0) draws only its own reticle (`frame.sees`), so

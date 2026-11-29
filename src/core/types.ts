@@ -24,7 +24,7 @@ export type XfOp =
     };
 
 export type TextAnchor = "left" | "middle" | "centre" | "right";
-export const TEXT_ROLES = ["zone", "gate", "demon", "mesh", "epithet", "region", "counter", "timeloop"] as const;
+export const TEXT_ROLES = ["zone", "gate", "demon", "mesh", "epithet", "region", "counter"] as const;
 export type TextRole = (typeof TEXT_ROLES)[number];
 
 export interface TextOp {
@@ -291,7 +291,6 @@ export interface SceneFrame {
   readonly zoneAnchors: readonly ZoneAnchor[];
   readonly sproutAnchors: readonly SproutAnchor[];
   readonly graphEdges: readonly GraphEdgeOverlay[];
-  readonly timeloopText: string | null;
   /** A crossing demon's rite, traced (screen space) up to `progress` (lore stage only). */
   readonly rite: { readonly pts: readonly Vec2[]; readonly progress: number } | null;
   readonly texts: readonly TextOp[];

@@ -78,6 +78,6 @@ describe("Hershey Simplex labels", () => {
       for (const op of scene.buildFrame(k / 1440, k, 16 / 9, 1, false).texts) sizes.add(op.size);
     }
     expect(sizes.size).toBeGreaterThan(0);
-    for (const sz of sizes) expect([TEXT_LARGE, TEXT_MEDIUM]).toContain(sz);
+    for (const sz of sizes) expect([TEXT_LARGE, TEXT_MEDIUM, TEXT_SIZE.counter]).toContain(sz); // the log is the one exception
   });
 });
