@@ -1,6 +1,7 @@
 /** Bloom scene: every zone sprouts copies of the whole, which bud copies of their own. */
 
 import { telemetryLost } from "./dropout";
+import { deathLevel } from "./death";
 import { defocusAt } from "./focus";
 import {
   Schedule,
@@ -108,8 +109,6 @@ import {
   envOf,
   SNOW_CRISIS_DARK,
   SNOW_GROUND,
-  DEATH_DARK_BEATS,
-  DEATH_FADE_BEATS,
 } from "../config";
 
 // Peripheral outer vertices of the stamp for clean, non-overlapping recursive tree branching
@@ -2411,9 +2410,7 @@ export class BloomScene implements Scene {
     // A straight exit fades to black over DEATH_FADE_BEATS, then holds pure black for DEATH_DARK_BEATS
     // (never less than the dive, which runs unseen in the black) up to the cut; overdrive capped at 1
     const beatsToCut = (SEG_BOUNDS[seg + 1] - frac(t)) * LOOP_BEATS;
-    const dark = Math.max(DEATH_DARK_BEATS, DIVE_BEATS);
-    const deathX = Math.min(1, Math.max(0, (beatsToCut - dark) / DEATH_FADE_BEATS));
-    const death = this.straightExit(seg) ? deathX * deathX * (3 - 2 * deathX) : 1;
+    const death = this.straightExit(seg) ? deathLevel(beatsToCut) : 1;
     const climaxG = death < 1 ? death * Math.min(1, climaxGain(beatsToLaunch, u * SEG_BEATS[seg], g, allowBounce, this.seed + seg * 131, false, this.whiteFlash)) : climaxGain(
       beatsToLaunch,
       u * SEG_BEATS[seg],

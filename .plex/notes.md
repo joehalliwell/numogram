@@ -77,7 +77,9 @@ crisp analysis superimposed.** Two layers, never confused:
 - **Claustrophobia.** Zone 0 has one numogram link, so one way out unsteered (the user's pick still
   wins); `regime.close` (scene zoom multiplier) presses the camera in and its crown is compact.
   A `straight` zone's exit dies: it fades to black over `DEATH_FADE_BEATS`, then stays pure black
-  for `DEATH_DARK_BEATS` (never less than the dive) up to the cut.
+  for `DEATH_DARK_BEATS` (never less than the dive) up to the cut (`deathLevel`, shared by picture and
+  sound: the world bus tapers with it to `DEATH_AUDIO_FLOOR`, so the black holds only the lab's
+  metronome and servos; the score is already gated by the swarm's gain).
   The dive still runs, unseen in the black, so the swarm goes through the singularity and the next
   world lands like any other (freezing the world instead left the mass spread out and it swirled in).
   The roll rides that dive's calm variant (no `ROLL_DIVE_TORQUE`), rejoining the

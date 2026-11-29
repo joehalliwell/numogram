@@ -81,6 +81,12 @@ export function segmentOf(beat: number): number {
   return segAt(beat).seg;
 }
 
+/** Beats from a loop beat to the end of its segment (the next landing). */
+export function beatsToCut(beat: number): number {
+  const { seg, x } = segAt(beat);
+  return SEG_BEATS[seg] - x;
+}
+
 export function stepKind(eighthIdx: number): StepKind {
   return wrap(eighthIdx, 2) === 0 ? "kick" : "open-hat";
 }
