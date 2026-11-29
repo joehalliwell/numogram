@@ -65,10 +65,9 @@ export const GATES: readonly number[] = ZONES.map((n) =>
 
 /**
  * The Pandemonium Matrix, by mesh number (`mesh = a(a-1)/2 + b` for pair a::b, a > b).
- * Secondary sources (ccrugateways.com/en/pandemonium; a Numogram gist listing "[M#nn] a::b Name"),
- * which agree on every overlap: the five syzygetic demons and the four epithets the first gives
- * (Mesh-05 King Sid, -07 Old Skug, -09 Scar-head, -13 the Tickler). Not yet checked against the
- * primary text (Ccru: Writings 1997-2003).
+ * Verified against the primary text, Ccru: Writings 1997-2003: its "[M#nn] a::b Name" roster matches
+ * all 45 names and pairs. Its "Pandemonium Matrix" extracts spell three variants (Mesh-29 "Mur Mur",
+ * Mesh-37 "Tutagool", Mesh-40 "Ununak"); the roster spellings are used here.
  */
 const PANDEMONIUM: readonly string[] = [
   "LURGO", "DUODDOD", "DOOGU", "IXIX", "IXIGOOL", "IXIDOD", "KRAKO", "SUKUGOOL", "SKOODU", "SKARKIX",

@@ -47,9 +47,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   and the roll servo (`frame.roll`: horizon + square-up target) with 1px `fillRect`s/dots only. The
   `kf` readout is `residual` (observed innovation RMS), never `sigma`: the covariance converges to a
   data-independent constant. Clear the trail on every `kalmanReset` or tracker reset.
-- **Pandemonium:** `mesh = a(a−1)/2 + b` is confirmed (Mesh grid + all five syzygetic numbers). The
-  45 names in `model.ts` come from two agreeing secondary sources, unchecked against the primary
-  CCRU text: never add lore from memory; cite a source in `model.ts`.
+- **Pandemonium:** `mesh = a(a−1)/2 + b` and all 45 names/pairs in `model.ts` are verified against
+  *Ccru: Writings 1997–2003*. Never add lore from memory: check the primary text and cite it.
 
 ## Causality (design rule)
 - The diagram (sprouting, timeloop activation, crisis) drives the particle swarm; the swarm drives (or

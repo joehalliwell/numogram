@@ -111,8 +111,8 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Pandemonium**: 45 demons, one per pair `a > b`, numbered `mesh = a(a−1)/2 + b` (it reproduces the
   Mesh grid row by row and all five syzygetic Mesh numbers). Every demon is named (`PANDEMONIUM` in
   `model.ts`) and classed by region: chronodemons inside the Time-Circuit, xenodemons inside Warp and
-  Plex, amphidemons crossing between. *Names come from two secondary sources that agree on every
-  overlap; they are not yet checked against the primary text (Ccru: Writings 1997–2003).*
+  Plex, amphidemons crossing between. Names and pairs are verified against *Ccru: Writings
+  1997–2003* (its roster; the Pandemonium Matrix extracts there spell a few variants).
 - **Tic Xenotation** (Barker): `2 = ':'`, the k-th prime is `'(' tx(k) ')'`, products concatenate;
   a parser inverts it (round-trip tested).
 
