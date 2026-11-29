@@ -25,8 +25,12 @@ import {
   DEFAULTS,
   INSIGHT_STAGES,
   LOOP_SECONDS,
+  LOOP_BEATS,
+  SEG_BEATS,
+  SEG_BOUNDS,
   FPS,
 } from "./config";
+import { Itinerary, pickWindow } from "./core/itinerary";
 
 const STEP_MS = 1000 / FPS;
 const TOTAL_LOOP_FRAMES = FPS * LOOP_SECONDS;
@@ -125,6 +129,8 @@ async function main(): Promise<void> {
   let paused = false;
   let frameIdx = 0;
   let loopCount = 0;
+  // The zones as last drawn (viewport-height units), for click-to-steer hit tests
+  let lastZoneAnchors: readonly ZoneAnchor[] = [];
   let relockSec: number | undefined = undefined;
   let relockNonce = 0;
   let insightFull = initialInsightFull;
@@ -213,6 +219,36 @@ async function main(): Promise<void> {
     ((frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES) * LOOP_SECONDS;
 
   const audio = new TechnoEngine();
+
+  // The itinerary: optional live steering of the next dive target, the lore's route otherwise.
+  // Shared by the scene and the audio so both play the same world. A fresh one on seek / reseed.
+  let itinerary = new Itinerary();
+  const resetItinerary = () => {
+    itinerary = new Itinerary();
+    scene.setItinerary(itinerary);
+    audio.setItinerary(itinerary);
+  };
+  resetItinerary();
+
+  /** Steer the current world into `zone`, if its pick window is open (blocked through transitions). */
+  const tryPick = (zone: number): boolean => {
+    const t = (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES;
+    const beat = t * LOOP_BEATS;
+    let seg = SEG_BEATS.length - 1;
+    while (seg > 0 && beat < SEG_BOUNDS[seg] * LOOP_BEATS) seg--;
+    const x = beat - SEG_BOUNDS[seg] * LOOP_BEATS;
+    const win = pickWindow(seg);
+    if (x < win.from || x >= win.until) return false;
+    itinerary.pick(Math.max(0, loopCount) * SEG_BEATS.length + seg, zone);
+    audio.announce(zone);
+    return true;
+  };
+
+  // 0-9 -> steer the next dive into that zone
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[0-9]$/.test(e.key)) tryPick(Number(e.key));
+  });
   audio.setMuted(!initialAudio);
 
   // Heavy 2D Kalman gimbal tracking the GPU intensity-weighted particle center of mass
@@ -275,6 +311,7 @@ async function main(): Promise<void> {
       },
       onSeek: (t) => {
         frameIdx = Math.floor(frac(t) * TOTAL_LOOP_FRAMES);
+        resetItinerary();
         liveKalman.reset(0.5 * (gpuCanvas.width / Math.max(1, gpuCanvas.height)), 0.5);
         liveTrail.clear();
       },
@@ -285,6 +322,7 @@ async function main(): Promise<void> {
           config.seed = partial.seed;
           scene = makeScene(config.seed);
           loopCount = 0;
+          resetItinerary();
           needsRebuild = true;
         }
         if (partial.transport !== undefined) {
@@ -382,6 +420,7 @@ async function main(): Promise<void> {
     setSeed(seed: number) {
       config.seed = seed;
       scene = makeScene(seed);
+      resetItinerary();
       rebuildPipeline();
     },
     setTransport(transport: TransportKind) {
@@ -447,6 +486,16 @@ async function main(): Promise<void> {
     const rect = gpuCanvas.getBoundingClientRect();
     const nx = rect.width > 0 ? (ev.clientX - rect.left) / rect.width : 0.5;
     const ny = rect.height > 0 ? (ev.clientY - rect.top) / rect.height : 0.5;
+    // On a zone (anchors are in viewport-height units): steer there, or nothing while blocked
+    const hx = rect.height > 0 ? (ev.clientX - rect.left) / rect.height : 0;
+    const hy = rect.height > 0 ? (ev.clientY - rect.top) / rect.height : 0;
+    const hit = lastZoneAnchors
+      .filter((a) => !a.diveTarget && a.alpha > 0.05 && Math.hypot(a.x - hx, a.y - hy) <= Math.max(a.r, 0.03) * 1.2)
+      .sort((a, b) => Math.hypot(a.x - hx, a.y - hy) - Math.hypot(b.x - hx, b.y - hy))[0];
+    if (hit) {
+      tryPick(hit.zone);
+      return;
+    }
     triggerChamberShock(nx, ny);
   });
 
@@ -599,7 +648,9 @@ async function main(): Promise<void> {
       lastFrame.signalGain,
       lastFrame.turbulence,
       lastFrame.zoneAnchors.find((a) => a.active)?.zone ?? null,
+      loopCount,
     );
+    lastZoneAnchors = lastFrame.zoneAnchors;
     if (aboutLink) {
       const txt = overlayLocked(lastFrame) ? lastFrame.timeloopText : null;
       if (aboutLink.textContent !== (txt ?? "")) {

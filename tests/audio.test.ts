@@ -276,3 +276,17 @@ describe("snare: gated by the engine's running bar count, not the scene", () => 
     }
   });
 });
+
+describe("steering: zone-dependent score functions honour an explicit zone", () => {
+  it("plays the given zone's world instead of the lore's, wherever in the loop", () => {
+    for (let z = 0; z < 10; z++) {
+      for (const beat of [1, 40, 70]) {
+        expect(entryVoice(beat, z)).toBe(ZONE_VOICES[z] ?? null);
+        // Same zone, same key, wherever it is played
+        expect(droneHz(beat, z)).toBe(droneHz(beat + 32, z));
+        expect(bassHz(beat * 4, 0, z)).toBeCloseTo(droneHz(beat, z) * 2, 9);
+        expect(sweepPos(beat, z) !== null).toBe(entryVoice(beat, z) === "sweep");
+      }
+    }
+  });
+});

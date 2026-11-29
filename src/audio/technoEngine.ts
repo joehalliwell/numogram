@@ -63,6 +63,7 @@ import {
   STAB_SEMITONES,
 } from "../config";
 import { hnoise } from "../core/anim";
+import type { Itinerary } from "../core/itinerary";
 import {
   DRONE_HZ,
   droneDrive,
@@ -74,6 +75,7 @@ import {
   bassHz,
   bassNote,
   bassSwing,
+  segmentOf,
   arpNote,
   snareAt,
   klaxonAt,
@@ -146,6 +148,14 @@ export class TechnoEngine {
   private klaxonCurve: Float32Array<ArrayBuffer> | null = null;
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private lastActiveZone: number | null = null;
+  /** The last zone whose motif played (a pick or the handover): never announce the same one twice running. */
+  private announced: number | null = null;
+  private itinerary: Itinerary | null = null;
+  /** Loop count of the step being scheduled, and the visuals' latest loop count. */
+  private loop = 0;
+  private visLoop = 0;
+  /** Zone of the world the step being scheduled sits in (undefined: follow the lore). */
+  private stepZone: number | undefined = undefined;
   private timerId: number | null = null;
 
   private nextStepTime = 0;
@@ -362,7 +372,7 @@ export class TechnoEngine {
     this.droneLevel.gain.setValueAtTime(v.level, now);
     this.droneFilter.frequency.cancelScheduledValues(now);
     this.droneFilter.frequency.setValueAtTime(v.cutoff, now);
-    const hz = droneHz(loopSec / BEAT_SECONDS);
+    const hz = droneHz(loopSec / BEAT_SECONDS, this.zoneAt(Math.floor(loopSec / EIGHTH_SECONDS)));
     for (const o of this.droneOscs) {
       o.frequency.cancelScheduledValues(now);
       o.frequency.setValueAtTime(hz, now);
@@ -393,8 +403,10 @@ export class TechnoEngine {
       nextIdx += 1;
       waitSec += EIGHTH_SECONDS;
     }
+    this.loop = this.visLoop + Math.floor(nextIdx / totalEighths);
     this.stepIdx = nextIdx % totalEighths;
     this.nextStepTime = this.ctx.currentTime + waitSec;
+    this.stepZone = this.zoneAt(this.stepIdx);
     this.resetDrone(loopSec);
   }
 
@@ -452,14 +464,13 @@ export class TechnoEngine {
     signalGain: number,
     turbulence: number,
     activeZone: number | null = null,
+    loopCount = 0,
   ): void {
     this.currentTurbulence = turbulence;
+    this.visLoop = loopCount;
     if (activeZone !== this.lastActiveZone) {
       this.lastActiveZone = activeZone;
-      if (activeZone !== null && this.ctx && this.isActive && !paused) {
-        // Quantised onto the next unscheduled eighth of the audio clock
-        this.triggerStab(Math.max(this.nextStepTime, this.ctx.currentTime + 0.005), activeZone);
-      }
+      if (activeZone !== null && !paused) this.announce(activeZone);
     }
     if (paused !== this.paused) {
       this.paused = paused;
@@ -498,6 +509,7 @@ export class TechnoEngine {
     const lookahead = 0.095;
     const totalEighths = LOOP_BEATS * 2;
     while (this.nextStepTime < this.ctx.currentTime + lookahead) {
+      this.stepZone = this.zoneAt(this.stepIdx);
       const ev = stepEvent(this.stepIdx);
       if (ev.kind === "kick") {
         this.triggerKick(this.nextStepTime, ev.accent);
@@ -510,17 +522,36 @@ export class TechnoEngine {
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
-      if (klaxonAt(this.stepIdx)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
+      if (klaxonAt(this.stepIdx, this.stepZone)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
         const t16 = this.nextStepTime + (j * EIGHTH_SECONDS) / 2;
         this.playBass(t16 + bassSwing(s), s);
-        const arp = arpNote(s);
+        const arp = arpNote(s, this.stepZone);
         if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
       }
       this.nextStepTime += EIGHTH_SECONDS;
       this.stepIdx = (this.stepIdx + 1) % totalEighths;
+      if (this.stepIdx === 0) this.loop++;
     }
+  }
+
+  /** Steer by `it`: each scheduled step plays the world its absolute index lands in. */
+  setItinerary(it: Itinerary | null): void {
+    this.itinerary = it;
+  }
+
+  /** The zone of the world loop eighth `e` (of the loop being scheduled) sits in. */
+  private zoneAt(e: number): number | undefined {
+    if (!this.itinerary) return undefined;
+    return this.itinerary.from(this.loop * SEGMENTS.length + segmentOf(e / 2));
+  }
+
+  /** Play `zone`'s motif on the next unscheduled eighth, unless it was the last one announced. */
+  announce(zone: number): void {
+    if (zone === this.announced || !this.ctx || !this.isActive || this.paused) return;
+    this.announced = zone;
+    this.triggerStab(Math.max(this.nextStepTime, this.ctx.currentTime + 0.005), zone);
   }
 
   /** Sidechain: the drone drops under each kick and releases (mirrors `duckGain`). */
@@ -560,7 +591,7 @@ export class TechnoEngine {
   /** Ramp the sweep to its value at this eighth; jump on a landing (or a resync). */
   private driveSweep(time: number, beat: number, jump: boolean): void {
     if (!this.sweep) return;
-    const p = sweepPos(beat);
+    const p = sweepPos(beat, this.stepZone);
     const level = p === null ? 0 : SWEEP_LEVEL * sweepFade(beat);
     const hz = SWEEP_HZ[0] * (SWEEP_HZ[1] / SWEEP_HZ[0]) ** (p ?? 0);
     const { filter, level: g } = this.sweep;
@@ -583,7 +614,7 @@ export class TechnoEngine {
   private triggerKlaxon(time: number, beat: number): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
-    const hz = droneHz(beat) * 2 ** KLAXON_OCTAVES;
+    const hz = droneHz(beat, this.stepZone) * 2 ** KLAXON_OCTAVES;
     const d = KLAXON_DETUNE_CENTS;
     const voices: [OscillatorType, number, number][] = [
       ["sawtooth", 1, -d],
@@ -655,7 +686,7 @@ export class TechnoEngine {
   private triggerArp(time: number, s: number, semis: number, vel: number): void {
     if (!this.ctx || !this.space || !this.noiseBuf) return;
     const ctx = this.ctx;
-    const hz = droneHz(s / 4) * 2 ** (ARP_OCTAVES + semis / 12);
+    const hz = droneHz(s / 4, this.stepZone) * 2 ** (ARP_OCTAVES + semis / 12);
     const env = ctx.createGain();
     const peak = ARP_LEVEL * vel;
     env.gain.setValueAtTime(0.0001, time);
@@ -700,7 +731,7 @@ export class TechnoEngine {
       this.droneFilter.frequency.exponentialRampToValueAtTime(peak.cutoff, time);
       this.droneLevel.gain.setValueAtTime(v.level, time);
       this.droneFilter.frequency.setValueAtTime(v.cutoff, time);
-      for (const o of this.droneOscs) o.frequency.setValueAtTime(droneHz(beat), time); // new world, new key
+      for (const o of this.droneOscs) o.frequency.setValueAtTime(droneHz(beat, this.stepZone), time); // new world, new key
       return;
     }
     this.droneLevel.gain.linearRampToValueAtTime(v.level, time);
@@ -761,7 +792,7 @@ export class TechnoEngine {
     const note = bassNote(s);
     if (!this.bass || !note) return;
     const { saw, sub, filter, env } = this.bass;
-    const hz = bassHz(s, note.semis);
+    const hz = bassHz(s, note.semis, this.stepZone);
     if (note.slide && this.bassLastHz > 0) {
       saw.frequency.setValueAtTime(this.bassLastHz, time);
       saw.frequency.exponentialRampToValueAtTime(hz, time + BASS_SLIDE);

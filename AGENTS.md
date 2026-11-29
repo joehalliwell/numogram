@@ -59,6 +59,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   *Ccru: Writings 1997–2003*. Never add lore from memory: check the primary text and cite it.
 
 ## Causality (design rule)
+- **Steering:** a pick (`Itinerary`, keys/clicks) only sets the next dive target; the crisis then
+  grows there and the swarm, camera and reticle follow as usual. Offline tables, export and tests
+  follow the lore's `ROUTE`; only live frames read the itinerary.
 - **The one deliberate exception — observation:** the overlay's drawn reticles (`renderOverlay`'s
   return, one frame late, `observationWeights` → anchor `.w`) collapse the swarm's superposition. It
   touches only where particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or

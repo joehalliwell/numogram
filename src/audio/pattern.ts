@@ -61,6 +61,11 @@ function segAt(beat: number): { seg: number; x: number } {
   return { seg, x: b - SEG_STARTS[seg] };
 }
 
+/** Segment index of a loop beat. */
+export function segmentOf(beat: number): number {
+  return segAt(beat).seg;
+}
+
 export function stepKind(eighthIdx: number): StepKind {
   return wrap(eighthIdx, 2) === 0 ? "kick" : "open-hat";
 }
@@ -85,14 +90,14 @@ export function worldZone(beat: number): number {
 }
 
 /** Drone pitch: the world's zone as a pitch class in the drone octave; it retunes only on landings. */
-export function droneHz(beat: number): number {
-  return DRONE_HZ * 2 ** (MINOR_PENTATONIC[worldZone(beat) % 5] / 12);
+export function droneHz(beat: number, zone = worldZone(beat)): number {
+  return DRONE_HZ * 2 ** (MINOR_PENTATONIC[zone % 5] / 12);
 }
 
 // ── Zone entry voices ────────────────────────────────────────────────────────────────────────
 /** The entry voice of the world playing at this beat (by the zone it remerged on), if any. */
-export function entryVoice(beat: number): EntryVoice | null {
-  return ZONE_VOICES[worldZone(beat)] ?? null;
+export function entryVoice(beat: number, zone = worldZone(beat)): EntryVoice | null {
+  return ZONE_VOICES[zone] ?? null;
 }
 
 /** Beats since landing, and whether this beat is in the world's playable span (not the dive). */
@@ -102,8 +107,8 @@ function inWorld(beat: number): { x: number; live: boolean } {
 }
 
 /** Sweep position in [0, 1] across the world (landing -> dive), or null outside a sweep world. */
-export function sweepPos(beat: number): number | null {
-  if (entryVoice(beat) !== "sweep") return null;
+export function sweepPos(beat: number, zone = worldZone(beat)): number | null {
+  if (entryVoice(beat, zone) !== "sweep") return null;
   const { seg, x } = segAt(beat);
   return Math.min(1, x / SEG_BEATS[seg]);
 }
@@ -117,9 +122,9 @@ export function sweepFade(beat: number): number {
 const KLAXON_HITS = [0];
 
 /** Whether a klaxon blast starts on loop eighth `e`. */
-export function klaxonAt(e: number): boolean {
+export function klaxonAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): boolean {
   const beat = wrap(e, LOOP_BEATS * 2) / 2;
-  return entryVoice(beat) === "klaxon" && KLAXON_HITS.includes(segAt(beat).x);
+  return entryVoice(beat, zone) === "klaxon" && KLAXON_HITS.includes(segAt(beat).x);
 }
 
 /**
@@ -129,10 +134,13 @@ export function klaxonAt(e: number): boolean {
 const ARP_CYCLE = [0, 7, 12, 15, 19, 12];
 const ARP_FROM_BEATS = 4;
 
-export function arpNote(s: number): { semis: number; vel: number } | null {
+export function arpNote(
+  s: number,
+  zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4),
+): { semis: number; vel: number } | null {
   const beat = wrap(s, LOOP_BEATS * 4) / 4;
   const { x, live } = inWorld(beat);
-  if (entryVoice(beat) !== "arp" || !live || x < ARP_FROM_BEATS) return null;
+  if (entryVoice(beat, zone) !== "arp" || !live || x < ARP_FROM_BEATS) return null;
   const i = Math.round((x - ARP_FROM_BEATS) * 4);
   return { semis: ARP_CYCLE[i % ARP_CYCLE.length], vel: i % ARP_CYCLE.length === 0 ? 1 : 0.7 };
 }
@@ -172,7 +180,7 @@ type Bar = readonly (BassNote | null)[];
 const _ = null;
 
 /**
- * Minimal electro: one bar, the whole phrase (the dive silences Bar 8's Beat 4). Straight paired
+ * Minimal electro: one bar, the whole phrase, running on through the dive. Straight paired
  * root pulses on the "&"/"a" off the kick (the kick owns every downbeat); the octave answers on
  * Beats 2 and 4. 16 sixteenths.
  */
@@ -183,18 +191,18 @@ const BAR: Bar = [
 ];
 const PHRASE_BARS: readonly Bar[] = Array(8).fill(BAR);
 
-/** The bass note on loop sixteenth `s`, or null: silent through the intro and the dive. */
+/** The bass note on loop sixteenth `s`, or null (a rest). */
 export function bassNote(s: number): BassNote | null {
   const i = wrap(s, LOOP_BEATS * 4);
   const { seg, x } = segAt(i / 4);
   const p = x - (SEG_BEATS[seg] - PHRASE_BEATS);
-  if (p < 0 || x >= SEG_BEATS[seg] - DIVE_BEATS) return null;
+  if (p < 0) return null;
   return PHRASE_BARS[Math.floor(p / 4)][Math.round((p % 4) * 4)];
 }
 
 /** Bass pitch: the world's root an octave above the drone, `semis` up from it. */
-export function bassHz(s: number, semis: number): number {
-  return droneHz(wrap(s, LOOP_BEATS * 4) / 4) * 2 * 2 ** (semis / 12);
+export function bassHz(s: number, semis: number, zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4)): number {
+  return droneHz(wrap(s, LOOP_BEATS * 4) / 4, zone) * 2 * 2 ** (semis / 12);
 }
 
 /** How late sixteenth `s` lands (s): the off-sixteenths drag, MPC-style. */
