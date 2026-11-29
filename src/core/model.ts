@@ -78,6 +78,20 @@ const PANDEMONIUM: readonly string[] = [
   "UMMNU",
 ];
 
+/** Each demon's epithet, by mesh number, verbatim from the same Pandemonium Matrix extracts. */
+const EPITHETS: readonly string[] = [
+  "(Terminal) Initiator", "Duplicitous Redoubler", "Original-Schism", "Abductor", "Over-Ghoul",
+  "The Zombie-Maker", "The Croaking Curse", "The Sucking-Ghoul", "The Fashioner", "Buzz-Cutter",
+  "Decimal Camouflage", "Occulturation", "Ticking Machines", "Clicking Menaces", "Desolator",
+  "Source of Subnothingness", "Infiltrator", "Decentred Threat", "Child Stealer", "Bag of Tricks",
+  "Pseudo-Basis", "Break-Outs", "After Babylon", "Broken Mirror", "Dabbler", "Regenerator",
+  "Upholder", "Heavy Atmosphere", "Webmaker", "Dream-Serpent", "Mirroracle", "The Mist-Crawler",
+  "Keeper of Old Terrors", "Desert Swimmer", "Alien Mother", "Tentacle Face (Fishy-princess)",
+  "Seething Void", "The Tattered Ghoul", "Double-Undoing", "Particle Clocks", "Blind Catastrophe",
+  "Cosmotraumatics", "Tachyonic immobility (slow vortex)", "Mimetic Anorganism",
+  "Ultimate Inconsequence",
+];
+
 /** chrono: both zones on the Time-Circuit; xeno: neither (Warp/Plex); amphi: one of each. */
 export type DemonKind = "chrono" | "amphi" | "xeno";
 
@@ -85,6 +99,7 @@ export interface Demon {
   readonly pair: readonly [number, number];
   readonly mesh: number;
   readonly name: string;
+  readonly epithet: string;
   readonly kind: DemonKind;
   readonly syzygetic: boolean;
   readonly label: string;
@@ -107,6 +122,7 @@ export const DEMONS: readonly Demon[] = (() => {
         pair: [a, b],
         mesh,
         name,
+        epithet: EPITHETS[mesh],
         kind: tcA && tcB ? "chrono" : !tcA && !tcB ? "xeno" : "amphi",
         syzygetic: a + b === 9,
         label: `MESH-${padded} ${a}::${b} ${name}`,

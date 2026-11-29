@@ -119,6 +119,7 @@ export const ROLE_SIZE: Record<Exclude<TextRole, "tiny">, number> = {
   gate: TEXT_MEDIUM,
   demon: TEXT_MEDIUM,
   mesh: TEXT_MEDIUM,
+  epithet: TEXT_MEDIUM,
   region: TEXT_MEDIUM,
   counter: TEXT_MEDIUM,
 };
@@ -128,6 +129,7 @@ export const ROLE_MIN: Record<TextRole, number> = {
   gate: 0.012,
   demon: 0.015,
   mesh: 0.007,
+  epithet: 0, // drawn only under a label that was drawn
   region: 0.012,
   counter: 0,
   tiny: 1e9,

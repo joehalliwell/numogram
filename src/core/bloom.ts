@@ -1646,13 +1646,13 @@ export class BloomScene implements Scene {
       anchor: TextAnchor = "left",
       halo = false,
       role?: TextRole,
-    ) => {
+    ): boolean => {
       const finalAlpha = alpha * textGate;
-      if (finalAlpha <= 0.01 || size < 0.003) return;
+      if (finalAlpha <= 0.01 || size < 0.003) return false;
       let finalSize = TEXT_MEDIUM;
       if (role !== undefined) {
-        if (size < ROLE_MIN[role]) return;
-        if (role === "tiny") return;
+        if (size < ROLE_MIN[role]) return false;
+        if (role === "tiny") return false;
         finalSize = ROLE_SIZE[role];
       }
       texts.push({
@@ -1666,6 +1666,11 @@ export class BloomScene implements Scene {
         halo,
         role,
       });
+      return true;
+    };
+    // A demon's epithet, one line under its label (labels keep a fixed screen size)
+    const pushEpithet = (epithet: string, x: number, y: number, alpha: number, anchor: TextAnchor) => {
+      pushText(epithet.toLowerCase(), x, y + ROLE_SIZE.epithet * 1.5, ROLE_SIZE.epithet, PALE, alpha, anchor, true, "epithet");
     };
 
     // Crisis weights: the exit zone hosts the crisis until the handover crossfade, then the new target
@@ -1813,30 +1818,18 @@ export class BloomScene implements Scene {
             this.zoom.lensR *
             TScreen.scale(this.lay.pos[crossing.pair[0]]) *
             2.2;
-          pushText(
-            crossing.name.toLowerCase(),
-            mx + px * off,
-            my + py * off,
-            0.034 * sigma,
-            PALE,
-            alpha * crossingEnv * detail,
-            "centre",
-            true,
-            "demon",
-          );
+          const dA = alpha * crossingEnv * detail;
+          if (
+            pushText(crossing.name.toLowerCase(), mx + px * off, my + py * off, 0.034 * sigma, PALE, dA, "centre", true, "demon")
+          ) {
+            pushEpithet(crossing.epithet, mx + px * off, my + py * off, dA, "centre");
+          }
         } else {
           const lab = `MESH-${String(crossing.mesh).padStart(2, "0")}  ${crossing.pair[0]}::${crossing.pair[1]} ${crossing.name.toLowerCase()}`;
-          pushText(
-            lab,
-            mx,
-            my - 0.012 * sigma,
-            0.015 * sigma,
-            PALE,
-            alpha * crossingEnv * detail,
-            "middle",
-            true,
-            "mesh",
-          );
+          const mA = alpha * crossingEnv * detail;
+          if (pushText(lab, mx, my - 0.012 * sigma, 0.015 * sigma, PALE, mA, "middle", true, "mesh")) {
+            pushEpithet(crossing.epithet, mx, my - 0.012 * sigma, mA, "middle");
+          }
         }
       }
 

@@ -36,6 +36,21 @@ describe("Pandemonium: all 45 demons are named", () => {
     }
   });
 
+  it("gives every demon its epithet from the Pandemonium Matrix", () => {
+    expect(DEMONS.every((d) => d.epithet.length > 0)).toBe(true);
+    for (const [m, epithet] of [
+      [0, "(Terminal) Initiator"],
+      [4, "Over-Ghoul"], // wraps onto the next line in the source
+      [5, "The Zombie-Maker"],
+      [14, "Desolator"],
+      [30, "Mirroracle"],
+      [36, "Seething Void"],
+      [44, "Ultimate Inconsequence"],
+    ] as const) {
+      expect(DEMONS[m].epithet).toBe(epithet);
+    }
+  });
+
   it("classes follow the regions: 15 chronodemons, 24 amphidemons, 6 xenodemons", () => {
     const count = (k: string) => DEMONS.filter((d) => d.kind === k).length;
     expect([count("chrono"), count("amphi"), count("xeno")]).toEqual([15, 24, 6]);
@@ -60,6 +75,30 @@ describe("lore on screen (lore stage)", () => {
       const m = Number(/^MESH-(\d\d)/.exec(op.text)![1]);
       expect(op.text.endsWith(` ${DEMONS[m].name!.toLowerCase()}`)).toBe(true);
     }
+  });
+
+  it("puts the demon's epithet, in lower case, just under every demon or mesh label", () => {
+    let checked = 0;
+    for (const f of frames) {
+      const heads = f.texts.filter((op) => op.role === "mesh" || op.role === "demon");
+      const eps = f.texts.filter((op) => op.role === "epithet");
+      expect(eps).toHaveLength(heads.length);
+      for (const head of heads) {
+        const d =
+          head.role === "mesh"
+            ? DEMONS[Number(/^MESH-(\d\d)/.exec(head.text)![1])]
+            : DEMONS.find((x) => x.name.toLowerCase() === head.text)!;
+        // the same demon may show in two wholes (e.g. mid-dive): pair each label with its nearest epithet
+        const ep = eps
+          .filter((e) => e.text === d.epithet.toLowerCase())
+          .sort((a, b) => Math.abs(a.x - head.x) - Math.abs(b.x - head.x))[0];
+        expect(ep).toBeDefined();
+        expect(ep!.y).toBeGreaterThan(head.y);
+        expect(ep!.x).toBeCloseTo(head.x, 9);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it("gates read Gt-<cumulation>, each a triangular number of a zone", () => {
