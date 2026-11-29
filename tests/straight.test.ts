@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Itinerary } from "../src/core/itinerary";
-import { DEATH_DARK_BEATS, DEATH_FADE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BOUNDS, SEG_BEATS, SEG_HOLDS } from "../src/config";
+import { DEATH_DARK_BEATS, DEATH_FADE_BEATS, DIVE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BOUNDS, SEG_BEATS, SEG_HOLDS } from "../src/config";
 import { BloomScene, wrapPi } from "../src/core/bloom";
 import { zoneWhere } from "./zoneFlags";
 
 const STRAIGHT = zoneWhere((e) => e.straight === true);
-const PLAIN = zoneWhere((e) => !e.straight)!;
 
 /** World 1 steered into a zone (a straight-exit one by default); it leaves unsteered in segment 1's dive. */
 function viaConfined(zone = STRAIGHT!) {
@@ -22,8 +21,8 @@ function viaConfined(zone = STRAIGHT!) {
 }
 const launch = (s: number) => SEG_BOUNDS[s] + (SEG_HOLDS[s] * SEG_BEATS[s]) / LOOP_BEATS;
 
-describe.skipIf(STRAIGHT === undefined)("a straight exit: no dive, no spin; the world dies, then cuts", () => {
-  it("no wormhole: the world holds still through the dive beat and dies to black", () => {
+describe.skipIf(STRAIGHT === undefined)("a straight exit: the world dies, dives unseen in the black without spin, then cuts", () => {
+  it("dives like any exit (the swarm goes through the singularity), black through the whole dive", () => {
     const scene = viaConfined();
     const frames = [];
     for (let t = launch(1) + 0.5 / LOOP_FRAMES; t < SEG_BOUNDS[2]; t += 1 / LOOP_FRAMES) {
@@ -31,17 +30,13 @@ describe.skipIf(STRAIGHT === undefined)("a straight exit: no dive, no spin; the 
       frames.push(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false));
     }
     expect(frames.length).toBeGreaterThan(3);
-    let prev = Infinity;
     for (const f of frames) {
-      expect(f.wormhole?.kind).not.toBe("dive");
-      expect(f.signalGain).toBeLessThanOrEqual(1.0);
-      expect(f.signalGain).toBeLessThanOrEqual(prev + 1e-12);
-      prev = f.signalGain;
+      expect(f.wormhole?.kind).toBe("dive");
+      expect(f.signalGain).toBe(0);
     }
-    expect(frames[frames.length - 1].signalGain).toBeLessThan(0.1);
     // ...and the next world lights up at the cut
     const k = Math.round(SEG_BOUNDS[2] * LOOP_FRAMES);
-    expect(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).signalGain).toBeGreaterThan(frames[frames.length - 1].signalGain);
+    expect(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).signalGain).toBeGreaterThan(0);
   });
 
   it("the world's material holds through the death beat and hands over at the cut", () => {
@@ -61,8 +56,8 @@ describe.skipIf(STRAIGHT === undefined)("a straight exit: no dive, no spin; the 
       const k = Math.round((SEG_BOUNDS[2] - beatsBeforeCut / LOOP_BEATS) * LOOP_FRAMES);
       return scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).signalGain;
     };
-    const darkFrom = DEATH_DARK_BEATS;
-    const fadeFrom = DEATH_DARK_BEATS + DEATH_FADE_BEATS;
+    const darkFrom = Math.max(DEATH_DARK_BEATS, DIVE_BEATS); // the black always covers the dive
+    const fadeFrom = darkFrom + DEATH_FADE_BEATS;
     for (let b = 0.05; b < darkFrom - 0.05; b += 0.1) expect(gainAt(b)).toBe(0);
     let prev = 0;
     for (let b = darkFrom + 0.05; b < fadeFrom; b += 0.1) {
@@ -71,13 +66,6 @@ describe.skipIf(STRAIGHT === undefined)("a straight exit: no dive, no spin; the 
       prev = g;
     }
     expect(gainAt(fadeFrom + 0.5)).toBeGreaterThan(gainAt(darkFrom + 0.5 * DEATH_FADE_BEATS)); // the fade starts at fadeFrom
-  });
-
-  it("an ordinary exit still dives", () => {
-    const plain = viaConfined(PLAIN);
-    const t = launch(1) + 0.5 / LOOP_BEATS;
-    const k = Math.round(t * LOOP_FRAMES);
-    expect(plain.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).wormhole?.kind).toBe("dive");
   });
 
   it("the dive pumps no spin into the camera roll: it barely moves through the dive and after", () => {

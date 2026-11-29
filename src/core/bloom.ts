@@ -1083,8 +1083,6 @@ export class BloomScene implements Scene {
     g: number;
     pre: number;
     lock: number;
-    /** A straight exit's dive beat: no wormhole, the world holds still and dies (0..1 through the beat). */
-    die: number;
   } {
     const wrapped = frac(t);
     let seg = SEG_HOLDS.length - 1;
@@ -1096,16 +1094,12 @@ export class BloomScene implements Scene {
     }
     const start = SEG_BOUNDS[seg];
     const span = SEG_BOUNDS[seg + 1] - start;
-    const rawU = (wrapped - start) / span;
+    const u = (wrapped - start) / span;
     const segBeats = SEG_BEATS[seg];
-    const hold = SEG_HOLDS[seg];
-    // A straight exit does not dive: the world freezes at launch and dies over the dive beat
-    const die = rawU > hold && this.straightExit(seg) ? (rawU - hold) / (1 - hold) : 0;
-    const u = die > 0 ? hold : rawU;
-    const g = die > 0 ? 0 : diveCurve(u, hold);
-    const pre = precursorEnv(u, hold, g, segBeats);
-    const lock = lockEnv(u, hold, g, segBeats);
-    return { seg, target: this.live.get(seg)?.to ?? ROUTE[seg % ROUTE.length], u, g, pre, lock, die };
+    const g = diveCurve(u, SEG_HOLDS[seg]);
+    const pre = precursorEnv(u, SEG_HOLDS[seg], g, segBeats);
+    const lock = lockEnv(u, SEG_HOLDS[seg], g, segBeats);
+    return { seg, target: this.live.get(seg)?.to ?? ROUTE[seg % ROUTE.length], u, g, pre, lock };
   }
 
   private stageFitScale(theta: number): number {
@@ -1184,7 +1178,7 @@ export class BloomScene implements Scene {
     return ZONE_STAGE_ANGLES[this.worldZoneOfSeg(((seg % n) + n) % n)];
   }
 
-  /** Whether segment `seg`'s exit is straight: no dive, no spin; the world dies, then cuts to the next. */
+  /** Whether segment `seg`'s exit is straight: the world dies to black, dives unseen without spin, then cuts. */
   private straightExit(seg: number): boolean {
     const n = SEG_BEATS.length;
     return envOf(this.worldZoneOfSeg(((seg % n) + n) % n)).straight === true;
@@ -1371,18 +1365,13 @@ export class BloomScene implements Scene {
     // Accelerating Bar 8 pull-in crescendo (3.5 -> 0 beats before launch): draws camera into the
     // collapsing singularity and holds full zoom through the throat pinch before handing off to Zoom.child.
     const beatsBeforeLaunch = (SEG_HOLDS[seg] - u) * SEG_BEATS[seg];
-    // A straight exit's coil runs on through its death beat and eases to a stop at the cut
-    const die = this.descent(t).die; // a straight exit's death beat (0 otherwise)
-    const coilX = Math.min(1.0, Math.max(0.0, (3.5 - beatsBeforeLaunch + die * DIVE_BEATS) / (3.5 + DIVE_BEATS)));
     const camCoil =
       g > 0.0
         ? 1.0 - ramp(g, 0.45, 0.98)
-        : this.straightExit(seg)
-          ? coilX * coilX * (3 - 2 * coilX)
-          : Math.pow(
-              Math.min(1.0, Math.max(0.0, (3.5 - beatsBeforeLaunch) / 3.5)),
-              2.0,
-            );
+        : Math.pow(
+            Math.min(1.0, Math.max(0.0, (3.5 - beatsBeforeLaunch) / 3.5)),
+            2.0,
+          );
 
     const rot =
       this.cameraAngle(t) +
@@ -1454,9 +1443,6 @@ export class BloomScene implements Scene {
         1.0,
         (Math.hypot(px - cx, py - cy) * focusGate) / 0.28 + 0.25 * pre,
       );
-      // Through a straight exit's death beat the focus pull eases onto its maximum with the coil
-      const dieEase = die * die * (3 - 2 * die);
-      focusPull += (1.0 - focusPull) * dieEase;
     }
 
     const size0 =
@@ -1626,7 +1612,7 @@ export class BloomScene implements Scene {
     const bootReveal =
       coldBoot && loopCount === 0 ? ramp(elapsedSec, 0, BOOT_SECONDS) : 1.0;
 
-    const { seg, target, u, g, pre, lock, die } = this.descent(t);
+    const { seg, target, u, g, pre, lock } = this.descent(t);
     const worldZone = this.worldZoneOfSeg(seg);
     const blind = envOf(worldZone).blind ?? [];
     const blindAll = blind.includes("analysis");
@@ -2423,11 +2409,12 @@ export class BloomScene implements Scene {
         ? kickImpulse(globalBeats, t * LOOP_BEATS, worldZ, regime.pump)
         : 0.0;
     // A straight exit fades to black over DEATH_FADE_BEATS, then holds pure black for DEATH_DARK_BEATS
-    // up to the cut; its overdrive is capped at 1 meanwhile
+    // (never less than the dive, which runs unseen in the black) up to the cut; overdrive capped at 1
     const beatsToCut = (SEG_BOUNDS[seg + 1] - frac(t)) * LOOP_BEATS;
-    const deathX = Math.min(1, Math.max(0, (beatsToCut - DEATH_DARK_BEATS) / DEATH_FADE_BEATS));
+    const dark = Math.max(DEATH_DARK_BEATS, DIVE_BEATS);
+    const deathX = Math.min(1, Math.max(0, (beatsToCut - dark) / DEATH_FADE_BEATS));
     const death = this.straightExit(seg) ? deathX * deathX * (3 - 2 * deathX) : 1;
-    const climaxG = death < 1 ? death * Math.min(1, die > 0 ? 1 : climaxGain(beatsToLaunch, u * SEG_BEATS[seg], g, allowBounce, this.seed + seg * 131, false, this.whiteFlash)) : climaxGain(
+    const climaxG = death < 1 ? death * Math.min(1, climaxGain(beatsToLaunch, u * SEG_BEATS[seg], g, allowBounce, this.seed + seg * 131, false, this.whiteFlash)) : climaxGain(
       beatsToLaunch,
       u * SEG_BEATS[seg],
       g,
