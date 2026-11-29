@@ -4,6 +4,7 @@ import { Itinerary } from "../src/core/itinerary";
 import { zoneWhere } from "./zoneFlags";
 
 const STRAIGHT = zoneWhere((e) => e.straight === true);
+const SNOW = zoneWhere((e) => e.regime.snow > 0);
 import { KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS } from "../src/config";
 
 /**
@@ -262,6 +263,45 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     const landingBeat = (s: number) => SEG_BEATS.slice(0, s).reduce((a, b) => a + b, 0);
     expect(landings).toContain(landingBeat(1)); // an ordinary landing still drags its machinery
     expect(landings).not.toContain(landingBeat(2)); // the cut out of the straight world does not
+  });
+
+  it.skipIf(SNOW === undefined)("smashes on a landing out of a snow world, and on no other", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    const itin = new Itinerary();
+    itin.pick(0, SNOW!, 10); // world 1 is a snow world; it leaves (unsteered) at world 2's landing
+    engine.setItinerary(itin);
+    engine.setMuted(false);
+    const smashes: number[] = [];
+    const eng = engine as unknown as { triggerSmash: (t: number, w: number) => void; stepIdx: number };
+    const orig = eng.triggerSmash.bind(engine);
+    eng.triggerSmash = (t: number, w: number) => {
+      smashes.push(eng.stepIdx / 2);
+      orig(t, w);
+    };
+    expect(await engine.start(0)).toBe(true);
+    for (let t = 0; t < LOOP_SECONDS; t += 0.02) {
+      fake.currentTime = t;
+      tick!();
+      engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, 0);
+    }
+    engine.dispose();
+    const landingBeat = (s: number) => SEG_BEATS.slice(0, s).reduce((a, b) => a + b, 0);
+    expect(smashes).toEqual([landingBeat(2)]);
   });
 
   it("pulls up the music (score) bus gain & LPF with swarm gain without ducking masterFilter", async () => {

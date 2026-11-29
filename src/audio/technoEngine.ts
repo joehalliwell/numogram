@@ -126,6 +126,9 @@ import {
   KERCHUNK_GROAN_HZ,
   KERCHUNK_JUDDER,
   KERCHUNK_LEVEL,
+  SMASH_LEVEL,
+  SMASH_PITCH,
+  SMASH_SECONDS,
   KERCHUNK_RATTLE,
   KERCHUNK_SCREECH_HZ,
   KERCHUNK_SCREECH_Q,
@@ -783,6 +786,11 @@ export class TechnoEngine {
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
+      // The bang: a landing out of a snow world smashes, as hard as that world was snowed in
+      if (ev.land) {
+        const leftSnow = envOf(this.leavingZone()).regime.snow;
+        if (leftSnow > 0) this.triggerSmash(this.nextStepTime, leftSnow);
+      }
       // The ker-chunk starts dragging KERCHUNK_DRAG_EIGHTHS before a landing and seats on it; a straight
       // exit (a cut out of a dying world) has no machinery: it dies in silence
       const leaving = this.stepZone ?? worldZone(this.stepIdx / 2);
@@ -845,6 +853,15 @@ export class TechnoEngine {
   private zoneAt(e: number): number | undefined {
     if (!this.itinerary) return undefined;
     return this.itinerary.from(this.loop * SEGMENTS.length + segmentOf(e / 2));
+  }
+
+  /** Zone of the world the current eighth's landing leaves (the previous world). */
+  private leavingZone(): number {
+    const total = LOOP_BEATS * 2;
+    const prev = (this.stepIdx - 1 + total) % total;
+    if (!this.itinerary) return worldZone(prev / 2);
+    const w = this.loop * SEGMENTS.length + segmentOf(this.stepIdx / 2);
+    return this.itinerary.from(w - 1);
   }
 
   /** Play `zone`'s motif on the next unscheduled eighth, unless it was the last one announced. */
@@ -2148,6 +2165,55 @@ export class TechnoEngine {
     this.route(clickGain, "kick");
     click.start(time);
     click.stop(time + 0.02);
+  }
+
+  /**
+   * Smash: a ride/crash cymbal for the bang. The hi-hat's metallic cluster, lower (SMASH_PITCH) and
+   * wider, with a noise wash: a hard strike that blooms into a long shimmer (SMASH_SECONDS).
+   */
+  private triggerSmash(time: number, weight: number): void {
+    if (!this.ctx || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const ring = SMASH_SECONDS;
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.setValueAtTime(3200, time);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(6500, time);
+    bp.frequency.exponentialRampToValueAtTime(4800, time + ring);
+    bp.Q.setValueAtTime(0.5, time);
+    const env = ctx.createGain();
+    const peak = SMASH_LEVEL * weight;
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(peak, time + 0.003);
+    env.gain.exponentialRampToValueAtTime(peak * 0.35, time + 0.25);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + ring);
+    const metal = ctx.createGain();
+    metal.gain.value = 0.3;
+    for (const [i, freq] of HAT_FREQS.entries()) {
+      for (const spread of [1, 1.0137]) {
+        const o = ctx.createOscillator();
+        o.type = "square";
+        o.frequency.setValueAtTime(freq * SMASH_PITCH * spread * (1 + 0.003 * i), time);
+        o.connect(metal);
+        o.start(time);
+        o.stop(time + ring + 0.05);
+      }
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.noiseBuf;
+    noise.loop = true;
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.value = 0.6;
+    metal.connect(hp);
+    noise.connect(noiseGain);
+    noiseGain.connect(hp);
+    hp.connect(bp);
+    bp.connect(env);
+    this.route(env, "smash");
+    noise.start(time);
+    noise.stop(time + ring + 0.05);
   }
 
   private triggerOpenHat(time: number, phraseEnd = false): void {
