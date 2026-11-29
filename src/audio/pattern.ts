@@ -117,6 +117,12 @@ export function sweepPos(beat: number, zone = worldZone(beat)): number | null {
   return Math.min(1, x / SEG_BEATS[seg]);
 }
 
+/** How far through its world a beat is, in [0, 1) (landing -> next landing). */
+export function phraseProgress(beat: number): number {
+  const { seg, x } = segAt(beat);
+  return x / SEG_BEATS[seg];
+}
+
 /** Sweep fade-in after landing, in [0, 1]. */
 export function sweepFade(beat: number): number {
   return Math.min(1, segAt(beat).x / SWEEP_FADE_BEATS);
@@ -132,10 +138,16 @@ export function klaxonAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2
 }
 
 /**
- * Arp: a 6-step cycle on 16ths (so it rolls 3-against-4 over the bar), restarting at each landing;
- * from Bar 2 to the dive. Semitones above the arp root.
+ * Arp: an electro sequence, one bar of 16ths repeated from Bar 2 to the dive. Root-heavy, a few
+ * pentatonic pitches, accents off the beat. Semitones above the arp root; null = rest; true = accent.
  */
-const ARP_CYCLE = [0, 7, 12, 15, 19, 12];
+// prettier-ignore
+const ARP_BAR: readonly ([number, boolean] | null)[] = [
+  [0, true],  null,        [0, false], [12, false],
+  null,       [0, false],  [10, true], [0, false],
+  null,       [0, false],  [3, true],  null,
+  [0, false], [7, false],  [0, false], [12, true],
+];
 const ARP_FROM_BEATS = 4;
 
 export function arpNote(
@@ -145,8 +157,8 @@ export function arpNote(
   const beat = wrap(s, LOOP_BEATS * 4) / 4;
   const { x, live } = inWorld(beat);
   if (entryVoice(beat, zone) !== "arp" || !live || x < ARP_FROM_BEATS) return null;
-  const i = Math.round((x - ARP_FROM_BEATS) * 4);
-  return { semis: ARP_CYCLE[i % ARP_CYCLE.length], vel: i % ARP_CYCLE.length === 0 ? 1 : 0.7 };
+  const step = ARP_BAR[Math.round((x - ARP_FROM_BEATS) * 4) % ARP_BAR.length];
+  return step ? { semis: step[0], vel: step[1] ? 1 : 0.6 } : null;
 }
 
 // ── Servo whine ──────────────────────────────────────────────────────────────────────────────

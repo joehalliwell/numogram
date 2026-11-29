@@ -267,10 +267,12 @@ export const KLAXON_PRESENCE_DB = 8; // ...and its boost
 export const KLAXON_DETUNE_CENTS = 28; // spread of the oscillator stack either side of pitch
 export const KLAXON_DRIVE = 6; // gain into the blast's own waveshaper: higher = more saturated
 export const KLAXON_DRIVE_CURVE = 40; // hardness of that waveshaper's knee
-export const ARP_OCTAVES = 4; // arp root above the drone's world root (octaves)
-export const ARP_LEVEL = 0.07; // arp note peak gain
-export const ARP_DECAY = 0.28; // arp note decay (s)
-export const ARP_BREATH = 0.5; // breath noise relative to the tone
+export const ARP_OCTAVES = 2; // arp root above the drone's world root (octaves)
+export const ARP_LEVEL = 0.09; // arp pluck peak gain (accented)
+export const ARP_DECAY = 0.12; // arp pluck decay (s): short = staccato
+export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 and at the dive (swept exponentially)
+export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
+export const ARP_RESONANCE = 10; // arp filter Q
 
 export const DEEP_HUM_LEVEL = 0.12; // the 'mnm' hum at full fade-in
 export const DEEP_HUM_FORMANTS_HZ = [260, 2500] as const; // nasal 'm' formants: the murmur and its ring
@@ -305,7 +307,7 @@ export const VOICE_BUS = {
   sweep: "zone", arp: "zone", deep: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 1.0, deep: 0.8 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8 } as const; // zone voices' room sends, scaled by the world's roomMix
 export const ECHO_SENDS = { arp: 0.45, deep: 0.3 } as const; // zone voices' sends into the world's dub echo
 export const SCORE_ROOM_SENDS = { kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08 } as const; // rhythm track's room sends (its own chain)
 export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo

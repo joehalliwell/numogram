@@ -48,7 +48,9 @@ import {
   SNARE_CRACK_HZ,
   SNARE_DECAY,
   SNARE_LEVEL,
-  ARP_BREATH,
+  ARP_CUTOFF_HZ,
+  ARP_ENV_OCTAVES,
+  ARP_RESONANCE,
   ARP_DECAY,
   ARP_LEVEL,
   ARP_OCTAVES,
@@ -109,6 +111,7 @@ import {
   bassSwing,
   segmentOf,
   arpNote,
+  phraseProgress,
   bubbleAt,
   servoWhine,
   panWhine,
@@ -934,39 +937,36 @@ export class TechnoEngine {
     sub.stop(time + KLAXON_SECONDS + 0.02);
   }
 
-  /** Crystalline arp note: sine + octave + twelfth partials, with a breath of band-passed noise. */
+  /**
+   * Electro arp pluck: square + detuned saw through a resonant low-pass that snaps open on each
+   * note (the squelch) and whose floor opens slowly across the phrase; short staccato decay.
+   */
   private triggerArp(time: number, s: number, semis: number, vel: number): void {
-    if (!this.ctx || !this.space || !this.noiseBuf) return;
+    if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
-    const hz = droneHz(s / 4, this.stepZone) * 2 ** (ARP_OCTAVES + semis / 12);
+    const beat = s / 4;
+    const hz = droneHz(beat, this.stepZone) * 2 ** (ARP_OCTAVES + semis / 12);
+    const [c0, c1] = ARP_CUTOFF_HZ;
+    const floor = c0 * (c1 / c0) ** phraseProgress(beat);
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.Q.value = ARP_RESONANCE;
+    lp.frequency.setValueAtTime(Math.min(16000, floor * 2 ** (ARP_ENV_OCTAVES * vel)), time);
+    lp.frequency.exponentialRampToValueAtTime(floor, time + ARP_DECAY * 0.6);
     const env = ctx.createGain();
-    const peak = ARP_LEVEL * vel;
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(peak, time + 0.006);
+    env.gain.linearRampToValueAtTime(ARP_LEVEL * vel, time + 0.002);
     env.gain.exponentialRampToValueAtTime(0.0001, time + ARP_DECAY);
-    for (const [mult, amp] of [[1, 1], [2, 0.35], [3, 0.12]] as const) {
+    for (const [type, cents] of [["square", 0], ["sawtooth", 8]] as const) {
       const o = ctx.createOscillator();
-      o.frequency.value = hz * mult;
-      const g = ctx.createGain();
-      g.gain.value = amp;
-      o.connect(g);
-      g.connect(env);
+      o.type = type;
+      o.frequency.value = hz;
+      o.detune.value = cents;
+      o.connect(lp);
       o.start(time);
       o.stop(time + ARP_DECAY + 0.02);
     }
-    const breath = ctx.createBufferSource();
-    breath.buffer = this.noiseBuf;
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = hz * 2;
-    bp.Q.value = 6;
-    const bg = ctx.createGain();
-    bg.gain.value = ARP_BREATH;
-    breath.connect(bp);
-    bp.connect(bg);
-    bg.connect(env);
-    breath.start(time, (s * 0.0137) % 0.25); // the hat noise buffer outlasts offset + decay
-    breath.stop(time + ARP_DECAY + 0.02);
+    lp.connect(env);
     this.route(env, "arp");
   }
 
