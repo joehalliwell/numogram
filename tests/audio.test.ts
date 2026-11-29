@@ -212,10 +212,12 @@ describe("bass voice contract", () => {
 });
 
 describe("stab motif contract", () => {
-  it("plays scale degrees the pitch map covers, at strictly ordered non-negative onsets with sane velocities", () => {
+  it("gives every zone 0-9 a motif on covered scale degrees with regional contour and ordered onsets", () => {
     for (let z = 0; z < 10; z++) {
+      const motif = stabMotif(z);
+      expect(motif.length).toBeGreaterThan(0);
       let prev = -Infinity;
-      for (const { degree, at, vel } of stabMotif(z)) {
+      for (const { degree, at, vel } of motif) {
         expect(Number.isInteger(degree) && degree >= 0 && degree <= 14).toBe(true);
         expect(Number.isFinite(zoneSemitones(degree))).toBe(true);
         expect(at).toBeGreaterThanOrEqual(0);
@@ -223,6 +225,18 @@ describe("stab motif contract", () => {
         expect(vel).toBeGreaterThan(0);
         expect(vel).toBeLessThanOrEqual(1);
         prev = at;
+      }
+      const degs = motif.map((m) => m.degree);
+      if (z === 0 || z === 9) {
+        // Plex (0, 9): descending
+        expect(degs[0]).toBeGreaterThan(degs[degs.length - 1]);
+      } else if (z === 3 || z === 6) {
+        // Warp (3, 6): rises then turns back
+        expect(degs[2]).toBeGreaterThan(degs[0]);
+        expect(degs[3]).toBeLessThan(degs[2]);
+      } else {
+        // Torque: ascending
+        expect(degs[degs.length - 1]).toBeGreaterThan(degs[0]);
       }
     }
   });

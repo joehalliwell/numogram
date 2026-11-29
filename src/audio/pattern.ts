@@ -267,14 +267,18 @@ export function snareAt(played: number, e: number): boolean {
  * The active zone's motif: a kitchen-appliance chime, a little pentatonic "1-3-5-8" arpeggio on
  * STAB_MOTIF_STEP steps (scale degrees d, d+2, d+4, d+5) starting on the zone's own pitch class.
  * Its shape follows the region: the Time-Circuit chimes up, the Warp (3, 6) goes up and back round,
- * the Plex (9) comes down; zone 0 is silence ("Phase-0 tolerates no populations of any kind").
+ * the Plex (0, 9) comes down.
  * `degree` is a scale degree for zoneSemitones; `at` is in beats from the trigger.
  */
 export function stabMotif(zone: number): { degree: number; at: number; vel: number }[] {
-  if (zone === 0) return [];
   const d = zone % 5;
   const up = [d, d + 2, d + 4, d + 5];
-  const shape = zone === 3 || zone === 6 ? [d, d + 2, d + 4, d + 2] : zone === 9 ? [...up].reverse() : up;
+  const shape =
+    zone === 3 || zone === 6
+      ? [d, d + 2, d + 4, d + 2]
+      : zone === 0 || zone === 9
+        ? [...up].reverse()
+        : up;
   return shape.map((degree, i) => ({ degree, at: i * STAB_MOTIF_STEP, vel: i === shape.length - 1 ? 1 : 0.8 }));
 }
 

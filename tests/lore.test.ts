@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
-import { DEMONS, GATES, ZONES, region } from "../src/core/model";
+import { DEMONS, GATES, ZONE_LORE, ZONES, region } from "../src/core/model";
+import { activeZoneLore } from "../src/overlay/overlayRenderer";
 import { segment } from "../src/core/text";
 import { parse, tx } from "../src/core/tx";
 import type { SceneFrame } from "../src/core/types";
@@ -123,6 +124,24 @@ describe("lore on screen (lore stage)", () => {
     const staged = new BloomScene(0); // detect -> topology -> lore
     for (const f of sweep(staged, 7)) {
       if (f.insight < 2) expect(f.texts.some((op) => op.role === "region")).toBe(false);
+    }
+  });
+});
+
+describe("zone lore (CCRU zone texts, shown on the active double-bordered reticle)", () => {
+  it("gives every zone 0-9 its arithmetic Sarkonian mesh-tag (2^z - 1), Munumese particle and epithet", () => {
+    expect(ZONE_LORE).toHaveLength(10);
+    expect(new Set(ZONE_LORE.map((z) => z.particle)).size).toBe(10);
+    expect(new Set(ZONE_LORE.map((z) => z.epithet)).size).toBe(10);
+    for (const z of ZONES) {
+      const entry = ZONE_LORE[z];
+      expect(entry.zone).toBe(z);
+      expect(entry.tag).toBe(String((1 << z) - 1).padStart(4, "0"));
+      expect(entry.particle.length).toBeGreaterThan(0);
+      expect(entry.epithet.length).toBeGreaterThan(0);
+      const line = activeZoneLore(z);
+      expect(line).toBe(`${entry.tag} ${entry.particle} ${segment(entry.epithet)}`);
+      expect(line.split(" ")).toHaveLength(3);
     }
   });
 });
