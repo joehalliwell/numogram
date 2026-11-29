@@ -24,6 +24,8 @@ import {
   ACQUIRE_BEATS,
   CRISIS_HANDOVER_FRAC,
   ACTIVE_FOLLOW_LEVEL,
+  BOOT_BEATS,
+  BOOT_SECONDS,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
   CAMERA_WANDER,
@@ -478,20 +480,23 @@ describe("bloom garden and scene", () => {
     }
   });
 
-  it("flashes on startup with smooth lock-on by default, and adds AGC stutters when gainFlicker is enabled", () => {
-    // Default (gainFlicker = false, whiteFlash = false): black -> quench -> smooth monotonic ramp, no white frame
+  it("ramps cold boot over the first bar (with optional frame-0 flash), and adds AGC stutters when gainFlicker is enabled", () => {
+    // Default (gainFlicker = false, whiteFlash = false): smooth monotonic ramp 0 -> 1 over Bar 1 (BOOT_BEATS = 4)
+    expect(BOOT_BEATS).toBe(4);
     const cleanScene = new BloomScene(0);
     expect(cleanScene.gainFlicker).toBe(false);
     expect(cleanScene.whiteFlash).toBe(false);
     expect(cleanScene.buildFrame(0.0, 0, 16 / 9, 0, true).signalGain).toBe(0);
-    expect(cleanScene.buildFrame(0.31 / LOOP_SECONDS, 9, 16 / 9, 0, true).signalGain).toBe(0);
-    // Opt-in (whiteFlash = true): crisp 1-frame startup rail flash
+    // Opt-in (whiteFlash = true): crisp 1-frame startup rail flash on Beat 1 / frame 0
     const flashScene = new BloomScene(0, false, true);
-    expect(flashScene.buildFrame(0.31 / LOOP_SECONDS, 9, 16 / 9, 0, true).signalGain).toBeGreaterThan(2.5);
-    expect(cleanScene.buildFrame(0.45 / LOOP_SECONDS, 14, 16 / 9, 0, true).signalGain).toBe(0);
-    const cleanRampGains = Array.from({ length: 35 }, (_, i) =>
-      cleanScene.buildFrame((0.7 + i * 0.1) / LOOP_SECONDS, 21 + i * 3, 16 / 9, 0, true).signalGain,
+    expect(flashScene.buildFrame(0.0, 0, 16 / 9, 0, true).signalGain).toBeGreaterThan(2.5);
+    expect(flashScene.buildFrame((1 / 30) / LOOP_SECONDS, 1, 16 / 9, 0, true).signalGain).toBeLessThan(1.0);
+    const barFrames = Math.round(BOOT_SECONDS * 30);
+    const cleanRampGains = Array.from({ length: barFrames + 1 }, (_, k) =>
+      cleanScene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, true).signalGain,
     );
+    expect(cleanRampGains[0]).toBe(0);
+    expect(cleanRampGains[barFrames]).toBe(1.0);
     expect(Math.max(...cleanRampGains)).toBeLessThanOrEqual(1.0);
     for (let i = 1; i < cleanRampGains.length; i++) {
       expect(cleanRampGains[i]).toBeGreaterThanOrEqual(cleanRampGains[i - 1] - 1e-9);
@@ -510,23 +515,25 @@ describe("bloom garden and scene", () => {
     expect(f0.texts.every(isHud)).toBe(true);
     expect(f0.texts.filter((op) => op.text !== "")).toHaveLength(0);
 
-    // Mid-boot (~1.5s): particles are progressively phasing in (0 < bootReveal < 1)
-    const fMid = scene.buildFrame(1.5 / LOOP_SECONDS, 45, 16 / 9, 0, true);
+    // Mid-bar (~0.5 * BOOT_SECONDS): particles are progressively phasing in (0 < bootReveal < 1)
+    const fMid = scene.buildFrame((BOOT_SECONDS * 0.5) / LOOP_SECONDS, Math.round(barFrames / 2), 16 / 9, 0, true);
     expect(fMid.bootReveal).toBeGreaterThan(0.1);
     expect(fMid.bootReveal).toBeLessThan(0.9);
 
-    // Early lock-on (0.3s..0.6s): brief white preamp saturation flash out of black
-    const earlyGains = Array.from({ length: 30 }, (_, i) => bootGain(0.25 + i * 0.015, 0, true, true));
-    expect(Math.max(...earlyGains)).toBeGreaterThan(1.2);
-    expect(Math.max(...Array.from({ length: 26 }, (_, i) => bootGain(0.25 + i * 0.015, 0)))).toBe(0);
+    // Frame 0 flash: only fires when whiteFlash is enabled
+    expect(bootGain(0, 0, true, true)).toBeGreaterThanOrEqual(3.0);
+    expect(bootGain(0, 0, true, false)).toBe(0);
 
-    // Mid-boot (1.5s..2.5s): partial rising signal with stutter dips
-    const midGains = Array.from({ length: 60 }, (_, i) => bootGain(0.6 + i / 30, 0));
+    // Across Bar 1 with gainFlicker on: rising signal with stutter dips
+    const midGains = Array.from({ length: barFrames }, (_, i) => bootGain(i / 30, 0));
     expect(Math.max(...midGains)).toBeGreaterThan(0.6);
     expect(midGains.some((g, i) => i > 0 && g < midGains[i - 1] - 0.05)).toBe(true);
 
-    // By 4.5s..5.5s: locked at full strength on the pure canonical numogram (sprouts held back for recognition)
-    expect(bootGain(4.5, 0)).toBe(1);
+    // At end of Bar 1 (BOOT_SECONDS): locked at full strength on the pure canonical numogram (sprouts held back for recognition)
+    expect(bootGain(BOOT_SECONDS, 0)).toBe(1);
+    const fBar2 = scene.buildFrame(BOOT_SECONDS / LOOP_SECONDS, barFrames, 16 / 9, 0, true);
+    expect(fBar2.inBoot).toBe(false);
+    expect(fBar2.bootReveal).toBe(1);
     const fRecog = scene.buildFrame(5.2 / LOOP_SECONDS, 156, 16 / 9, 0, true);
     expect(fRecog.flicker).toBeGreaterThan(0.95);
     expect(fRecog.bootReveal).toBe(1);

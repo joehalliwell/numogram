@@ -20,6 +20,8 @@ import {
   WHINE_EFFORT_FULL,
   WHINE_HZ,
   PAN_EFFORT_FULL,
+  SCORE_SWARM_CUTOFF_HZ,
+  SCORE_SWARM_GAIN_CURVE,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -364,4 +366,21 @@ export function droneDrive(beat: number): number {
 /** Kick sidechain on the drone, `sec` after the hit (matches a Web Audio setTargetAtTime release). */
 export function duckGain(sec: number): number {
   return 1 - DUCK_DEPTH * Math.exp(-Math.max(0, sec) / DUCK_RELEASE);
+}
+
+/**
+ * Music (score) bus gain and low-pass cutoff driven by the visual swarm gain (`signalGain`).
+ * During boot or shock re-lock (`inBoot`), a white-rail flash (`>= 2`) keeps the gate shut.
+ */
+export function musicBusSwarm(
+  signalGain: number,
+  inBoot = false,
+): { gain: number; cutoffHz: number } {
+  const effective = inBoot && signalGain >= 2.0 ? 0 : signalGain;
+  const g = Math.max(0, Math.min(1, effective));
+  const [c0, c1] = SCORE_SWARM_CUTOFF_HZ;
+  return {
+    gain: g ** SCORE_SWARM_GAIN_CURVE,
+    cutoffHz: c0 * (c1 / c0) ** g,
+  };
 }

@@ -19,7 +19,7 @@ import type { ZoneAnchor } from "./core/types";
 import { DebugPanel } from "./ui/debugPanel";
 import { StartDialog, type StartOptions, resolveStartOptions } from "./ui/startDialog";
 import {
-  BOOT_SECONDS,
+  SHOCK_SECONDS,
   CAMERA_Q_ACC,
   CAMERA_R_MEAS,
   CHAMBER_OVERSCAN,
@@ -622,7 +622,7 @@ async function main(): Promise<void> {
         }
         if (relockSec !== undefined) {
           relockSec += 1 / FPS;
-          if (relockSec >= BOOT_SECONDS) {
+          if (relockSec >= SHOCK_SECONDS) {
             relockSec = undefined;
           }
         }
@@ -647,6 +647,7 @@ async function main(): Promise<void> {
       lastFrame.turbulence,
       lastFrame.zoneAnchors.find((a) => a.active)?.zone ?? null,
       loopCount,
+      lastFrame.inBoot,
     );
     lastZoneAnchors = lastFrame.zoneAnchors;
     // The servos' efforts drive their whines: roll from its RollState, pan per axis from the
@@ -702,7 +703,7 @@ async function main(): Promise<void> {
     const panel = createDebugPanel();
     panelRef = panel;
     if (opts.audio) {
-      void audio.start(0).then((on) => panel.setAudioActive(on));
+      void audio.start(0, 0).then((on) => panel.setAudioActive(on));
     } else {
       panel.setAudioActive(false);
     }

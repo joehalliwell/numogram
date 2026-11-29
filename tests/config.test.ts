@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   BPM,
+  BOOT_BEATS,
+  BOOT_SECONDS,
   DEFAULTS,
   INSIGHT_STAGES,
   LOOP_BEATS,
@@ -37,6 +39,11 @@ describe("config: loop & pacing agree with each other", () => {
   it("LOOP_SECONDS is LOOP_BEATS at BPM, and an exact number of frames", () => {
     expect(LOOP_SECONDS).toBeCloseTo((LOOP_BEATS * 60) / BPM, 12);
     expect(Number.isInteger(LOOP_SECONDS * FPS)).toBe(true);
+  });
+  it("BOOT_SECONDS spans the first bar (BOOT_BEATS at BPM) on the global clock", () => {
+    expect(BOOT_BEATS).toBe(4);
+    expect(BOOT_SECONDS).toBeCloseTo((BOOT_BEATS * 60) / BPM, 12);
+    expect(Number.isInteger(BOOT_SECONDS * FPS)).toBe(true);
   });
   it("segments tile the loop and SEG_BOUNDS are their cumulative fractions", () => {
     expect(SEG_BEATS.reduce((a, b) => a + b, 0)).toBe(LOOP_BEATS);

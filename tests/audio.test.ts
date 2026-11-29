@@ -19,6 +19,7 @@ import {
   snareAt,
   duckGain,
   impulseResponse,
+  musicBusSwarm,
   stepEvent,
   worldAcoustic,
   worldZone,
@@ -34,6 +35,7 @@ import {
   DIVE_BEATS,
   SEG_BEATS,
   envOf,
+  SCORE_SWARM_CUTOFF_HZ,
   SNARE_ENTRY_BARS,
 } from "../src/config";
 
@@ -265,6 +267,32 @@ describe("snare: gated by the engine's running bar count, not the scene", () => 
     for (const played of [entry, entry + 3, entry + 1001]) {
       for (let e = 0; e < LOOP_EIGHTHS; e++) expect(snareAt(played, e)).toBe(bar[e % 8]);
     }
+  });
+});
+
+describe("music bus swarm gate", () => {
+  it("pulls gain 0 -> 1 and low-pass cutoff exponentially across [0, 1]", () => {
+    const [c0, c1] = SCORE_SWARM_CUTOFF_HZ;
+    expect(c0).toBeGreaterThan(0);
+    expect(c1).toBeGreaterThan(c0);
+
+    const low = musicBusSwarm(0);
+    const mid = musicBusSwarm(0.5);
+    const high = musicBusSwarm(1);
+    expect(low).toEqual({ gain: 0, cutoffHz: c0 });
+    expect(high).toEqual({ gain: 1, cutoffHz: c1 });
+    expect(mid.gain).toBeGreaterThan(0);
+    expect(mid.gain).toBeLessThan(1);
+    // Exponential sweep: midpoint cutoff is the geometric mean
+    expect(mid.cutoffHz).toBeCloseTo(Math.sqrt(c0 * c1), 6);
+
+    // Clamps out-of-range signalGain
+    expect(musicBusSwarm(-0.5)).toEqual(low);
+    expect(musicBusSwarm(1.8)).toEqual(high);
+
+    // Rail flash (>= 2.0) during boot/shock keeps the gate shut; dive landing flash keeps it open
+    expect(musicBusSwarm(3.0, true)).toEqual(low);
+    expect(musicBusSwarm(3.0, false)).toEqual(high);
   });
 });
 

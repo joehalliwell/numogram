@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { TechnoEngine } from "../src/audio/technoEngine";
 import { Itinerary } from "../src/core/itinerary";
-import { LOOP_SECONDS } from "../src/config";
+import { LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ } from "../src/config";
 
 /**
  * A strict stand-in for Web Audio: every call the engine makes is checked the way a browser checks it
@@ -37,8 +37,10 @@ class Param {
     this.check(v, "setTarget");
     this.check(t, "setTarget time");
     if (!(tc > 0)) throw new RangeError(`setTarget time constant ${tc}`);
+    this.lastTarget = v;
     return this;
   }
+  lastTarget: number | null = null;
   cancelScheduledValues(t: number) {
     this.check(t, "cancel time");
     return this;
@@ -46,8 +48,10 @@ class Param {
 }
 
 class Node {
+  readonly outs: unknown[] = [];
   connect(dest: unknown) {
     if (!(dest instanceof Node) && !(dest instanceof Param)) throw new TypeError("connect: not a node or param");
+    this.outs.push(dest);
     return dest;
   }
   disconnect() {}
@@ -120,11 +124,21 @@ class FakeContext {
   currentTime = 0;
   state = "running";
   destination = new Node();
+  readonly filters: Filter[] = [];
+  readonly gains: Gain[] = [];
   async resume() {}
   async close() {}
-  createGain = () => new Gain();
+  createGain = () => {
+    const g = new Gain();
+    this.gains.push(g);
+    return g;
+  };
   createOscillator = () => new Osc();
-  createBiquadFilter = () => new Filter();
+  createBiquadFilter = () => {
+    const f = new Filter();
+    this.filters.push(f);
+    return f;
+  };
   createDelay = (max = 1) => new Delay(max);
   createStereoPanner = () => new Panner();
   createWaveShaper = () => new Shaper();
@@ -204,6 +218,66 @@ describe("audio engine against a strict Web Audio stand-in", () => {
       tick!();
       engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, Math.floor(t / LOOP_SECONDS));
     }
+    engine.dispose();
+  });
+
+  it("pulls up the music (score) bus gain & LPF with swarm gain without ducking masterFilter", async () => {
+    const fake = new FakeContext();
+    g.window = {
+      AudioContext: function () {
+        return fake;
+      },
+      setInterval: (fn: () => void) => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {},
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+    };
+    const engine = new TechnoEngine();
+    engine.setMuted(false);
+    expect(await engine.start(0, 0)).toBe(true);
+
+    // Master filter is the first filter created; score swarm filter -> score swarm gain -> masterFilter
+    const masterFilter = fake.filters[0];
+    const scoreSwarmGain = fake.gains.find(
+      (gn) => gn.outs.includes(masterFilter) && gn.gain.value === 0,
+    );
+    const scoreSwarmFilter = fake.filters.find((fl) => fl.outs.includes(scoreSwarmGain));
+    expect(scoreSwarmGain).toBeDefined();
+    expect(scoreSwarmFilter).toBeDefined();
+    expect(scoreSwarmFilter!.frequency.value).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[0], 6);
+
+    // At signalGain = 0 (boot start / shock quench): score bus is closed, masterFilter stays open
+    fake.currentTime = 0.05;
+    engine.updateSync(0.05, false, 0, 0, null, 0, true);
+    expect(scoreSwarmGain!.gain.lastTarget).toBeCloseTo(0, 6);
+    expect(scoreSwarmFilter!.frequency.lastTarget).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[0], 6);
+    expect(masterFilter.frequency.lastTarget!).toBeGreaterThan(10000);
+
+    // Boot rail flash (signalGain = 3.0 while inBoot): score bus stays shut
+    fake.currentTime = 0.08;
+    engine.updateSync(0.08, false, 3.0, 0, null, 0, true);
+    expect(scoreSwarmGain!.gain.lastTarget).toBeCloseTo(0, 6);
+    expect(scoreSwarmFilter!.frequency.lastTarget).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[0], 6);
+
+    // Halfway through Bar 1: both gain and cutoff rise
+    fake.currentTime = 0.8;
+    engine.updateSync(0.8, false, 0.5, 0, null, 0, true);
+    expect(scoreSwarmGain!.gain.lastTarget!).toBeGreaterThan(0.1);
+    expect(scoreSwarmGain!.gain.lastTarget!).toBeLessThan(0.9);
+    expect(scoreSwarmFilter!.frequency.lastTarget!).toBeGreaterThan(SCORE_SWARM_CUTOFF_HZ[0] * 3);
+    expect(scoreSwarmFilter!.frequency.lastTarget!).toBeLessThan(SCORE_SWARM_CUTOFF_HZ[1] / 3);
+
+    // Full lock: music bus reaches full gain and top cutoff
+    fake.currentTime = 1.7;
+    engine.updateSync(1.7, false, 1.0, 0, null, 0, false);
+    expect(scoreSwarmGain!.gain.lastTarget).toBeCloseTo(1, 6);
+    expect(scoreSwarmFilter!.frequency.lastTarget).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[1], 6);
+
     engine.dispose();
   });
 });
