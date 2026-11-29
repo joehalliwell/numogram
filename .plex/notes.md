@@ -73,6 +73,10 @@ crisp analysis superimposed.** Two layers, never confused:
 ### Not Hollywood
 - Plain 1px computer-vision detections rather than glossy HUD furniture.
 - A little messiness in the labels is good for verité; overlaps are allowed.
+- **Rite paths.** In the lore stage a crossing demon performs one of its rites: the route (verbatim
+  from the Pandemonium Matrix) traced in 1px dots along the diagram's own edges (syzygy chords, current
+  and gate curves), with a small box at its head, over the crossing window. No label: the path is the
+  lore.
 - **One case:** everything the overlay writes is lower case; fields are separated by spaces and each
   field is one underscore-joined segment (`mesh_30 8::2 nammamad`, `keeper_of_old_terrors`,
   `torque`, `gt_36`). `overlayCase` lower-cases and turns word hyphens into `_` at draw time;

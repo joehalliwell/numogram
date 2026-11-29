@@ -130,6 +130,8 @@ export const OVERLAY_MIN_GAIN = 0.68; // signal gain below which the overlay los
 export const ACTIVE_FOLLOW_LEVEL = 0.2; // target crisis level at which the active reticle follows it
 export const ACTIVE_MIN_R = 0.035; // minimum radius of the active reticle (viewport heights)
 export const ACTIVE_GAP_PX = 4; // spacing between the active zone's two boxes (px)
+export const RITE_DOT_PX = 3; // dot pitch of a traced rite path (px): higher = fainter
+export const RITE_SAMPLES = 16; // samples per current/gate curve when a rite follows one
 
 // ── Tracker internals (the robot's Kalman state, drawn by the overlay) ────────────────────────────
 export const TRACKER_TRAIL_FRAMES = 60; // how many past estimates the trail keeps

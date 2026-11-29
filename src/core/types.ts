@@ -211,6 +211,8 @@ export interface SceneFrame {
   readonly sproutAnchors: readonly SproutAnchor[];
   readonly graphEdges: readonly GraphEdgeOverlay[];
   readonly timeloopText: string | null;
+  /** A crossing demon's rite, traced (screen space) up to `progress` (lore stage only). */
+  readonly rite: { readonly pts: readonly Vec2[]; readonly progress: number } | null;
   readonly texts: readonly TextOp[];
 }
 
