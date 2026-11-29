@@ -423,6 +423,8 @@ export const REESE_CUTOFF_HZ = [240, 1250] as const; // low-pass floor at rest a
 export const REESE_RESONANCE = 3.2; // Reese low-pass Q: higher = more nasal growl
 export const REESE_LFO_CYCLES = 11; // heat-haze filter creep rate (whole cycles per loop)
 export const REESE_DRIVE = 5; // soft saturation drive on the Reese stack
+export const REESE_BASS_DUCK = 0.2; // Reese gain under each bass note (sidechained to the bass): lower = more rhythm
+export const REESE_DUCK_RELEASE = 0.05; // how fast the Reese swells back after a bass note (s, time constant)
 export const CORE_OCTAVES = 1; // the metal tone's root above the drone's world root (octaves)
 export const CORE_PARTIALS = [1, 2.76, 5.4, 8.93] as const; // its inharmonic (plate / bell) partials
 export const CORE_LEVEL = 0.07; // metal tone at full fade-in

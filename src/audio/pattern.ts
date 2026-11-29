@@ -498,6 +498,11 @@ export function bassNote(
   return hit;
 }
 
+/** Whether the Reese ducks under the bass on loop sixteenth `s`: on every bass note of a Reese world. */
+export function reeseDuckAt(s: number, zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4)): boolean {
+  return reeseLevel(wrap(s, LOOP_SIXTEENTHS) / 4, zone) !== null && bassNote(s, zone) !== null;
+}
+
 /** Bass pitch: the world's root an octave above the drone, `semis` up from it. */
 export function bassHz(s: number, semis: number, zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4)): number {
   return droneHz(wrap(s, LOOP_BEATS * 4) / 4, zone) * 2 * 2 ** (semis / 12);

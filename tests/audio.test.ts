@@ -11,6 +11,7 @@ import {
   droneMode,
   bassHz,
   bassNote,
+  reeseLevel,
   stabMotif,
   zoneSemitones,
   entryVoice,
@@ -19,6 +20,7 @@ import {
   dubChordAt,
   hatAt,
   kickAt,
+  reeseDuckAt,
   bassEnvelope,
   metronomeAt,
   klaxonAt,
@@ -474,6 +476,19 @@ describe("bass envelope: a world's groove can tighten (or loosen) the whole bass
       expect(e.release).toBeCloseTo(base.release * k, 12);
       expect(e.decay).toBeCloseTo(base.decay * k, 12);
       expect(e.gate).toBeGreaterThan(0);
+    });
+  }
+});
+
+describe("Reese rhythm: ducked against the bass", () => {
+  for (let zone = 0; zone < 10; zone++) {
+    it(`zone ${zone}: the Reese ducks exactly on the bass notes of a Reese world, and loops`, () => {
+      const reese = envOf(zone).voice === "reese";
+      for (let s = 0; s < LOOP_BEATS * 4; s++) {
+        const live = reeseLevel(s / 4, zone) !== null;
+        expect(reeseDuckAt(s, zone)).toBe(reese && live && bassNote(s, zone) !== null);
+      }
+      expect(reeseDuckAt(LOOP_BEATS * 4 + 6, zone)).toBe(reeseDuckAt(6, zone));
     });
   }
 });

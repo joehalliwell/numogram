@@ -49,6 +49,8 @@ import {
   REESE_CUTOFF_HZ,
   REESE_DETUNE_CENTS,
   REESE_DRIVE,
+  REESE_BASS_DUCK,
+  REESE_DUCK_RELEASE,
   REESE_LEVEL,
   REESE_LFO_CYCLES,
   REESE_OCTAVES,
@@ -171,6 +173,7 @@ import {
   segmentOf,
   beatsToCut,
   bassEnvelope,
+  reeseDuckAt,
   arpNote,
   phraseProgress,
   bubbleAt,
@@ -308,6 +311,8 @@ export class TechnoEngine {
     oscs: OscillatorNode[];
     filter: BiquadFilterNode;
     duck: GainNode;
+    /** Sidechain to the bass: dips under each bass note. */
+    bassDuck: GainNode;
     level: GainNode;
     sources: AudioScheduledSourceNode[];
   } | null = null;
@@ -1134,14 +1139,17 @@ export class TechnoEngine {
     lfoDepth.connect(filter.frequency);
     lfo.start();
     const duck = ctx.createGain();
+    // Sidechained to the bass: dips under every bass note, swells back in the gaps
+    const bassDuck = ctx.createGain();
     const level = ctx.createGain();
     level.gain.value = 0;
     stack.connect(shaper);
     shaper.connect(filter);
     filter.connect(duck);
-    duck.connect(level);
+    duck.connect(bassDuck);
+    bassDuck.connect(level);
     this.route(level, "reese");
-    return { oscs, filter, duck, level, sources: [...oscs, lfo] };
+    return { oscs, filter, duck, bassDuck, level, sources: [...oscs, lfo] };
   }
 
   /** Ramp the single-note Reese's level and filter creep each eighth; jump/dismiss on landing. */
@@ -1868,6 +1876,11 @@ export class TechnoEngine {
     const adsr = bassEnvelope(z);
     filter.frequency.setTargetAtTime(floor, time, adsr.decay);
     env.gain.setTargetAtTime(0, time + adsr.gate, adsr.release);
+    if (this.reese && reeseDuckAt(s, this.stepZone)) {
+      const g = this.reese.bassDuck.gain;
+      g.setTargetAtTime(REESE_BASS_DUCK, time, 0.003);
+      g.setTargetAtTime(1, time + adsr.gate, REESE_DUCK_RELEASE);
+    }
   }
 
   /**
