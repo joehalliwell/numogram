@@ -6,7 +6,7 @@ import {
   KalmanTracker2D,
 } from "./core/bloom";
 import { defaultParticles } from "./core/cpuSwarm";
-import type { ShadeMode, SwarmConfig, TransportKind } from "./core/types";
+import type { ShadeMode, SwarmConfig, SwarmTelemetry, TransportKind } from "./core/types";
 import { exportStillPng, exportVideoMp4 } from "./export/exporter";
 import { type GpuContext, initWebGpu } from "./gpu/context";
 import { WebGpuSceneRenderer } from "./gpu/sceneRenderer";
@@ -31,6 +31,7 @@ import {
   SEG_BOUNDS,
   FPS,
 } from "./config";
+import { TelemetryLink, telemetryLost } from "./core/dropout";
 import { Itinerary, linkedNext, loreNext, pickWindow } from "./core/itinerary";
 
 const STEP_MS = 1000 / FPS;
@@ -273,7 +274,8 @@ async function main(): Promise<void> {
     CAMERA_Q_ACC,
     CAMERA_R_MEAS,
   );
-  let lastCentroidSeq = -1;
+  // The readback link: stalls on the loop's dropout schedule, holding the last good packet
+  const telemetryLink = new TelemetryLink<SwarmTelemetry>();
   // What the detector looked at last frame (its drawn reticles): the swarm collapses there
   let observed: ZoneAnchor[] = [];
   const liveTrail = new TrackerTrail();
@@ -571,14 +573,14 @@ async function main(): Promise<void> {
     const aspect = width / height;
 
     // Async Kalman step: update ONLY when a fresh GPU centroid packet arrives, predict smoothly in between
-    const measured = lastTelemetry?.centroid;
-    const seq = lastTelemetry?.seq ?? -1;
+    const linkLost = telemetryLost((frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES, scene.seed);
+    const link = lastTelemetry ? telemetryLink.receive(lastTelemetry, linkLost) : null;
+    const measured = link?.packet.centroid;
     let trackedCentroid: [number, number] | undefined = undefined;
     if (measured) {
       if (paused) {
         trackedCentroid = liveKalman.position;
-      } else if (seq !== lastCentroidSeq) {
-        lastCentroidSeq = seq;
+      } else if (link.fresh) {
         trackedCentroid = liveKalman.update(measured[0], measured[1], 1 / FPS);
       } else {
         trackedCentroid = liveKalman.predict(1 / FPS);
@@ -662,7 +664,9 @@ async function main(): Promise<void> {
           liveTrail.points,
         )
       : null;
-    observed = renderOverlay(overlayCtx, width, height, lastFrame, telemetry, config.seed, true, trackerGeom, log);
+    // Through a stall the detector reads the last packet that got through
+    const shownTelemetry = linkLost && link ? link.packet : telemetry;
+    observed = renderOverlay(overlayCtx, width, height, lastFrame, shownTelemetry, config.seed, true, trackerGeom, log);
     audio.updateSync(
       lastFrame.t * LOOP_SECONDS,
       paused,

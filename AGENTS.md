@@ -123,4 +123,5 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - **Async Kalman updates:** `pollTelemetryAsync` resolves asynchronously; call `liveKalman.update`
   only when `telemetry.seq` increments and `liveKalman.predict` on in-between ticks. Re-seed from
   `frame.kalmanReset` on landing and only `predict` while `frame.acquire` is set; `buildKalmanTrack`
-  mirrors both so offline/export cameras match live.
+  mirrors both so offline/export cameras match live. The same holds through a telemetry stall
+  (`telemetryLost`): live goes through `TelemetryLink`, offline predicts on the same schedule.

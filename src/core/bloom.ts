@@ -1,5 +1,6 @@
 /** Bloom scene: every zone sprouts copies of the whole, which bud copies of their own. */
 
+import { telemetryLost } from "./dropout";
 import {
   Schedule,
   SeededRng,
@@ -1028,7 +1029,8 @@ export class BloomScene implements Scene {
         );
         kf.moveTo(rx, ry);
       }
-      return kf.update(raw[i][0], raw[i][1], dt);
+      // Mirror the live link: through a telemetry stall the tracker only predicts
+      return telemetryLost(i / N, this.seed) ? kf.predict(dt) : kf.update(raw[i][0], raw[i][1], dt);
     };
     // 2 warm-up laps so steady-state velocity & position close seamlessly across t=0 / t=1
     for (let lap = 0; lap < 2; lap++) {

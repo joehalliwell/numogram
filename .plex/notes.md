@@ -262,6 +262,12 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - **Insight** (`frame.insight`, from `BloomScene.insightStages`): `0` suppresses graph edges and lore
   text, `1` adds edges plus one `hypothesis` syzygy edge from `INSIGHT_WRONG_CHORDS`, `2` adds lore. `TextOp.role`
   tags lore text.
+- **Telemetry dropout** (`src/core/dropout.ts`): `TELEMETRY_DROPOUTS` times a loop (one per chosen
+  segment, in Bars 2–7, never across a landing or the seam) the readback link stalls for
+  `TELEMETRY_DROPOUT_BEATS`. `TelemetryLink` holds the last good packet: the Kalman only predicts, so
+  the camera and crosshair coast on their last velocity, the overlay reads stale counts, and the first
+  packet back pulls the camera in with a residual spike. `buildKalmanTrack` predicts through the same
+  stalls, so export matches live.
 - **Tracker internals** (`tracker.ts`): `trackerGeometry` projects the Kalman readout (`position`,
   `velocity`, `residual`) and its `TrackerTrail` through `frame.cameraOp`; all of it is drawn with
   axis-aligned 1px `fillRect`s (no antialiasing). The crosshair is a fixed size (`TRACKER_ARM`); the
