@@ -293,8 +293,9 @@ export const MOTOR_FILTER_HZ = [380, 650] as const; // heavy low-pass on every s
 export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 dB/octave)
 
 /**
- * Which bus each voice plays on. instrument: non-diegetic and dry (the drone, the AI's zone motif),
- * straight to the master bus. score: the non-diegetic rhythm track (kick, hat, snare, bass), through
+ * Which bus each voice plays on. lab: the lab the worlds are watched from (the zone motif, the servo motors), outside
+ * everything, straight to the master gain past the master filter and drive. instrument:
+ * non-diegetic and dry (the drone), to the master bus. score: the non-diegetic rhythm track (kick, hat, snare, bass), through
  * its own FX chain, coloured per zone by the zone's score acoustic (not the world's chain, though by
  * default the same settings). zone: diegetic, the world's own sounds, through its air band, room,
  * dub echo and wobble. machine: diegetic
@@ -302,7 +303,8 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
  * all of these.
  */
 export const VOICE_BUS = {
-  drone: "instrument", stab: "instrument",
+  stab: "lab", servo: "lab",
+  drone: "instrument",
   kick: "score", hat: "score", snare: "score", bass: "score",
   sweep: "zone", arp: "zone", deep: "zone",
   klaxon: "machine", kerchunk: "machine",

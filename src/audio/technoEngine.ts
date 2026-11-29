@@ -151,6 +151,8 @@ interface Chain {
 interface Space {
   /** Non-diegetic dry sound and machinery's dry signal: straight to the master bus. */
   instrumentIn: GainNode;
+  /** The lab (zone motif, servos): outside the worlds, straight to the master gain, no filter or drive. */
+  labIn: GainNode;
   /** The world's own (diegetic) sounds. */
   world: Chain;
   /** The non-diegetic rhythm track: its own chain, coloured per zone. */
@@ -274,7 +276,7 @@ export class TechnoEngine {
     this.driveNode = drive;
     this.masterGain = master;
     this.noiseBuf = nBuf;
-    this.space = this.buildSpace(ctx, filter);
+    this.space = this.buildSpace(ctx, filter, master);
     this.buildDrone(ctx);
     this.buildBass(ctx);
     this.buildSweep(ctx);
@@ -342,7 +344,9 @@ export class TechnoEngine {
    * one is fed, so the last rings out) and a dub echo (feedback delay, darkening lowpass in the
    * loop); rooms and echo return into the chain.
    */
-  private buildSpace(ctx: AudioContext, out: AudioNode): Space {
+  private buildSpace(ctx: AudioContext, out: AudioNode, master: AudioNode): Space {
+    const labIn = ctx.createGain();
+    labIn.connect(master);
     const instrumentIn = ctx.createGain();
     instrumentIn.connect(out);
     const irs = ACOUSTICS.map((a, i) => {
@@ -373,7 +377,7 @@ export class TechnoEngine {
     kconv.connect(kcut);
     kcut.connect(khi);
     khi.connect(instrumentIn); // machinery reverb is not the zone's: no air band, no wobble
-    return { instrumentIn, world, score, bigVerb };
+    return { instrumentIn, labIn, world, score, bigVerb };
   }
 
   private buildChain(
@@ -443,7 +447,7 @@ export class TechnoEngine {
   }
 
   /**
-   * Connect a voice's output to its bus (VOICE_BUS): instrument dry; score through the rhythm
+   * Connect a voice's output to its bus (VOICE_BUS): lab straight to the master gain; instrument dry; score through the rhythm
    * track's chain; zone through the world's chain; machine dry + machinery reverb.
    */
   private route(node: AudioNode, voice: Voice): void {
@@ -457,6 +461,10 @@ export class TechnoEngine {
       if (room) node.connect(room);
       const echo = chain.echoSend[voice];
       if (echo) node.connect(echo);
+      return;
+    }
+    if (bus === "lab") {
+      node.connect(sp.labIn);
       return;
     }
     node.connect(sp.instrumentIn);
@@ -769,9 +777,7 @@ export class TechnoEngine {
     filters[0].connect(filters[1]);
     filters[1].connect(level);
     level.connect(pan);
-    // No FX: the servos are outside the space (no air band, wobble, quench filter, drive, room or
-    // echo), straight to the master gain so mute and pause still apply
-    if (this.masterGain) pan.connect(this.masterGain);
+    this.route(pan, "servo"); // the lab: outside the worlds, no FX at all
     return { oscs, flutter, level, filters };
   }
 

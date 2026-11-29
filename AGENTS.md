@@ -71,8 +71,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 - **Audio buses (`VOICE_BUS`):** the zone's own (diegetic) voices go through the world's FX chain;
   the non-diegetic rhythm track (kick, hat, snare, bass) goes through its own chain, coloured per
   zone by `ZoneEnv.score` (the world's acoustic by default), never the world's chain itself; the
-  drone and the AI's motif are dry; machinery is dry plus the low-passed machinery reverb. The
-  servo motors bypass everything.
+  drone is dry; machinery is dry plus the low-passed machinery reverb. The lab (the zone motif and
+  the servo motors) is outside the worlds: straight to the master gain, no FX at all.
 - **The one deliberate exception — observation:** the overlay's drawn reticles (`renderOverlay`'s
   return, one frame late, `observationWeights` → anchor `.w`) collapse the swarm's superposition. It
   touches only where particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or
