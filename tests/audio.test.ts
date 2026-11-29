@@ -309,12 +309,12 @@ describe("Detroit bassline: syncopated 16ths in the world's minor pentatonic", (
     }
   });
 
-  it("turns around at Bar 4 and fills in Bar 8", () => {
+  it("is minimal: one bar repeated all phrase; Bar 8 is that bar with the dive cut out", () => {
     for (let seg = 0; seg < SEG_BEATS.length; seg++) {
-      expect(barPattern(seg, 1)).toBe(barPattern(seg, 0));
-      expect(barPattern(seg, 3)).not.toBe(barPattern(seg, 0));
-      expect(barPattern(seg, 7)).not.toBe(barPattern(seg, 0));
-      expect(barPattern(seg, 7)).not.toBe(barPattern(seg, 3));
+      for (let bar = 1; bar < 7; bar++) expect(barPattern(seg, bar)).toBe(barPattern(seg, 0));
+      const bar0 = JSON.parse(barPattern(seg, 0));
+      const bar8 = JSON.parse(barPattern(seg, 7));
+      expect(bar8.slice(0, 16 - DIVE_BEATS * 4)).toEqual(bar0.slice(0, 16 - DIVE_BEATS * 4));
     }
   });
 
@@ -329,12 +329,9 @@ describe("Detroit bassline: syncopated 16ths in the world's minor pentatonic", (
       expect(v).toBeGreaterThan(0.5);
       expect(v).toBeLessThanOrEqual(1);
     }
-    const groove = played.filter((s) => barOf(s).bar < 7);
-    expect(new Set(groove.map((s) => notes[s]!.semis)).size).toBeLessThanOrEqual(5);
-    expect(played.filter((s) => notes[s]!.slide).length / played.length).toBeLessThan(0.05);
-    // Mostly the root: a machine pulse, not a melody
-    const roots = groove.filter((s) => notes[s]!.semis % 12 === 0).length;
-    expect(roots / groove.length).toBeGreaterThan(0.5);
+    // Root and its octave only, no glides: a machine pulse, not a melody
+    expect(new Set(played.map((s) => notes[s]!.semis))).toEqual(new Set([0, 12]));
+    expect(played.some((s) => notes[s]!.slide)).toBe(false);
   });
 
   it("lands dead straight: no swing", () => {

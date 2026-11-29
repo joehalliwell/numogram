@@ -100,30 +100,16 @@ type Bar = readonly (BassNote | null)[];
 const _ = null;
 
 /**
- * Electro, not funk: straight paired root pulses on the "&"/"a" off the kick (the kick owns every
- * downbeat), a narrow palette of the minor pentatonic around the root (octave 12, flat seven
- * below -2, fifth below -5, flat three 3). One bar each, 16 sixteenths.
+ * Minimal electro: one bar, the whole phrase (the dive silences Bar 8's Beat 4). Straight paired
+ * root pulses on the "&"/"a" off the kick (the kick owns every downbeat); the octave answers on
+ * Beats 2 and 4. 16 sixteenths.
  */
 // prettier-ignore
-const BAR_GROOVE: Bar = [
+const BAR: Bar = [
   _, _, n(0, A), n(0),  _, _, n(0, A), n(12),
-  _, _, n(0, A), n(0),  _, _, n(-2),   n(0),
-];
-/** Bar 4: the pulse drops a minor third and sinks below the root. */
-// prettier-ignore
-const BAR_TURN: Bar = [
   _, _, n(0, A), n(0),  _, _, n(0, A), n(12),
-  _, _, n(3, A), n(3),  _, _, n(-2),   n(-5),
 ];
-/** Bar 8: the pulse climbs into the coil, one glide; Beat 4 (the dive) is silence. */
-// prettier-ignore
-const BAR_FILL: Bar = [
-  _, _, n(0, A), n(0),  _, _, n(3, A), n(3),
-  _, _, n(7, A), n(10, N, true), _, _, _, _,
-];
-const PHRASE_BARS: readonly Bar[] = [
-  BAR_GROOVE, BAR_GROOVE, BAR_GROOVE, BAR_TURN, BAR_GROOVE, BAR_GROOVE, BAR_GROOVE, BAR_FILL,
-];
+const PHRASE_BARS: readonly Bar[] = Array(8).fill(BAR);
 
 /** The bass note on loop sixteenth `s`, or null: silent through the intro and the dive. */
 export function bassNote(s: number): BassNote | null {
