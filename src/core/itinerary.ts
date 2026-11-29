@@ -5,7 +5,7 @@
  * replaces one world's target; everything after it follows the lore from there. The past is fixed.
  */
 
-import { CRISIS_HANDOVER_FRAC, EXPAND_BEATS, EXPAND_START, SEG_BEATS } from "../config";
+import { DIVE_BEATS, EXPAND_BEATS, EXPAND_START, SEG_BEATS } from "../config";
 import { ROUTE } from "./droste";
 import { SYZYGIES, current } from "./model";
 
@@ -18,14 +18,16 @@ export function loreNext(zone: number): number {
 
 /**
  * When a pick is allowed in segment `seg` (beats after landing): once the landing has unfurled,
- * until the crisis hands over to the target (after that the crisis is already growing there).
+ * right up to the dive launch. A pick after the regular crisis handover hands the crisis over again,
+ * from the old target to the new one (see Itinerary.handover).
  */
 export function pickWindow(seg: number): { from: number; until: number } {
-  return { from: EXPAND_START + EXPAND_BEATS, until: CRISIS_HANDOVER_FRAC * SEG_BEATS[seg] };
+  return { from: EXPAND_START + EXPAND_BEATS, until: SEG_BEATS[seg] - DIVE_BEATS };
 }
 
 export class Itinerary {
   private readonly picks = new Map<number, number>();
+  private readonly handovers = new Map<number, { from: number; at: number }>();
   private lastPicked = -1;
   private readonly dest: number[] = []; // memo: target of each world, filled in order
 
@@ -46,13 +48,19 @@ export class Itinerary {
     return this.dest[w];
   }
 
-  /** Steer world `w` into `zone`. Worlds before the latest pick can't be changed. */
-  pick(w: number, zone: number): void {
+  /** Steer world `w` into `zone`, `at` beats after its landing. Worlds before the latest pick can't be changed. */
+  pick(w: number, zone: number, at = 0): void {
     if (w < this.lastPicked) throw new Error(`world ${w} is in the past (picked up to ${this.lastPicked})`);
     if (!Number.isInteger(zone) || zone < 0 || zone > 9) throw new Error(`not a zone: ${zone}`);
+    this.handovers.set(w, { from: this.to(w), at });
     this.picks.set(w, zone);
     this.lastPicked = w;
     this.dest.length = Math.min(this.dest.length, w); // recompute from w on
+  }
+
+  /** World `w`'s latest pick: the target it replaced and when (beats after landing), if it was steered. */
+  handover(w: number): { from: number; at: number } | undefined {
+    return this.handovers.get(w);
   }
 
   /** Whether world `w` was steered (rather than following the lore). */

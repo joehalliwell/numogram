@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Itinerary, loreNext, pickWindow } from "../src/core/itinerary";
 import { ROUTE } from "../src/core/droste";
 import { SYZYGIES, current } from "../src/core/model";
-import { LOOP_BEATS, LOOP_FRAMES, SEG_BEATS } from "../src/config";
+import { DIVE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BEATS } from "../src/config";
 import { BloomScene } from "../src/core/bloom";
 
 describe("itinerary: which zone each world lands in and dives to", () => {
@@ -60,12 +60,47 @@ describe("itinerary: which zone each world lands in and dives to", () => {
     expect(active(steered, early, loop)).toBe(active(plain, early, loop));
   });
 
-  it("only opens the pick window between the landing transition and the crisis handover", () => {
+  it("opens the pick window once the landing has unfurled and keeps it open up to the dive launch", () => {
     for (let s = 0; s < SEG_BEATS.length; s++) {
       const w = pickWindow(s);
       expect(w.from).toBeGreaterThan(0);
       expect(w.until).toBeGreaterThan(w.from);
-      expect(w.until).toBeLessThan(SEG_BEATS[s]);
+      expect(w.until).toBe(SEG_BEATS[s] - DIVE_BEATS);
     }
+  });
+
+  it("records each pick's beat and the target it replaced", () => {
+    const it = new Itinerary();
+    const before = it.to(4);
+    it.pick(4, 3, 20);
+    expect(it.handover(4)).toEqual({ from: before, at: 20 });
+    it.pick(4, 8, 25); // changing your mind hands over from the last pick
+    expect(it.handover(4)).toEqual({ from: 3, at: 25 });
+    expect(it.handover(5)).toBeUndefined();
+  });
+
+  it("hands a late pick over smoothly: the crisis crossfades from the old target, the suction never jumps", () => {
+    const starts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
+    const loop = 1;
+    const seg = 1;
+    const w = loop * SEG_BEATS.length + seg;
+    const pickAt = 22; // beats into the world: after the regular handover, before the dive
+    const scene = new BloomScene(0);
+    const it = new Itinerary();
+    const oldTarget = it.to(w);
+    const frameAt = (x: number) => {
+      const t = (starts[seg] + x) / LOOP_BEATS;
+      return scene.buildFrame(t, Math.round(t * LOOP_FRAMES), 16 / 9, loop, false);
+    };
+    scene.setItinerary(it);
+    const before = frameAt(pickAt - 0.02);
+    it.pick(w, 3, pickAt);
+    const after = frameAt(pickAt + 0.02);
+    expect(before.zoneAnchors.find((a) => a.active)?.zone).toBe(oldTarget);
+    expect(after.zoneAnchors.find((a) => a.active)?.zone).toBe(oldTarget); // the new crisis isn't visible yet
+    const p0 = before.targetPull!;
+    const p1 = after.targetPull!;
+    expect(Math.hypot(p1.x - p0.x, p1.y - p0.y)).toBeLessThan(0.01);
+    expect(frameAt(pickAt + 4).zoneAnchors.find((a) => a.active)?.zone).toBe(3);
   });
 });

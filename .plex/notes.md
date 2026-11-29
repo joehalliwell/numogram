@@ -29,7 +29,7 @@ deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
 - `Space` — pause / resume
 - `M` — audio on / off
 - `0`–`9` / click a zone — steer the next dive into that zone (once the landing has unfurled,
-  until the crisis handover; blocked otherwise). Unsteered, each world dives along its syzygy's
+  right up to the dive; a pick after the crisis handover hands the crisis over again; blocked otherwise). Unsteered, each world dives along its syzygy's
   current (`src/core/itinerary.ts`): the Time-Circuit loops, Warp and Plex loop on themselves.
 - Click elsewhere / device shake — mechanical isolation-chamber shock & re-lock
 - URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`, `audio`, `log`,

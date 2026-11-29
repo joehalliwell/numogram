@@ -239,7 +239,7 @@ async function main(): Promise<void> {
     const x = beat - SEG_BOUNDS[seg] * LOOP_BEATS;
     const win = pickWindow(seg);
     if (x < win.from || x >= win.until) return false;
-    itinerary.pick(Math.max(0, loopCount) * SEG_BEATS.length + seg, zone);
+    itinerary.pick(Math.max(0, loopCount) * SEG_BEATS.length + seg, zone, x);
     audio.announce(zone);
     return true;
   };

@@ -720,7 +720,7 @@ export class BloomScene implements Scene {
   /** Live steering (null offline: tables, export and tests follow the lore's ROUTE). */
   private itinerary: Itinerary | null = null;
   /** This frame's steered worlds by segment (current and previous), set only inside a live buildFrame. */
-  private live = new Map<number, { from: number; to: number }>();
+  private live = new Map<number, { from: number; to: number; hand?: { from: number; at: number } }>();
   private kalmanResets = new Set<number>(); // track samples where the tracker re-seeds (landings)
   private alignTrack: number[] = []; // per-frame camera roll from the inertial square-up spring
   private servoTrack: number[] = []; // per-frame servo engagement (0..1) of that spring
@@ -779,8 +779,27 @@ export class BloomScene implements Scene {
    */
   private crisisX(seg: number, u: number, landed: boolean): number {
     if (!landed) return 1.0;
+    const b = u * SEG_BEATS[seg];
+    const late = this.lateHandover(seg);
+    if (late) return ramp(b, late.at, late.at + late.len);
     const h0 = CRISIS_HANDOVER_FRAC * SEG_BEATS[seg];
-    return ramp(u * SEG_BEATS[seg], h0, h0 + CRISIS_HANDOVER_BEATS);
+    return ramp(b, h0, h0 + CRISIS_HANDOVER_BEATS);
+  }
+
+  /**
+   * A live pick made after the regular handover: the crisis hands over again, from the target it
+   * replaced, starting at the pick (compressed to fit before the dive launch).
+   */
+  private lateHandover(seg: number): { from: number; at: number; len: number } | null {
+    const hand = this.live.get(seg)?.hand;
+    if (!hand || hand.at < CRISIS_HANDOVER_FRAC * SEG_BEATS[seg]) return null;
+    const launch = SEG_BEATS[seg] - DIVE_BEATS;
+    return { ...hand, len: Math.max(0.25, Math.min(CRISIS_HANDOVER_BEATS, launch - hand.at)) };
+  }
+
+  /** The zone the crisis hands over from: the exit zone, or the replaced target after a late pick. */
+  private crisisFrom(seg: number): number {
+    return this.lateHandover(seg)?.from ?? this.remergeZone(seg);
   }
 
   /** The zone each segment remerges on: the one the previous dive passed through. */
@@ -858,7 +877,7 @@ export class BloomScene implements Scene {
       return stage.xf.pt(this.zoom.params(g, target).q);
     }
     // Crisis zones (exit zone, then the new target after the handover) carry the swarm's mass
-    const exitZ = this.remergeZone(seg);
+    const exitZ = this.crisisFrom(seg);
     const x = this.crisisX(seg, u, true);
     const cw = (z: number) =>
       (z === exitZ ? 1.0 - x : 0.0) + (z === target ? x : 0.0);
@@ -1464,7 +1483,7 @@ export class BloomScene implements Scene {
       const seg0 = this.descent(t).seg;
       const w = loopCount * nSeg + seg0;
       const it = this.itinerary;
-      this.live.set(seg0, { from: it.from(w), to: it.to(w) });
+      this.live.set(seg0, { from: it.from(w), to: it.to(w), hand: it.handover(w) });
       this.live.set((seg0 + nSeg - 1) % nSeg, { from: it.from(w - 1), to: it.to(w - 1) });
     }
     const regime = regimeAt(t, (s) => this.worldZoneOfSeg(s)); // the steered zones live
@@ -1663,7 +1682,7 @@ export class BloomScene implements Scene {
     if (g <= 0.0 && peelStrength > 0.02) {
       // Suction centres on the crisis zone, gliding from the exit zone to the new target at the handover
       const xh = this.crisisX(seg, u, allowBounce);
-      const [ax, ay] = zoomStageXf.pt(this.lay.pos[this.remergeZone(seg)]);
+      const [ax, ay] = zoomStageXf.pt(this.lay.pos[this.crisisFrom(seg)]);
       const [bx, by] = zoomStageXf.pt(this.lay.pos[target]);
       targetPull = {
         x: ax + (bx - ax) * xh,
@@ -1715,8 +1734,9 @@ export class BloomScene implements Scene {
       pushText(segment(epithet), x, y + TEXT_SIZE.epithet * 1.5, TEXT_SIZE.epithet, alpha, anchor, true, "epithet");
     };
 
-    // Crisis weights: the exit zone hosts the crisis until the handover crossfade, then the new target
-    const exitZone = this.remergeZone(seg);
+    // Crisis weights: the exit zone (or, after a late pick, the replaced target) hosts the crisis
+    // until the handover crossfade, then the new target
+    const exitZone = this.crisisFrom(seg);
     const crisisXh = g > 0.0 ? 1.0 : this.crisisX(seg, u, allowBounce);
     const crisisW = (z: number) =>
       (z === exitZone ? 1.0 - crisisXh : 0.0) + (z === target ? crisisXh : 0.0);
