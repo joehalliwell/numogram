@@ -127,7 +127,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
     groove: { drone: "floor", kick: "none", bass: "mute", chh: false, snare: false, micro: null, chord: false },
     voice: "void",
     blind: ["gates", "rites", "analysis"], // loss of signal: the analysis reads nothing but the way out
-    confined: true, // one way out: steering can only leave along its link
+    straight: true, // its one way out (its only link) is a straight drop: no spin
   },
   // 8: underwater, the drowned cities of the Mu Nma and the deep sea; 'mnm', the subvocal hum.
   // Heavy, silky, slow, barely curling mass; everything muffled under a low ceiling in a long dark

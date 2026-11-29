@@ -28,8 +28,9 @@ deterministic in-browser PNG still & WebCodecs MP4 export (`mp4-muxer`).
   `INSIGHT`, `LOG`, `FLASH`, `AUDIO`, scrubber, PNG still / short clip / seamless loop MP4 export)
 - `Space` — pause / resume
 - `M` — audio on / off
-- `0`–`9` / click a zone — steer the next dive into that zone (once the landing has unfurled,
-  right up to the dive; a pick after the crisis handover hands the crisis over again; blocked otherwise). Unsteered, each world dives along its syzygy's
+- `0`–`9` / click a zone — steer the next dive into that zone. The latest pick always wins: it lands at
+  once while the pick window is open (once the landing has unfurled, right up to the dive), otherwise
+  as soon as the next one opens (`Steering`); a pick after the crisis handover hands the crisis over again. Unsteered, each world dives along its syzygy's
   current (`src/core/itinerary.ts`): the Time-Circuit loops, Warp and Plex loop on themselves.
 - Click elsewhere / device shake — mechanical isolation-chamber shock & re-lock
 - URL params: `seed`, `transport`, `speed`, `density`, `shade`, `flicker`, `flash`, `audio`, `log`,
@@ -69,10 +70,9 @@ crisp analysis superimposed.** Two layers, never confused:
 - **Blind worlds.** A zone can blind the analysis to parts of the lore (`ZoneEnv.blind`: `gates`,
   `rites`, or `analysis`: everything but its own current, its own reticle and the active one; the HUD
   stays): zone 0, flatline and loss of signal, sees nothing but the way out (`frame.sees`).
-- **Confined worlds.** A zone can be `confined` (`ZoneEnv`): steering can only leave along its numogram
-  links (`pickAllowed`). Zone 0 has one link, so one way out; with `regime.close` (scene zoom
-  multiplier) pressing the camera in and a compact crown, it reads as claustrophobic.
-  Its one exit is straight: the world it lands in takes the cant that cancels the dive's twist
+- **Claustrophobia.** Zone 0 has one numogram link, so one way out unsteered (the user's pick still
+  wins); `regime.close` (scene zoom multiplier) presses the camera in and its crown is compact.
+  A `straight` zone's exit does not spin: the world it lands in takes the cant that cancels the dive's twist
   (`twistOf` = 0), the twist kicks at coil and landing are off, and the roll rides that dive's calm
   variant (no `ROLL_DIVE_TORQUE`), rejoining the normal roll at the next launch.
 - **Darkness, then a big bang.** In a snow world the ground darkens into the crisis

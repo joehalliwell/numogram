@@ -5,7 +5,7 @@
  * replaces one world's target; everything after it follows the lore from there. The past is fixed.
  */
 
-import { DIVE_BEATS, EXPAND_BEATS, EXPAND_START, SEG_BEATS, envOf } from "../config";
+import { DIVE_BEATS, EXPAND_BEATS, EXPAND_START, SEG_BEATS } from "../config";
 import { hnoise } from "./anim";
 import { ROUTE } from "./droste";
 import { SYZYGIES, ZONES, current } from "./model";
@@ -38,11 +38,6 @@ export function linkedNext(seed: number): ZoneStrategy {
     const pick = Math.min(nbrs.length - 1, Math.floor(hnoise(seed, 0x501e, world) * nbrs.length));
     return nbrs[pick];
   };
-}
-
-/** Whether a pick may steer a world that landed in `landed` into `zone`: a confined world only along its links. */
-export function pickAllowed(landed: number, zone: number): boolean {
-  return !envOf(landed).confined || linkedZones(landed).includes(zone);
 }
 
 /**
@@ -109,5 +104,29 @@ export class Itinerary {
   /** Whether world `w` was steered (rather than following the lore). */
   picked(w: number): boolean {
     return this.picks.has(w);
+  }
+}
+
+/**
+ * The user's next-zone selection: it always takes precedence. A pick waits for the next open pick
+ * window (one made during a landing or a dive steers the first world whose window opens), and a newer
+ * pick always replaces an older one, queued or already applied.
+ */
+export class Steering {
+  private pending: number | null = null;
+
+  request(zone: number): void {
+    this.pending = zone;
+  }
+
+  /** Apply the pending pick to world `w` (segment `seg`, `x` beats after landing) if its window is open. */
+  apply(itinerary: Itinerary, w: number, seg: number, x: number): number | null {
+    if (this.pending === null) return null;
+    const win = pickWindow(seg);
+    if (x < win.from || x >= win.until) return null;
+    const zone = this.pending;
+    this.pending = null;
+    itinerary.pick(w, zone, x);
+    return zone;
   }
 }

@@ -1,23 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
-import { linkedZones, pickAllowed } from "../src/core/itinerary";
 import { regimeAt } from "../src/core/regime";
-import { LOOP_BEATS, LOOP_FRAMES, SEG_BOUNDS, envOf } from "../src/config";
-
-describe("a confined world has only its numogram links as ways out (ZoneEnv.confined)", () => {
-  for (let landed = 0; landed < 10; landed++) {
-    it(`zone ${landed}`, () => {
-      for (let zone = 0; zone < 10; zone++) {
-        const want = envOf(landed).confined ? linkedZones(landed).includes(zone) : true;
-        expect(pickAllowed(landed, zone)).toBe(want);
-      }
-    });
-  }
-  it("zone 0 is confined, with exactly one way out", () => {
-    expect(envOf(0).confined).toBe(true);
-    expect(linkedZones(0)).toHaveLength(1);
-  });
-});
+import { LOOP_BEATS, LOOP_FRAMES, SEG_BOUNDS } from "../src/config";
 
 describe("a world can press the camera in (regime.close)", () => {
   it("close multiplies the chamber-space scene zoom", () => {

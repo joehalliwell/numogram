@@ -212,8 +212,8 @@ export interface ZoneEnv {
    * but its own current, its own reticle and the active one.
    */
   readonly blind?: readonly ("gates" | "rites" | "analysis")[];
-  /** Steering can only leave this world along its numogram links. */
-  readonly confined?: boolean;
+  /** Its exits are straight: the dive out of it does not spin. */
+  readonly straight?: boolean;
 }
 
 /** A sound that announces and inhabits the world entered through a given zone. */

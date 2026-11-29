@@ -1184,10 +1184,10 @@ export class BloomScene implements Scene {
     return ZONE_STAGE_ANGLES[zone];
   }
 
-  /** Whether segment `seg`'s dive leaves a confined world: its one exit is straight, no spin. */
+  /** Whether segment `seg`'s dive leaves a world whose exits are straight (no spin). */
   private straightExit(seg: number): boolean {
     const n = SEG_BEATS.length;
-    return envOf(this.worldZoneOfSeg(((seg % n) + n) % n)).confined === true;
+    return envOf(this.worldZoneOfSeg(((seg % n) + n) % n)).straight === true;
   }
 
   /** Net view rotation across segment `seg`'s dive: stage cant change less the Droste child's cant. */

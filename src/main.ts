@@ -32,7 +32,7 @@ import {
   FPS,
 } from "./config";
 import { TelemetryLink, telemetryLost } from "./core/dropout";
-import { Itinerary, linkedNext, loreNext, pickAllowed, pickWindow } from "./core/itinerary";
+import { Itinerary, Steering, linkedNext, loreNext } from "./core/itinerary";
 
 const STEP_MS = 1000 / FPS;
 const TOTAL_LOOP_FRAMES = FPS * LOOP_SECONDS;
@@ -244,20 +244,22 @@ async function main(): Promise<void> {
   };
   resetItinerary();
 
-  /** Steer the current world into `zone`, if its pick window is open (blocked through transitions). */
-  const tryPick = (zone: number): boolean => {
+  // The user's next-zone selection always wins: queued until a pick window opens, latest pick kept
+  const steering = new Steering();
+  const applySteering = (): void => {
     const t = (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES;
     const beat = t * LOOP_BEATS;
     let seg = SEG_BEATS.length - 1;
     while (seg > 0 && beat < SEG_BOUNDS[seg] * LOOP_BEATS) seg--;
     const x = beat - SEG_BOUNDS[seg] * LOOP_BEATS;
-    const win = pickWindow(seg);
-    if (x < win.from || x >= win.until) return false;
     const w = Math.max(0, loopCount) * SEG_BEATS.length + seg;
-    if (!pickAllowed(itinerary.from(w), zone)) return false; // a confined world has one way out
-    itinerary.pick(w, zone, x);
+    steering.apply(itinerary, w, seg, x);
+  };
+  /** Steer the next dive into `zone`: lands at once if the pick window is open, else as soon as one opens. */
+  const tryPick = (zone: number): void => {
+    steering.request(zone);
     audio.announce(zone);
-    return true;
+    applySteering();
   };
 
   // 0-9 -> steer the next dive into that zone
@@ -575,6 +577,7 @@ async function main(): Promise<void> {
     const aspect = width / height;
 
     // Async Kalman step: update ONLY when a fresh GPU centroid packet arrives, predict smoothly in between
+    if (!paused) applySteering(); // a queued pick lands as soon as its window opens
     const linkLost = telemetryLost((frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES, scene.seed);
     const link = lastTelemetry ? telemetryLink.receive(lastTelemetry, linkLost) : null;
     const measured = link?.packet.centroid;

@@ -3,7 +3,7 @@ import { Itinerary } from "../src/core/itinerary";
 import { LOOP_BEATS, LOOP_FRAMES, SEG_BOUNDS, SEG_BEATS, SEG_HOLDS } from "../src/config";
 import { BloomScene, wrapPi } from "../src/core/bloom";
 
-/** World 1 steered into a confined world (zone 0); it leaves by its one way out in segment 1's dive. */
+/** World 1 steered into a straight-exit world (zone 0); it leaves by its one way out in segment 1's dive. */
 function viaConfined() {
   const scene = new BloomScene(0);
   const it = new Itinerary();
@@ -18,7 +18,7 @@ function viaConfined() {
 }
 const launch = (s: number) => SEG_BOUNDS[s] + (SEG_HOLDS[s] * SEG_BEATS[s]) / LOOP_BEATS;
 
-describe("a confined world's one exit is straight: no spin", () => {
+describe("a straight-exit world's dive does not spin", () => {
   it("no net twist across the dive out of it", () => {
     const scene = viaConfined();
     expect(scene["twistOf"](1) as number).toBeCloseTo(0, 12);

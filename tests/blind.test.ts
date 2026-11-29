@@ -48,7 +48,7 @@ describe("a world can blind the whole analysis (blind: analysis)", () => {
     };
     const zone = [...Array(10).keys()].find((z) => envOf(z).blind?.includes("analysis"));
     expect(zone).toBeDefined();
-    // One world steered in; it leaves by its one way out (confined worlds can't dive into themselves)
+    // One world steered in; it leaves by its one way out (unsteered)
     const scene = new BloomScene(0);
     scene.insightStages = [2, 2, 2];
     const itn = new Itinerary();
