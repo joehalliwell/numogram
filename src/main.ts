@@ -31,7 +31,7 @@ import {
   SEG_BOUNDS,
   FPS,
 } from "./config";
-import { Itinerary, pickWindow } from "./core/itinerary";
+import { Itinerary, loreNext, pickWindow, randomNext } from "./core/itinerary";
 
 const STEP_MS = 1000 / FPS;
 const TOTAL_LOOP_FRAMES = FPS * LOOP_SECONDS;
@@ -126,6 +126,9 @@ async function main(): Promise<void> {
   let densityScale = initialDensity;
   let gainFlicker = initialFlicker;
   let whiteFlash = startDefaults.flash;
+  let loreMode = startDefaults.lore;
+  const hasExplicitSeed = params.has("seed");
+  let itinerarySeed = hasExplicitSeed ? config.seed : Date.now() & 0x7fffffff;
   let started = false;
   let paused = false;
   let frameIdx = 0;
@@ -221,11 +224,19 @@ async function main(): Promise<void> {
 
   const audio = new TechnoEngine();
 
-  // The itinerary: optional live steering of the next dive target, the lore's route otherwise.
+  // The itinerary: lore paths in lore mode, deterministic random zones otherwise; user picks always override.
   // Shared by the scene and the audio so both play the same world. A fresh one on seek / reseed.
-  let itinerary = new Itinerary();
+  const currentWorldIdx = (): number => {
+    const t = (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES;
+    const beat = t * LOOP_BEATS;
+    let seg = SEG_BEATS.length - 1;
+    while (seg > 0 && beat < SEG_BOUNDS[seg] * LOOP_BEATS) seg--;
+    return Math.max(0, loopCount) * SEG_BEATS.length + seg;
+  };
+  const nextZoneStrategy = () => (loreMode ? loreNext : randomNext(itinerarySeed));
+  let itinerary = new Itinerary(undefined, nextZoneStrategy());
   const resetItinerary = () => {
-    itinerary = new Itinerary();
+    itinerary = new Itinerary(undefined, nextZoneStrategy());
     scene.setItinerary(itinerary);
     audio.setItinerary(itinerary);
   };
@@ -278,6 +289,7 @@ async function main(): Promise<void> {
         densityScale,
         gainFlicker,
         whiteFlash,
+        loreMode,
         insightFull,
         log,
         quantum,
@@ -312,6 +324,11 @@ async function main(): Promise<void> {
           scene.whiteFlash = whiteFlash;
           return whiteFlash;
         },
+        onToggleLore: () => {
+          loreMode = !loreMode;
+          itinerary.setStrategy(nextZoneStrategy(), currentWorldIdx() + 1);
+          return loreMode;
+        },
         onSeek: (t) => {
           frameIdx = Math.floor(frac(t) * TOTAL_LOOP_FRAMES);
           resetItinerary();
@@ -323,6 +340,7 @@ async function main(): Promise<void> {
           let needsReset = false;
           if (partial.seed !== undefined && partial.seed !== config.seed) {
             config.seed = partial.seed;
+            itinerarySeed = partial.seed;
             scene = makeScene(config.seed);
             loopCount = 0;
             resetItinerary();
@@ -423,6 +441,7 @@ async function main(): Promise<void> {
     },
     setSeed(seed: number) {
       config.seed = seed;
+      itinerarySeed = seed;
       scene = makeScene(seed);
       resetItinerary();
       rebuildPipeline();
@@ -698,6 +717,8 @@ async function main(): Promise<void> {
   const startPlayback = (opts: StartOptions) => {
     whiteFlash = opts.flash;
     scene.whiteFlash = whiteFlash;
+    loreMode = opts.lore;
+    resetItinerary();
     audio.setMuted(!opts.audio);
 
     const panel = createDebugPanel();

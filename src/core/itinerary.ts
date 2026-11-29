@@ -6,14 +6,25 @@
  */
 
 import { DIVE_BEATS, EXPAND_BEATS, EXPAND_START, SEG_BEATS } from "../config";
+import { hnoise } from "./anim";
 import { ROUTE } from "./droste";
 import { SYZYGIES, current } from "./model";
+
+export type ZoneStrategy = (landed: number, world: number) => number;
 
 /** The lore's next zone from `zone`: the current of its syzygy (Warp and Plex loop on themselves). */
 export function loreNext(zone: number): number {
   const syz = SYZYGIES.find((s) => s[0] === zone || s[1] === zone);
   if (!syz) throw new Error(`no syzygy for zone ${zone}`);
   return current(syz);
+}
+
+/** Deterministic pseudo-random next zone (uniform over the 9 zones != `landed`), seeded via hnoise. */
+export function randomNext(seed: number): ZoneStrategy {
+  return (landed: number, world: number) => {
+    const pick = Math.min(8, Math.floor(hnoise(seed, 0x501e, world) * 9));
+    return pick >= landed ? pick + 1 : pick;
+  };
 }
 
 /**
@@ -30,8 +41,22 @@ export class Itinerary {
   private readonly handovers = new Map<number, { from: number; at: number }>();
   private lastPicked = -1;
   private readonly dest: number[] = []; // memo: target of each world, filled in order
+  private strategy: ZoneStrategy;
 
-  constructor(private readonly origin = ROUTE[ROUTE.length - 1]) {}
+  constructor(
+    private readonly origin = ROUTE[ROUTE.length - 1],
+    strategy: ZoneStrategy = loreNext,
+  ) {
+    this.strategy = strategy;
+  }
+
+  /** Switch the unsteered next-zone strategy from `fromWorld` onward without rewriting earlier worlds. */
+  setStrategy(strategy: ZoneStrategy, fromWorld = 0): void {
+    const start = Math.max(0, fromWorld);
+    if (start > 0) this.to(start - 1); // freeze worlds before `start`
+    this.strategy = strategy;
+    this.dest.length = Math.min(this.dest.length, start);
+  }
 
   /** Zone world `w` lands in. */
   from(w: number): number {
@@ -43,7 +68,7 @@ export class Itinerary {
     if (w < 0) return this.origin;
     for (let i = this.dest.length; i <= w; i++) {
       const landed = i === 0 ? this.origin : this.dest[i - 1];
-      this.dest.push(this.picks.get(i) ?? loreNext(landed));
+      this.dest.push(this.picks.get(i) ?? this.strategy(landed, i));
     }
     return this.dest[w];
   }

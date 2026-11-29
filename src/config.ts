@@ -417,4 +417,5 @@ export const DEFAULTS = {
   insightFull: true, // ?insight=staged stages the analysis across the loop
   flash: true, // ?flash=0 disables every 1-frame white flash (photosensitivity)
   audio: true, // ?audio=0 starts silent; either way M toggles it (browsers need a gesture to start)
+  lore: false, // ?lore=1 follows only lore paths (except user picks); off picks a random next zone
 } as const;

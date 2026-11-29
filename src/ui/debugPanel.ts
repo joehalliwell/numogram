@@ -12,6 +12,7 @@ export interface DebugPanelState {
   densityScale: number;
   gainFlicker: boolean;
   whiteFlash: boolean;
+  loreMode: boolean;
   insightFull: boolean;
   log: boolean;
   quantum: boolean;
@@ -26,6 +27,7 @@ export interface DebugPanelCallbacks {
   onToggleLog(): boolean;
   onToggleQuantum(): boolean;
   onToggleWhiteFlash(): boolean;
+  onToggleLore(): boolean;
   onSeek(t: number): void;
   onConfigChange(partial: Partial<SwarmConfig> & { densityScale?: number }): void;
   onSnap(width: number, height: number): Promise<void>;
@@ -54,6 +56,7 @@ export class DebugPanel {
   private readonly btnLog: HTMLButtonElement;
   private readonly btnQuantum: HTMLButtonElement;
   private readonly btnFlash: HTMLButtonElement;
+  private readonly btnLore: HTMLButtonElement;
   private readonly phaseSlider: HTMLInputElement;
   private readonly phaseVal: HTMLSpanElement;
   private readonly seedInput: HTMLInputElement;
@@ -155,6 +158,10 @@ export class DebugPanel {
         <button id="dbg-flash" class="dbg-btn" type="button">${initial.whiteFlash ? "ON" : "OFF"}</button>
       </div>
       <div class="dbg-row">
+        <label>LORE</label>
+        <button id="dbg-lore" class="dbg-btn" type="button">${initial.loreMode ? "ON" : "OFF"}</button>
+      </div>
+      <div class="dbg-row">
         <label>OUT RES</label>
         <select id="dbg-res">
           <option value="viewport">VIEWPORT</option>
@@ -185,6 +192,7 @@ export class DebugPanel {
     this.btnLog = root.querySelector("#dbg-log")!;
     this.btnQuantum = root.querySelector("#dbg-quantum")!;
     this.btnFlash = root.querySelector("#dbg-flash")!;
+    this.btnLore = root.querySelector("#dbg-lore")!;
     this.phaseSlider = root.querySelector("#dbg-phase")!;
     this.phaseVal = root.querySelector("#dbg-phase-val")!;
     this.seedInput = root.querySelector("#dbg-seed")!;
@@ -223,6 +231,9 @@ export class DebugPanel {
     });
     this.btnFlash.addEventListener("click", () => {
       this.btnFlash.textContent = this.cb.onToggleWhiteFlash() ? "ON" : "OFF";
+    });
+    this.btnLore.addEventListener("click", () => {
+      this.btnLore.textContent = this.cb.onToggleLore() ? "ON" : "OFF";
     });
     this.phaseSlider.addEventListener("input", () => {
       const v = Number(this.phaseSlider.value);

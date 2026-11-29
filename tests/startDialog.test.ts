@@ -9,31 +9,47 @@ import {
 } from "../src/ui/startDialog";
 
 describe("start dialog: defaults & URL params", () => {
-  it("defaults audio and flashing to DEFAULTS (both on)", () => {
+  it("defaults audio and flashing on, and lore off (matching DEFAULTS)", () => {
     const opts = resolveStartOptions(new URLSearchParams());
     expect(DEFAULTS.audio).toBe(true);
     expect(DEFAULTS.flash).toBe(true);
-    expect(opts).toEqual({ audio: true, flash: true });
+    expect(DEFAULTS.lore).toBe(false);
+    expect(opts).toEqual({ audio: true, flash: true, lore: false });
   });
 
-  it("respects audio and flash URL overrides", () => {
-    expect(resolveStartOptions(new URLSearchParams("audio=0"))).toEqual({ audio: false, flash: true });
-    expect(resolveStartOptions(new URLSearchParams("flash=0"))).toEqual({ audio: true, flash: false });
-    expect(resolveStartOptions(new URLSearchParams("audio=false&flash=off"))).toEqual({
+  it("respects audio, flash and lore URL overrides", () => {
+    expect(resolveStartOptions(new URLSearchParams("audio=0"))).toEqual({
       audio: false,
-      flash: false,
+      flash: true,
+      lore: false,
     });
-    expect(resolveStartOptions(new URLSearchParams("audio=on&flash=1"))).toEqual({
+    expect(resolveStartOptions(new URLSearchParams("flash=0"))).toEqual({
+      audio: true,
+      flash: false,
+      lore: false,
+    });
+    expect(resolveStartOptions(new URLSearchParams("lore=1"))).toEqual({
       audio: true,
       flash: true,
+      lore: true,
+    });
+    expect(resolveStartOptions(new URLSearchParams("audio=false&flash=off&lore=true"))).toEqual({
+      audio: false,
+      flash: false,
+      lore: true,
+    });
+    expect(resolveStartOptions(new URLSearchParams("audio=on&flash=1&lore=0"))).toEqual({
+      audio: true,
+      flash: true,
+      lore: false,
     });
   });
 });
 
 describe("start dialog: lifecycle & options", () => {
   it("stays gated until play() and delivers toggled options exactly once", () => {
-    const received: { audio: boolean; flash: boolean }[] = [];
-    const ctrl = new StartDialogController({ audio: true, flash: true }, (opts) => {
+    const received: { audio: boolean; flash: boolean; lore: boolean }[] = [];
+    const ctrl = new StartDialogController({ audio: true, flash: true, lore: false }, (opts) => {
       received.push(opts);
     });
 
@@ -42,19 +58,21 @@ describe("start dialog: lifecycle & options", () => {
 
     ctrl.setAudio(false);
     ctrl.setFlash(false);
-    expect(ctrl.options).toEqual({ audio: false, flash: false });
+    ctrl.setLore(true);
+    expect(ctrl.options).toEqual({ audio: false, flash: false, lore: true });
 
     ctrl.setAudio(true);
     expect(ctrl.play()).toBe(true);
     expect(ctrl.isStarted).toBe(true);
-    expect(received).toEqual([{ audio: true, flash: false }]);
+    expect(received).toEqual([{ audio: true, flash: false, lore: true }]);
 
     // Idempotent: second play() is a no-op and post-start mutations are ignored
     ctrl.setAudio(false);
     ctrl.setFlash(true);
+    ctrl.setLore(false);
     expect(ctrl.play()).toBe(false);
     expect(received).toHaveLength(1);
-    expect(ctrl.options).toEqual({ audio: true, flash: false });
+    expect(ctrl.options).toEqual({ audio: true, flash: false, lore: true });
   });
 });
 
@@ -76,14 +94,17 @@ describe("start dialog: vector geometry", () => {
   it("renders Hershey vector label paths inside uniform baseline-aligned bounds", () => {
     const audio = hersheySvg("audio", 16);
     const flashing = hersheySvg("flashing", 16);
+    const lore = hersheySvg("lore", 16);
     const upper = hersheySvg("AUDIO", 16);
 
     expect(audio.d).toBe(upper.d); // overlayCase lower-cases labels
     expect(audio.height).toBeCloseTo(flashing.height, 6);
+    expect(audio.height).toBeCloseTo(lore.height, 6);
     expect(audio.baseline).toBeCloseTo(flashing.baseline, 6);
+    expect(audio.baseline).toBeCloseTo(lore.baseline, 6);
     expect(flashing.width).toBeGreaterThan(audio.width);
 
-    for (const svg of [audio, flashing]) {
+    for (const svg of [audio, flashing, lore]) {
       const coords = [...svg.d.matchAll(/[ML](-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g)];
       expect(coords.length).toBeGreaterThan(0);
       for (const [, xs, ys] of coords) {

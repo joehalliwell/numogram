@@ -8,6 +8,7 @@ import { overlayCase } from "../overlay/overlayRenderer";
 export interface StartOptions {
   audio: boolean;
   flash: boolean;
+  lore: boolean;
 }
 
 export interface HersheySvgData {
@@ -42,6 +43,7 @@ export function resolveStartOptions(params: URLSearchParams): StartOptions {
   return {
     audio: parseFlag(params, "audio", DEFAULTS.audio),
     flash: parseFlag(params, "flash", DEFAULTS.flash),
+    lore: parseFlag(params, "lore", DEFAULTS.lore),
   };
 }
 
@@ -84,7 +86,7 @@ export class StartDialogController {
     initial: StartOptions,
     private readonly onStart: (opts: StartOptions) => void,
   ) {
-    this.state = { audio: initial.audio, flash: initial.flash };
+    this.state = { audio: initial.audio, flash: initial.flash, lore: initial.lore };
   }
 
   get options(): Readonly<StartOptions> {
@@ -101,6 +103,10 @@ export class StartDialogController {
 
   setFlash(on: boolean): void {
     if (!this.started) this.state.flash = on;
+  }
+
+  setLore(on: boolean): void {
+    if (!this.started) this.state.lore = on;
   }
 
   play(): boolean {
@@ -162,6 +168,7 @@ export class StartDialog {
       `<div class="start-options">` +
       renderCheckbox("start-audio", "audio", initial.audio) +
       renderCheckbox("start-flash", "flashing", initial.flash) +
+      renderCheckbox("start-lore", "lore", initial.lore) +
       `</div>` +
       `</form>`;
 
@@ -172,12 +179,16 @@ export class StartDialog {
     const playBtn = root.querySelector<HTMLButtonElement>(".start-play")!;
     const audioInput = root.querySelector<HTMLInputElement>("#start-audio")!;
     const flashInput = root.querySelector<HTMLInputElement>("#start-flash")!;
+    const loreInput = root.querySelector<HTMLInputElement>("#start-lore")!;
 
     audioInput.addEventListener("change", () => {
       this.controller.setAudio(audioInput.checked);
     });
     flashInput.addEventListener("change", () => {
       this.controller.setFlash(flashInput.checked);
+    });
+    loreInput.addEventListener("change", () => {
+      this.controller.setLore(loreInput.checked);
     });
     form.addEventListener("submit", (e) => {
       e.preventDefault();
