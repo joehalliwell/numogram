@@ -126,7 +126,7 @@ async function main(): Promise<void> {
   let densityScale = initialDensity;
   let gainFlicker = initialFlicker;
   let whiteFlash = startDefaults.flash;
-  let loreMode = startDefaults.lore;
+  let gatesOpen = startDefaults.gates;
   const hasExplicitSeed = params.has("seed");
   let itinerarySeed = hasExplicitSeed ? config.seed : Date.now() & 0x7fffffff;
   let started = false;
@@ -224,7 +224,7 @@ async function main(): Promise<void> {
 
   const audio = new TechnoEngine();
 
-  // The itinerary: lore paths in lore mode, linked numogram edges otherwise; user picks always override.
+  // The itinerary: linked numogram edges with gates open, primary currents only when closed; user picks always override.
   // Shared by the scene and the audio so both play the same world. A fresh one on seek / reseed.
   const currentWorldIdx = (): number => {
     const t = (frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES;
@@ -233,7 +233,7 @@ async function main(): Promise<void> {
     while (seg > 0 && beat < SEG_BOUNDS[seg] * LOOP_BEATS) seg--;
     return Math.max(0, loopCount) * SEG_BEATS.length + seg;
   };
-  const nextZoneStrategy = () => (loreMode ? loreNext : linkedNext(itinerarySeed));
+  const nextZoneStrategy = () => (gatesOpen ? linkedNext(itinerarySeed) : loreNext);
   let itinerary = new Itinerary(undefined, nextZoneStrategy());
   const resetItinerary = () => {
     itinerary = new Itinerary(undefined, nextZoneStrategy());
@@ -289,7 +289,7 @@ async function main(): Promise<void> {
         densityScale,
         gainFlicker,
         whiteFlash,
-        loreMode,
+        gatesOpen,
         insightFull,
         log,
         quantum,
@@ -324,10 +324,10 @@ async function main(): Promise<void> {
           scene.whiteFlash = whiteFlash;
           return whiteFlash;
         },
-        onToggleLore: () => {
-          loreMode = !loreMode;
+        onToggleGates: () => {
+          gatesOpen = !gatesOpen;
           itinerary.setStrategy(nextZoneStrategy(), currentWorldIdx() + 1);
-          return loreMode;
+          return gatesOpen;
         },
         onSeek: (t) => {
           frameIdx = Math.floor(frac(t) * TOTAL_LOOP_FRAMES);
@@ -717,7 +717,7 @@ async function main(): Promise<void> {
   const startPlayback = (opts: StartOptions) => {
     whiteFlash = opts.flash;
     scene.whiteFlash = whiteFlash;
-    loreMode = opts.lore;
+    gatesOpen = opts.gates;
     resetItinerary();
     audio.setMuted(!opts.audio);
 

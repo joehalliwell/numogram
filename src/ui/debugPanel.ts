@@ -12,7 +12,7 @@ export interface DebugPanelState {
   densityScale: number;
   gainFlicker: boolean;
   whiteFlash: boolean;
-  loreMode: boolean;
+  gatesOpen: boolean;
   insightFull: boolean;
   log: boolean;
   quantum: boolean;
@@ -27,7 +27,7 @@ export interface DebugPanelCallbacks {
   onToggleLog(): boolean;
   onToggleQuantum(): boolean;
   onToggleWhiteFlash(): boolean;
-  onToggleLore(): boolean;
+  onToggleGates(): boolean;
   onSeek(t: number): void;
   onConfigChange(partial: Partial<SwarmConfig> & { densityScale?: number }): void;
   onSnap(width: number, height: number): Promise<void>;
@@ -56,7 +56,7 @@ export class DebugPanel {
   private readonly btnLog: HTMLButtonElement;
   private readonly btnQuantum: HTMLButtonElement;
   private readonly btnFlash: HTMLButtonElement;
-  private readonly btnLore: HTMLButtonElement;
+  private readonly btnGates: HTMLButtonElement;
   private readonly phaseSlider: HTMLInputElement;
   private readonly phaseVal: HTMLSpanElement;
   private readonly seedInput: HTMLInputElement;
@@ -158,8 +158,8 @@ export class DebugPanel {
         <button id="dbg-flash" class="dbg-btn" type="button">${initial.whiteFlash ? "ON" : "OFF"}</button>
       </div>
       <div class="dbg-row">
-        <label>LORE</label>
-        <button id="dbg-lore" class="dbg-btn" type="button">${initial.loreMode ? "ON" : "OFF"}</button>
+        <label>GATES</label>
+        <button id="dbg-gates" class="dbg-btn" type="button">${initial.gatesOpen ? "ON" : "OFF"}</button>
       </div>
       <div class="dbg-row">
         <label>OUT RES</label>
@@ -192,7 +192,7 @@ export class DebugPanel {
     this.btnLog = root.querySelector("#dbg-log")!;
     this.btnQuantum = root.querySelector("#dbg-quantum")!;
     this.btnFlash = root.querySelector("#dbg-flash")!;
-    this.btnLore = root.querySelector("#dbg-lore")!;
+    this.btnGates = root.querySelector("#dbg-gates")!;
     this.phaseSlider = root.querySelector("#dbg-phase")!;
     this.phaseVal = root.querySelector("#dbg-phase-val")!;
     this.seedInput = root.querySelector("#dbg-seed")!;
@@ -232,8 +232,8 @@ export class DebugPanel {
     this.btnFlash.addEventListener("click", () => {
       this.btnFlash.textContent = this.cb.onToggleWhiteFlash() ? "ON" : "OFF";
     });
-    this.btnLore.addEventListener("click", () => {
-      this.btnLore.textContent = this.cb.onToggleLore() ? "ON" : "OFF";
+    this.btnGates.addEventListener("click", () => {
+      this.btnGates.textContent = this.cb.onToggleGates() ? "ON" : "OFF";
     });
     this.phaseSlider.addEventListener("input", () => {
       const v = Number(this.phaseSlider.value);
