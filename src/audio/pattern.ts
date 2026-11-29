@@ -18,7 +18,6 @@ import {
   DEEP_BUBBLE_RATE,
   WHINE_EFFORT_FULL,
   WHINE_HZ,
-  WHINE_RATE_FULL,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -150,19 +149,15 @@ export function arpNote(
 
 // ── Servo whine ──────────────────────────────────────────────────────────────────────────────
 /**
- * The roll servo's motor whine from its actual state: level from its effort (engagement x the
- * error it is squaring away), pitch from how fast the roll is turning (either way).
+ * The roll servo's motor whine from its effort alone (engagement x the error it is squaring away):
+ * the harder it pulls, the louder and higher it strains. Free roll (dive spin, coasting) is silent.
  */
-export function servoWhine(
-  roll: { angle: number; target: number; servo: number },
-  rateRadPerSec: number,
-): { level: number; hz: number } {
+export function servoWhine(roll: { angle: number; target: number; servo: number }): { level: number; hz: number } {
   const d = roll.target - roll.angle;
   const err = Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
   const effort = Math.max(0, Math.min(1, roll.servo)) * err;
-  const level = Math.min(1, effort / WHINE_EFFORT_FULL) ** 0.7;
-  const r = Math.min(1, Math.abs(rateRadPerSec) / WHINE_RATE_FULL);
-  return { level, hz: WHINE_HZ[0] * (WHINE_HZ[1] / WHINE_HZ[0]) ** r };
+  const e = Math.min(1, effort / WHINE_EFFORT_FULL);
+  return { level: e ** 0.7, hz: WHINE_HZ[0] * (WHINE_HZ[1] / WHINE_HZ[0]) ** e };
 }
 
 // ── Snare ────────────────────────────────────────────────────────────────────────────────────

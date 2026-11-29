@@ -3,28 +3,29 @@ import { servoWhine } from "../src/audio/pattern";
 
 const roll = (angle: number, target: number, servo: number) => ({ angle, target, servo });
 
-describe("servo whine: driven by the roll servo's actual work", () => {
-  it("is silent when the servo is disengaged or already square", () => {
-    expect(servoWhine(roll(0.4, 0, 0), 2).level).toBe(0);
-    expect(servoWhine(roll(0.3, 0.3, 1), 0).level).toBe(0);
+describe("servo whine: keyed to the roll servo's effort alone", () => {
+  it("is silent (and at rest pitch) when the servo is disengaged or already square", () => {
+    const rest = servoWhine(roll(0, 0, 0));
+    expect(servoWhine(roll(0.4, 0, 0))).toEqual(rest);
+    expect(servoWhine(roll(0.3, 0.3, 1))).toEqual(rest);
+    expect(rest.level).toBe(0);
   });
 
-  it("gets louder with effort (engagement x error), within [0, 1]", () => {
-    let prev = -1;
+  it("gets louder and higher together as effort (engagement x error) grows, level within [0, 1]", () => {
+    let prev = servoWhine(roll(0, 0, 1));
     for (const err of [0.01, 0.05, 0.1, 0.3, 1, 3]) {
-      const { level } = servoWhine(roll(err, 0, 1), 0.5);
-      expect(level).toBeGreaterThanOrEqual(prev);
-      expect(level).toBeLessThanOrEqual(1);
-      prev = level;
+      const w = servoWhine(roll(err, 0, 1));
+      expect(w.level).toBeGreaterThanOrEqual(prev.level);
+      expect(w.hz).toBeGreaterThanOrEqual(prev.hz);
+      expect(w.level).toBeLessThanOrEqual(1);
+      expect(Number.isFinite(w.hz)).toBe(true);
+      prev = w;
     }
-    expect(servoWhine(roll(0.2, 0, 0.5), 0.5).level).toBeLessThan(servoWhine(roll(0.2, 0, 1), 0.5).level);
-  });
-
-  it("rises in pitch with the roll rate, either direction, and stays finite", () => {
-    const slow = servoWhine(roll(0.2, 0, 1), 0.05).hz;
-    const fast = servoWhine(roll(0.2, 0, 1), 1.5).hz;
-    expect(fast).toBeGreaterThan(slow);
-    expect(servoWhine(roll(0.2, 0, 1), -1.5).hz).toBe(fast);
-    expect(Number.isFinite(servoWhine(roll(0.2, 0, 1), 1e9).hz)).toBe(true);
+    const half = servoWhine(roll(0.2, 0, 0.5));
+    const full = servoWhine(roll(0.2, 0, 1));
+    expect(half.level).toBeLessThan(full.level);
+    expect(half.hz).toBeLessThan(full.hz);
+    // Either direction of error is the same effort
+    expect(servoWhine(roll(-0.2, 0, 1))).toEqual(full);
   });
 });

@@ -131,7 +131,6 @@ async function main(): Promise<void> {
   let loopCount = 0;
   // The zones as last drawn (viewport-height units), for click-to-steer hit tests
   let lastZoneAnchors: readonly ZoneAnchor[] = [];
-  let prevRollAngle = 0;
   let relockSec: number | undefined = undefined;
   let relockNonce = 0;
   let insightFull = initialInsightFull;
@@ -652,11 +651,7 @@ async function main(): Promise<void> {
       loopCount,
     );
     lastZoneAnchors = lastFrame.zoneAnchors;
-    // The roll servo's actual work drives its whine: rate from the frame-to-frame roll change
-    const dRoll = lastFrame.roll.angle - prevRollAngle;
-    const rollRate = paused ? 0 : Math.atan2(Math.sin(dRoll), Math.cos(dRoll)) * FPS;
-    prevRollAngle = lastFrame.roll.angle;
-    audio.updateServo(lastFrame.roll, rollRate);
+    audio.updateServo(lastFrame.roll); // the roll servo's effort drives its whine
     if (aboutLink) {
       const txt = overlayLocked(lastFrame) ? lastFrame.timeloopText : null;
       if (aboutLink.textContent !== (txt ?? "")) {

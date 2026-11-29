@@ -274,9 +274,8 @@ export const WOBBLE_DEPTH = 0.004; // pitch-wobble delay swing at full wobble (s
 export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
 
 // ── Audio servo whine (the roll stabilization servo working) ──────────────────────────────────
-export const WHINE_HZ = [420, 1900] as const; // motor whine pitch at rest and at full roll rate (swept exponentially)
-export const WHINE_RATE_FULL = 1.2; // roll rate (rad/s) at which the pitch tops out
-export const WHINE_EFFORT_FULL = 0.25; // servo effort (engagement x error, rad) at which the whine is loudest
+export const WHINE_HZ = [420, 1900] as const; // motor whine pitch at no effort and at full effort (swept exponentially)
+export const WHINE_EFFORT_FULL = 0.25; // servo effort (engagement x error, rad) at which the whine is loudest and highest
 export const WHINE_LEVEL = 0.05; // whine peak gain
 
 export const STAB_ECHO_SEND = 1.0; // how much of the stab goes into the world's dub echo

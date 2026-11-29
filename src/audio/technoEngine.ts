@@ -696,11 +696,11 @@ export class TechnoEngine {
     this.whine = { oscs, flutter, level };
   }
 
-  /** Drive the servo whine from the live roll servo (called every frame; silent while paused). */
-  updateServo(roll: { angle: number; target: number; servo: number }, rateRadPerSec: number): void {
+  /** Drive the servo whine from the live roll servo's effort (called every frame; silent while paused). */
+  updateServo(roll: { angle: number; target: number; servo: number }): void {
     if (!this.ctx || !this.whine) return;
     const now = this.ctx.currentTime;
-    const { level, hz } = servoWhine(roll, rateRadPerSec);
+    const { level, hz } = servoWhine(roll);
     this.whine.level.gain.setTargetAtTime(this.paused ? 0 : level * WHINE_LEVEL, now, 0.04);
     for (const [o, mult] of this.whine.oscs) o.frequency.setTargetAtTime(hz * mult, now, 0.05);
     this.whine.flutter.frequency.setTargetAtTime(hz / 12, now, 0.05); // gear teeth
