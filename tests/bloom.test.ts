@@ -480,9 +480,9 @@ describe("bloom garden and scene", () => {
     }
   });
 
-  it("ramps cold boot over the first bar (with optional frame-0 flash), and adds AGC stutters when gainFlicker is enabled", () => {
-    // Default (gainFlicker = false, whiteFlash = false): smooth monotonic ramp 0 -> 1 over Bar 1 (BOOT_BEATS = 4)
-    expect(BOOT_BEATS).toBe(4);
+  it("ramps cold boot over BOOT_BEATS (with optional frame-0 flash), and adds AGC stutters when gainFlicker is enabled", () => {
+    // Default (gainFlicker = false, whiteFlash = false): smooth monotonic ramp 0 -> 1 over BOOT_BEATS
+    expect(BOOT_BEATS % 4).toBe(0);
     const cleanScene = new BloomScene(0);
     expect(cleanScene.gainFlicker).toBe(false);
     expect(cleanScene.whiteFlash).toBe(false);
@@ -529,12 +529,13 @@ describe("bloom garden and scene", () => {
     expect(Math.max(...midGains)).toBeGreaterThan(0.6);
     expect(midGains.some((g, i) => i > 0 && g < midGains[i - 1] - 0.05)).toBe(true);
 
-    // At end of Bar 1 (BOOT_SECONDS): locked at full strength on the pure canonical numogram (sprouts held back for recognition)
+    // At end of cold boot (BOOT_SECONDS): locked at full strength on the pure canonical numogram (sprouts held back for recognition)
     expect(bootGain(BOOT_SECONDS, 0)).toBe(1);
-    const fBar2 = scene.buildFrame(BOOT_SECONDS / LOOP_SECONDS, barFrames, 16 / 9, 0, true);
-    expect(fBar2.inBoot).toBe(false);
-    expect(fBar2.bootReveal).toBe(1);
-    const fRecog = scene.buildFrame(5.2 / LOOP_SECONDS, 156, 16 / 9, 0, true);
+    const fBarEnd = scene.buildFrame(BOOT_SECONDS / LOOP_SECONDS, barFrames, 16 / 9, 0, true);
+    expect(fBarEnd.inBoot).toBe(false);
+    expect(fBarEnd.bootReveal).toBe(1);
+    const recogSec = BOOT_SECONDS + 0.4;
+    const fRecog = scene.buildFrame(recogSec / LOOP_SECONDS, Math.round(recogSec * 30), 16 / 9, 0, true);
     expect(fRecog.flicker).toBeGreaterThan(0.95);
     expect(fRecog.bootReveal).toBe(1);
     expect(fRecog.texts.length).toBeGreaterThan(0);
@@ -542,8 +543,9 @@ describe("bloom garden and scene", () => {
     expect(fRecog.graphEdges.filter((e) => e.kind === "syzygy")).toHaveLength(5);
     expect(fRecog.graphEdges.filter((e) => e.kind === "current")).toHaveLength(5);
 
-    // By 8.0s: sprouts have erupted abundantly (before crisis drain peaks)
-    const fBloom = scene.buildFrame(8.0 / LOOP_SECONDS, 240, 16 / 9, 0, true);
+    // After recognition window: sprouts have erupted abundantly (before crisis drain peaks)
+    const bloomSec = BOOT_SECONDS + 2.5;
+    const fBloom = scene.buildFrame(bloomSec / LOOP_SECONDS, Math.round(bloomSec * 30), 16 / 9, 0, true);
     expect(fBloom.sprouts.length).toBeGreaterThan(100);
     // Loop export mode (coldBoot = false) skips the boot; t = 0 is a landing, so the diagram blooms out of
     // the singularity and is at full strength with sprouts & graph edges from Beat 3

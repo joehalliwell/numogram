@@ -1510,8 +1510,10 @@ export class BloomScene implements Scene {
             ? ramp(bootG, 0.5, 0.85)
             : 1.0;
     const sproutBoot =
-      coldBoot && loopCount === 0 ? ramp(elapsedSec, 5.8, 8.2) : 1.0;
-    // Phase particles in progressively across the first bar (0 -> BOOT_SECONDS)
+      coldBoot && loopCount === 0
+        ? ramp(elapsedSec, BOOT_SECONDS + 0.8, BOOT_SECONDS + 2.4)
+        : 1.0;
+    // Phase particles in progressively across the cold-boot ramp (0 -> BOOT_SECONDS)
     const bootReveal =
       coldBoot && loopCount === 0 ? ramp(elapsedSec, 0, BOOT_SECONDS) : 1.0;
 

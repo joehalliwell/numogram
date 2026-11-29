@@ -14,7 +14,7 @@ export const FPS = 30; // simulation and export frame rate
 export const CROSSING_PHASES = 9; // number of demon/mesh crossing windows per loop
 export const PHRASE_BEATS = 32; // length of the 8-bar macro cycle each dive closes
 export const DIVE_BEATS = 1; // length of the wormhole dive that ends each segment
-export const BOOT_BEATS = 4; // cold-boot ramp length on the global clock (beats; one bar)
+export const BOOT_BEATS = 16; // cold-boot ramp length on the global clock (beats; whole bars)
 export const BOOT_SECONDS = (BOOT_BEATS * 60) / BPM; // cold-boot duration derived from BOOT_BEATS at BPM (s)
 export const SHOCK_SECONDS = 4.5; // length of the chamber-shock re-lock envelope (s)
 
