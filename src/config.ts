@@ -229,8 +229,8 @@ export const SNOW_INK = 2.0; // black snow: absorption per unit density; higher 
 export const SNOW_RELEASE_BEATS = 0.25; // entering a snow world, the snow comes in this fast after landing (beats)
 export const SNOW_CRISIS_DARK = 0.85; // fraction of the snow ground lost at full crisis: higher = darker coil
 // ── Death: a straight exit (no dive) fades to black, holds it, then cuts to the next world ──────
-export const DEATH_FADE_BEATS = 2; // how long the world takes to fade to black (beats)...
-export const DEATH_DARK_BEATS = 2; // ...then how long it stays pure black before the cut (beats): longer = more lost
+export const DEATH_FADE_BEATS = 4; // how long the world takes to fade to black (beats)...
+export const DEATH_DARK_BEATS = 8; // ...then how long it stays pure black before the cut (beats): longer = more lost
 
 // ── Swarm ────────────────────────────────────────────────────────────────────────────────────
 export const VISIBLE = 0.02; // priority below which a cell is empty (mirrored in WGSL)
