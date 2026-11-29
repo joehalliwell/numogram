@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Itinerary } from "../src/core/itinerary";
-import { LOOP_BEATS, LOOP_FRAMES, SEG_BOUNDS, SEG_BEATS, SEG_HOLDS } from "../src/config";
+import { DEATH_DARK_BEATS, DEATH_FADE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BOUNDS, SEG_BEATS, SEG_HOLDS } from "../src/config";
 import { BloomScene, wrapPi } from "../src/core/bloom";
 
 /** World 1 steered into a straight-exit world (zone 0); it leaves by its one way out in segment 1's dive. */
@@ -65,6 +65,24 @@ describe("a straight-exit world's dive does not spin", () => {
     const before = at(launch(1) - 0.1 / LOOP_BEATS).close;
     expect(at(SEG_BOUNDS[2] - 1 / LOOP_FRAMES).close).toBe(before);
     expect(at(SEG_BOUNDS[2] + 1 / LOOP_FRAMES).close).toBe(at(SEG_BOUNDS[2] + 8 / LOOP_BEATS).close);
+  });
+
+  it("dies over DEATH_FADE_BEATS, then holds pure black for DEATH_DARK_BEATS before the cut", () => {
+    const scene = viaConfined();
+    const gainAt = (beatsBeforeCut: number) => {
+      const k = Math.round((SEG_BOUNDS[2] - beatsBeforeCut / LOOP_BEATS) * LOOP_FRAMES);
+      return scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, false).signalGain;
+    };
+    const darkFrom = DEATH_DARK_BEATS;
+    const fadeFrom = DEATH_DARK_BEATS + DEATH_FADE_BEATS;
+    for (let b = 0.05; b < darkFrom - 0.05; b += 0.1) expect(gainAt(b)).toBe(0);
+    let prev = 0;
+    for (let b = darkFrom + 0.05; b < fadeFrom; b += 0.1) {
+      const g = gainAt(b);
+      expect(g).toBeGreaterThanOrEqual(prev); // brighter the further from the cut
+      prev = g;
+    }
+    expect(gainAt(fadeFrom + 0.5)).toBeGreaterThan(0.9);
   });
 
   it("an ordinary exit still dives", () => {

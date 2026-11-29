@@ -112,6 +112,8 @@ import {
   BANG_KICK_BEATS,
   SNOW_CRISIS_DARK,
   SNOW_GROUND,
+  DEATH_DARK_BEATS,
+  DEATH_FADE_BEATS,
 } from "../config";
 
 // Peripheral outer vertices of the stamp for clean, non-overlapping recursive tree branching
@@ -2437,8 +2439,12 @@ export class BloomScene implements Scene {
     const bangKick =
       bang > 0 && sinceLand < BANG_KICK_BEATS ? bang * BANG_KICK * (1 - sinceLand / BANG_KICK_BEATS) : 0.0;
     const kickImp = Math.max(beatKick, bangKick);
-    // A straight exit dies to black over its dive beat (the landing out of it is the bang)
-    const climaxG = die > 0 ? 1 - die * die * (3 - 2 * die) : climaxGain(
+    // A straight exit fades to black over DEATH_FADE_BEATS, then holds pure black for DEATH_DARK_BEATS
+    // up to the cut (the landing out of it is the bang); its overdrive is capped at 1 meanwhile
+    const beatsToCut = (SEG_BOUNDS[seg + 1] - frac(t)) * LOOP_BEATS;
+    const deathX = Math.min(1, Math.max(0, (beatsToCut - DEATH_DARK_BEATS) / DEATH_FADE_BEATS));
+    const death = this.straightExit(seg) ? deathX * deathX * (3 - 2 * deathX) : 1;
+    const climaxG = death < 1 ? death * Math.min(1, die > 0 ? 1 : climaxGain(beatsToLaunch, u * SEG_BEATS[seg], g, allowBounce, this.seed + seg * 131, false, this.whiteFlash)) : climaxGain(
       beatsToLaunch,
       u * SEG_BEATS[seg],
       g,

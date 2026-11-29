@@ -228,6 +228,9 @@ export const SNOW_GROUND = 0.21; // black snow: grey level of the ground particl
 export const SNOW_INK = 2.0; // black snow: absorption per unit density; higher = darker flakes
 export const SNOW_RELEASE_BEATS = 0.25; // snow holds through the dive and lets go this fast after landing (beats)
 export const SNOW_CRISIS_DARK = 0.85; // fraction of the snow ground lost at full crisis: higher = darker coil
+// ── Death: a straight exit (no dive) fades to black, holds it, then cuts to the next world ──────
+export const DEATH_FADE_BEATS = 2; // how long the world takes to fade to black (beats)...
+export const DEATH_DARK_BEATS = 1.5; // ...then how long it stays pure black before the cut (beats): longer = more lost
 // ── Big bang: a landing out of a snow world (weighted by its snow) ────────────────────────────
 export const BANG_BEATS = 6; // overdrive release after a bang landing (beats; a normal landing eases back faster)
 export const BANG_EXPAND_FROM = 0.12; // diagram scale a bang bursts from (EXPAND_FROM for a normal landing)
