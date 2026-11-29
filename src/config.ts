@@ -252,7 +252,7 @@ export const KERCHUNK_SCREECH_Q = 28; // their narrowness: higher = purer squeal
 export const KERCHUNK_JUDDER = 14; // stick-slip jerks across the drag
 export const KERCHUNK_CRACKS = 5; // cracks and snaps across the drag (the machine almost breaking)
 export const KERCHUNK_THUD_HZ = [58, 24] as const; // the seat's sub thud: at the hit and after its fall
-export const KERCHUNK_CLANG_HZ = [97, 151, 223, 347, 509, 733] as const; // inharmonic metal partials of the seat
+export const KERCHUNK_CLANG_HZ = [58, 91, 134, 208, 305, 440] as const; // inharmonic metal partials of the seat
 export const KERCHUNK_CLANG_DECAY = 1.1; // clang decay (s)
 export const KERCHUNK_RATTLE = 0.45; // debris settling after the seat (s)
 export const KERCHUNK_VERB = 1.0; // send into the big machine reverb
@@ -290,7 +290,7 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
 
 export const STAB_ECHO_SEND = 1.0; // how much of the stab goes into the world's dub echo
 export const HAT_ECHO_SEND = 0.12; // ...and of the open hat (so the slapback world chatters)
-export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35, bass: 0.08, sweep: 0.6, klaxon: 0, arp: 1.0, snare: 0.4, deep: 0.8, whine: 0.3 } as const; // per-voice room sends, scaled by the world's roomMix
+export const ROOM_SENDS = { kick: 0.15, hat: 1.0, stab: 1.0, drone: 0.35, bass: 0.08, sweep: 0.6, klaxon: 0, arp: 1.0, snare: 0.4, deep: 0.8 } as const; // per-voice room sends, scaled by the world's roomMix
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {

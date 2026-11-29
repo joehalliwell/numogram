@@ -715,7 +715,8 @@ export class TechnoEngine {
     filters[0].connect(filters[1]);
     filters[1].connect(level);
     level.connect(pan);
-    this.route(pan, "whine");
+    // Dry: the servos are right here in the chamber, never in the room or the echo
+    if (this.space) pan.connect(this.space.mixIn);
     return { oscs, flutter, level, filters };
   }
 
@@ -1200,7 +1201,7 @@ export class TechnoEngine {
     slamG.connect(out);
     const clang = ctx.createBiquadFilter();
     clang.type = "lowpass";
-    clang.frequency.value = 2200;
+    clang.frequency.value = 1300;
     clang.connect(out);
     KERCHUNK_CLANG_HZ.forEach((hz, i) => {
       const o = ctx.createOscillator();
