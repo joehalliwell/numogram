@@ -298,7 +298,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   the one exception to the two text sizes.
   HUD: it never drops out with the analysis. A line may list variants (picked per moment). Intercepts
   (`TELETYPE_INTERCEPTS`, per zone, on `TELETYPE_INTERCEPT_BEATS` after landing) print what the instrument
-  picks up there: the stubs are verbatim from `.plex/lore` and unverified until checked against the book.
+  picks up there (bare, no prefix): the stubs are verbatim from `.plex/lore` and unverified until checked against the book.
 - `overlayLocked(frame)` gates the rest of the layer: lost below `OVERLAY_MIN_GAIN`, at the white rail,
   and through the dive's punch-through (Phase B, wormhole `zoomRatio > 1`, past `DIVE_PHASE_SPLIT`).
 - **Insight** (`frame.insight`, from `BloomScene.insightStages`): `0` suppresses graph edges and lore

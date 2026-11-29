@@ -291,10 +291,10 @@ export const TELETYPE_SUBSYSTEM = {
   refocus: "instrument",
   rxLost: "instrument",
   rx: "instrument",
-  intercept: "instrument",
+  intercept: "signal",
 } as const satisfies Record<keyof typeof TELETYPE_TEXT, string>;
-// The sensing instrument (detector, telemetry link, optics) and the drive (navigation)
-export const TELETYPE_PREFIX = { instrument: "+++", drive: "" } as const; // empty: bare lines, which stand out
+// The sensing instrument (detector, telemetry link, optics), the drive (navigation), and the signal (intercepts)
+export const TELETYPE_PREFIX = { instrument: "+++", drive: "", signal: "" } as const; // empty: bare lines, which stand out
 export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport heights); the teletype stacks above it
 // Intercepts: what the instrument picks up in each world, printed TELETYPE_INTERCEPT_BEATS after landing
 // (one line per beat listed, picked deterministically). STUBS: verbatim fragments from .plex/lore
