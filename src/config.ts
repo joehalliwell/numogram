@@ -278,14 +278,15 @@ export const TELETYPE_TEXT = {
 export const TELETYPE_SUBSYSTEM = {
   dive: "drive",
   land: "drive",
-  trackingLost: "analysis",
-  tracking: "analysis",
-  meshLost: "analysis",
-  refocus: "optics",
-  rxLost: "link",
-  rx: "link",
+  trackingLost: "instrument",
+  tracking: "instrument",
+  meshLost: "instrument",
+  refocus: "instrument",
+  rxLost: "instrument",
+  rx: "instrument",
 } as const satisfies Record<keyof typeof TELETYPE_TEXT, string>;
-export const TELETYPE_PREFIX = { analysis: "+++", drive: ">>>", link: "///", optics: "***" } as const;
+// The sensing instrument (detector, telemetry link, optics) and the drive (navigation)
+export const TELETYPE_PREFIX = { instrument: "+++", drive: ">>>" } as const;
 export const HUD_BASELINE_Y = 0.945; // baseline of the beat counter (viewport heights); the teletype stacks above it
 export const TELETYPE_LINES = 6; // lines kept on screen (oldest scrolls off)
 export const TELETYPE_CHARS_PER_FRAME = 1; // typing speed: higher = faster
