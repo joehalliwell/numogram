@@ -13,10 +13,12 @@ import {
   SEG_BEATS,
   SEGMENTS,
   STAB_MOTIF_STEP,
+  SWEEP_FADE_BEATS,
+  ZONE_VOICES,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
-import type { Acoustic } from "../core/types";
+import type { Acoustic, EntryVoice } from "../core/types";
 
 export const DRONE_HZ = 440 * 2 ** (DRONE_SEMITONES / 12);
 
@@ -84,6 +86,54 @@ export function worldZone(beat: number): number {
 /** Drone pitch: the world's zone as a pitch class in the drone octave; it retunes only on landings. */
 export function droneHz(beat: number): number {
   return DRONE_HZ * 2 ** (MINOR_PENTATONIC[worldZone(beat) % 5] / 12);
+}
+
+// ── Zone entry voices ────────────────────────────────────────────────────────────────────────
+/** The entry voice of the world playing at this beat (by the zone it remerged on), if any. */
+export function entryVoice(beat: number): EntryVoice | null {
+  return ZONE_VOICES[worldZone(beat)] ?? null;
+}
+
+/** Beats since landing, and whether this beat is in the world's playable span (not the dive). */
+function inWorld(beat: number): { x: number; live: boolean } {
+  const { seg, x } = segAt(beat);
+  return { x, live: x < SEG_BEATS[seg] - DIVE_BEATS };
+}
+
+/** Sweep position in [0, 1] across the world (landing -> dive), or null outside a sweep world. */
+export function sweepPos(beat: number): number | null {
+  if (entryVoice(beat) !== "sweep") return null;
+  const { seg, x } = segAt(beat);
+  return Math.min(1, x / SEG_BEATS[seg]);
+}
+
+/** Sweep fade-in after landing, in [0, 1]. */
+export function sweepFade(beat: number): number {
+  return Math.min(1, segAt(beat).x / SWEEP_FADE_BEATS);
+}
+
+/** Klaxon blasts, in beats after landing. */
+const KLAXON_HITS = [0, 2];
+
+/** Whether a klaxon blast starts on loop eighth `e`. */
+export function klaxonAt(e: number): boolean {
+  const beat = wrap(e, LOOP_BEATS * 2) / 2;
+  return entryVoice(beat) === "klaxon" && KLAXON_HITS.includes(segAt(beat).x);
+}
+
+/**
+ * Arp: a 6-step cycle on 16ths (so it rolls 3-against-4 over the bar), restarting at each landing;
+ * from Bar 2 to the dive. Semitones above the arp root.
+ */
+const ARP_CYCLE = [0, 7, 12, 15, 19, 12];
+const ARP_FROM_BEATS = 4;
+
+export function arpNote(s: number): { semis: number; vel: number } | null {
+  const beat = wrap(s, LOOP_BEATS * 4) / 4;
+  const { x, live } = inWorld(beat);
+  if (entryVoice(beat) !== "arp" || !live || x < ARP_FROM_BEATS) return null;
+  const i = Math.round((x - ARP_FROM_BEATS) * 4);
+  return { semis: ARP_CYCLE[i % ARP_CYCLE.length], vel: i % ARP_CYCLE.length === 0 ? 1 : 0.7 };
 }
 
 // ── Stab motif ───────────────────────────────────────────────────────────────────────────────

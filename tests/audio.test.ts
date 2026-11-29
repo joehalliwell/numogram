@@ -12,6 +12,10 @@ import {
   bassNote,
   bassSwing,
   stabMotif,
+  entryVoice,
+  arpNote,
+  klaxonAt,
+  sweepPos,
   duckGain,
   impulseResponse,
   stepEvent,
@@ -29,6 +33,7 @@ import {
   DIVE_BEATS,
   SEG_BEATS,
   SEGMENTS,
+  ZONE_VOICES,
 } from "../src/config";
 
 const segStarts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
@@ -221,6 +226,35 @@ describe("stab motif contract", () => {
         expect(Number.isInteger(zone) && zone >= 0 && zone <= 9).toBe(true);
         expect(at).toBeGreaterThanOrEqual(prev);
         prev = at;
+      }
+    }
+  });
+});
+
+describe("zone entry voices: dispatch", () => {
+  it("picks each world's entry voice from ZONE_VOICES by the zone it remerges on", () => {
+    for (let i = 0; i < SEG_BEATS.length; i++) {
+      for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.5) {
+        expect(entryVoice(b)).toBe(ZONE_VOICES[worldZone(b)] ?? null);
+      }
+    }
+  });
+
+  it("sounds each voice only in its own world and never through the dive", () => {
+    const inDive = (beat: number) =>
+      segStarts.some((s, i) => i > 0 && beat >= s - DIVE_BEATS && beat < s);
+    for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
+      const beat = s / 4;
+      if (arpNote(s)) {
+        expect(entryVoice(beat)).toBe("arp");
+        expect(inDive(beat)).toBe(false);
+      }
+      if (s % 2 === 0 && klaxonAt(s / 2)) expect(entryVoice(beat)).toBe("klaxon");
+      const p = sweepPos(beat);
+      if (p !== null) {
+        expect(entryVoice(beat)).toBe("sweep");
+        expect(p).toBeGreaterThanOrEqual(0);
+        expect(p).toBeLessThanOrEqual(1);
       }
     }
   });

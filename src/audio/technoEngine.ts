@@ -26,6 +26,18 @@ import {
   BASS_SUB,
   STAB_DECAY,
   HAT_ECHO_SEND,
+  ARP_BREATH,
+  ARP_DECAY,
+  ARP_LEVEL,
+  ARP_OCTAVES,
+  KLAXON_BEND,
+  KLAXON_HORN_HZ,
+  KLAXON_LEVEL,
+  KLAXON_OCTAVES,
+  KLAXON_SECONDS,
+  SWEEP_HZ,
+  SWEEP_LEVEL,
+  SWEEP_Q,
   ROOM_SENDS,
   SEGMENTS,
   STAB_ECHO_SEND,
@@ -44,6 +56,10 @@ import {
   bassHz,
   bassNote,
   bassSwing,
+  arpNote,
+  klaxonAt,
+  sweepFade,
+  sweepPos,
   stabMotif,
 } from "./pattern";
 
@@ -106,6 +122,7 @@ export class TechnoEngine {
     env: GainNode;
   } | null = null;
   private bassLastHz = 0;
+  private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode } | null = null;
   private lastActiveZone: number | null = null;
   private timerId: number | null = null;
 
@@ -162,6 +179,7 @@ export class TechnoEngine {
     this.space = this.buildSpace(ctx, filter);
     this.buildDrone(ctx);
     this.buildBass(ctx);
+    this.buildSweep(ctx);
     this.applyAcoustic(ctx.currentTime, 0);
     return ctx;
   }
@@ -312,6 +330,9 @@ export class TechnoEngine {
       o.frequency.setValueAtTime(hz, now);
     }
     this.applyAcoustic(now, loopSec / BEAT_SECONDS);
+    this.driveSweep(now, loopSec / BEAT_SECONDS, true);
+    this.sweep?.duck.gain.cancelScheduledValues(now);
+    this.sweep?.duck.gain.setValueAtTime(1, now);
     if (this.bass) {
       this.bass.env.gain.cancelScheduledValues(now);
       this.bass.env.gain.setValueAtTime(0, now);
@@ -448,9 +469,14 @@ export class TechnoEngine {
       }
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
       if (ev.land) this.applyAcoustic(this.nextStepTime, this.stepIdx / 2);
+      this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
+      if (klaxonAt(this.stepIdx)) this.triggerKlaxon(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
-        this.playBass(this.nextStepTime + (j * EIGHTH_SECONDS) / 2 + bassSwing(s), s);
+        const t16 = this.nextStepTime + (j * EIGHTH_SECONDS) / 2;
+        this.playBass(t16 + bassSwing(s), s);
+        const arp = arpNote(s);
+        if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
       }
       this.nextStepTime += EIGHTH_SECONDS;
       this.stepIdx = (this.stepIdx + 1) % totalEighths;
@@ -459,9 +485,118 @@ export class TechnoEngine {
 
   /** Sidechain: the drone drops under each kick and releases (mirrors `duckGain`). */
   private duckDrone(time: number): void {
-    if (!this.droneDuck) return;
-    this.droneDuck.gain.setValueAtTime(1 - DUCK_DEPTH, time);
-    this.droneDuck.gain.setTargetAtTime(1, time, DUCK_RELEASE);
+    for (const duck of [this.droneDuck, this.sweep?.duck]) {
+      if (!duck) continue;
+      duck.gain.setValueAtTime(1 - DUCK_DEPTH, time);
+      duck.gain.setTargetAtTime(1, time, DUCK_RELEASE);
+    }
+  }
+
+  /** Looped white noise -> resonant band-pass (the sweep) -> kick duck -> level (0 outside its world). */
+  private buildSweep(ctx: AudioContext): void {
+    // Its own long noise loop: a short periodic loop is audible under a resonant band-pass
+    const len = Math.floor(ctx.sampleRate * 7.3);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = hnoise(0x5ee9, i) * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.Q.value = SWEEP_Q;
+    filter.frequency.value = SWEEP_HZ[0];
+    const duck = ctx.createGain();
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    src.connect(filter);
+    filter.connect(duck);
+    duck.connect(level);
+    this.route(level, "sweep");
+    src.start();
+    this.sweep = { filter, duck, level };
+  }
+
+  /** Ramp the sweep to its value at this eighth; jump on a landing (or a resync). */
+  private driveSweep(time: number, beat: number, jump: boolean): void {
+    if (!this.sweep) return;
+    const p = sweepPos(beat);
+    const level = p === null ? 0 : SWEEP_LEVEL * sweepFade(beat);
+    const hz = SWEEP_HZ[0] * (SWEEP_HZ[1] / SWEEP_HZ[0]) ** (p ?? 0);
+    const { filter, level: g } = this.sweep;
+    if (jump) {
+      g.gain.cancelScheduledValues(time);
+      filter.frequency.cancelScheduledValues(time);
+      g.gain.setValueAtTime(level, time);
+      filter.frequency.setValueAtTime(hz, time);
+    } else {
+      g.gain.linearRampToValueAtTime(level, time);
+      filter.frequency.exponentialRampToValueAtTime(hz, time);
+    }
+  }
+
+  /** A dive klaxon blast: buzzing saw + square bent up into pitch, through a horn band-pass. */
+  private triggerKlaxon(time: number, beat: number): void {
+    if (!this.ctx || !this.space) return;
+    const ctx = this.ctx;
+    const hz = droneHz(beat) * 2 ** KLAXON_OCTAVES;
+    const horn = ctx.createBiquadFilter();
+    horn.type = "bandpass";
+    horn.frequency.value = KLAXON_HORN_HZ;
+    horn.Q.value = 2.5;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(KLAXON_LEVEL, time + 0.02);
+    env.gain.setValueAtTime(KLAXON_LEVEL, time + KLAXON_SECONDS * 0.8);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + KLAXON_SECONDS);
+    for (const [type, cents] of [["sawtooth", -12], ["square", 12]] as const) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.detune.value = cents;
+      o.frequency.setValueAtTime(hz * 2 ** (-KLAXON_BEND / 12), time);
+      o.frequency.exponentialRampToValueAtTime(hz, time + KLAXON_SECONDS * 0.3);
+      o.connect(horn);
+      o.start(time);
+      o.stop(time + KLAXON_SECONDS + 0.02);
+    }
+    horn.connect(env);
+    this.route(env, "klaxon");
+  }
+
+  /** Crystalline arp note: sine + octave + twelfth partials, with a breath of band-passed noise. */
+  private triggerArp(time: number, s: number, semis: number, vel: number): void {
+    if (!this.ctx || !this.space || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const hz = droneHz(s / 4) * 2 ** (ARP_OCTAVES + semis / 12);
+    const env = ctx.createGain();
+    const peak = ARP_LEVEL * vel;
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(peak, time + 0.006);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + ARP_DECAY);
+    for (const [mult, amp] of [[1, 1], [2, 0.35], [3, 0.12]] as const) {
+      const o = ctx.createOscillator();
+      o.frequency.value = hz * mult;
+      const g = ctx.createGain();
+      g.gain.value = amp;
+      o.connect(g);
+      g.connect(env);
+      o.start(time);
+      o.stop(time + ARP_DECAY + 0.02);
+    }
+    const breath = ctx.createBufferSource();
+    breath.buffer = this.noiseBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = hz * 2;
+    bp.Q.value = 6;
+    const bg = ctx.createGain();
+    bg.gain.value = ARP_BREATH;
+    breath.connect(bp);
+    bp.connect(bg);
+    bg.connect(env);
+    breath.start(time, (s * 0.0137) % 0.25); // the hat noise buffer outlasts offset + decay
+    breath.stop(time + ARP_DECAY + 0.02);
+    this.route(env, "arp");
   }
 
   /**

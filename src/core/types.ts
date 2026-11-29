@@ -171,6 +171,9 @@ export interface Segment {
   readonly acoustic: Acoustic;
 }
 
+/** A sound that announces and inhabits the world entered through a given zone. */
+export type EntryVoice = "sweep" | "klaxon" | "arp";
+
 /** A world's acoustic space. */
 export interface Acoustic {
   /** Reverb decay to -60 dB (s). */
