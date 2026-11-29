@@ -546,6 +546,8 @@ export class WebGpuSwarmEngine implements SwarmEngine {
       kickImpulse?: number;
       /** Display blur from focus hunting (Gaussian sigma, cells). */
       defocus?: number;
+      /** Black snow ground level (darkens into the crisis). */
+      snowGround?: number;
     },
   ): void {
     const allowLose = options?.allowLose ?? true;
@@ -682,7 +684,7 @@ export class WebGpuSwarmEngine implements SwarmEngine {
     // Optics: focus-hunt blur and black snow (display-only)
     dispF32[16] = options?.defocus ?? 0;
     dispF32[17] = options?.regime?.snow ?? 0;
-    dispF32[18] = SNOW_GROUND;
+    dispF32[18] = options?.snowGround ?? SNOW_GROUND;
     dispF32[19] = SNOW_INK;
     this.device.queue.writeBuffer(this.displayUniBuf, 0, dispAb);
 

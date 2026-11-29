@@ -106,6 +106,7 @@ fn fs_display(in: VsOut) -> @location(0) vec4<f32> {
   let gy = ((chY - 0.5) / overscan + 0.5) * f32(u.h);
 
   var lvl: f32 = 0.0;
+  var snowLvl: f32 = 0.0;
   if (gx >= 0.0 && gx < f32(u.w) && gy >= 0.0 && gy < f32(u.h)) {
     let cx = u32(gx);
     let cy = u32(gy);
@@ -122,7 +123,7 @@ fn fs_display(in: VsOut) -> @location(0) vec4<f32> {
       // while flying trails remain delicately translucent and orange overlay still pops cleanly on top.
       lvl = 0.88 * (1.0 - exp(-2.05 * density));
       // Black snow: particles absorb light from a grey ground instead of emitting it
-      lvl = mix(lvl, u.optics.z * exp(-u.optics.w * density), u.optics.y);
+      snowLvl = u.optics.z * exp(-u.optics.w * density);
     } else {
       lvl = f32(raw & 0xFFu) / 255.0;
     }
@@ -131,6 +132,7 @@ fn fs_display(in: VsOut) -> @location(0) vec4<f32> {
   // Normal AGC overshoots (1.0..1.85) brighten particles on black;
   // preamp rail hit (g >= 2.0, peaking 3.0) saturates the entire screen to white.
   let rail = clamp(g - 2.0, 0.0, 1.0);
-  lvl = clamp(lvl * g + rail, 0.0, 1.0);
+  // Black snow (weight u.optics.y): blackout still darkens the ground, overdrive never brightens it
+  lvl = clamp(mix(lvl * g, snowLvl * min(g, 1.0), u.optics.y) + rail, 0.0, 1.0);
   return vec4<f32>(lvl, lvl, lvl, 1.0);
 }

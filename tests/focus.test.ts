@@ -75,6 +75,6 @@ describe("black snow: a world can absorb light instead of emitting it", () => {
   it("snow is a regime field, crossfaded with the rest", () => {
     for (let f = 0; f < 200; f++) expect(typeof regimeAt(f / 200).snow).toBe("number");
     expect(engine).toMatch(/options\?\.regime\?\.snow/);
-    expect(display).toMatch(/mix\(\s*lvl\s*,/);
+    expect(display).toMatch(/mix\(\s*lvl \* g\s*,/);
   });
 });

@@ -155,6 +155,8 @@ export async function exportStillPng(
       pipe.swarm.encodeStep(enc, kk / nLoop, kk, fps, frame.zoneAnchors, {
         regime: frame.regime,
         defocus: frame.defocus,
+        snowGround: frame.snowGround,
+        kickImpulse: frame.kickImpulse,
         quantum: opts.quantum ?? false,
         observation: observationWeights(frame.zoneAnchors, observed),
         allowLose: true,
@@ -335,6 +337,8 @@ export async function exportVideoMp4(
       pipe.swarm.encodeStep(cmd, kk / nLoop, kk, fps, frame.zoneAnchors, {
         regime: frame.regime,
         defocus: frame.defocus,
+        snowGround: frame.snowGround,
+        kickImpulse: frame.kickImpulse,
         quantum: opts.quantum ?? false,
         observation: observationWeights(frame.zoneAnchors, observed),
         allowLose,

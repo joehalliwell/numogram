@@ -625,6 +625,7 @@ async function main(): Promise<void> {
       swarm.encodeStep(enc, t, k, FPS, lastFrame.zoneAnchors, {
         regime: lastFrame.regime,
         defocus: lastFrame.defocus,
+        snowGround: lastFrame.snowGround,
         quantum,
         observation: observationWeights(lastFrame.zoneAnchors, observed),
         allowLose: !paused && !lastFrame.inBoot,

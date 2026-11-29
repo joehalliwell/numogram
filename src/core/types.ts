@@ -250,6 +250,8 @@ export interface SceneFrame {
   readonly regime: Regime;
   /** Display blur from focus hunting (Gaussian sigma, cells; 0 = sharp). */
   readonly defocus: number;
+  /** Black snow ground level this frame (darkens into the crisis). */
+  readonly snowGround: number;
   readonly roll: RollState;
   /** Analysis insight stage (INSIGHT_STAGES): 0 detect, 1 topology, 2 lore. */
   readonly insight: number;

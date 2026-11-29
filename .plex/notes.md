@@ -70,6 +70,11 @@ crisp analysis superimposed.** Two layers, never confused:
 - **Confined worlds.** A zone can be `confined` (`ZoneEnv`): steering can only leave along its numogram
   links (`pickAllowed`). Zone 0 has one link, so one way out; with `regime.close` (scene zoom
   multiplier) pressing the camera in and a compact crown, it reads as claustrophobic.
+- **Darkness, then a big bang.** In a snow world the ground darkens into the crisis
+  (`SNOW_CRISIS_DARK`; the overdrive never brightens it, blackout still does), and the landing out of
+  it bangs, weighted by that world's snow: the overdrive releases over `BANG_BEATS`, the swarm is
+  thrown out (`BANG_KICK` over `BANG_KICK_BEATS`, flicker or not) and the diagram bursts from
+  `BANG_EXPAND_FROM`. Under the white rail unless `FLASH` is on.
 - Both change only where particles are *drawn*; tracking, telemetry and the Kalman centroid see the
   true positions. `Tab` → `QUANTUM` (or `?quantum=0`) draws the swarm classically.
 

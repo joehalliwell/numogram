@@ -224,6 +224,12 @@ export const FOCUS_HUNT_BEATS = 2; // length of each hunt (beats)
 export const FOCUS_HUNT_CELLS = 1.6; // peak display blur (Gaussian sigma, cells): higher = blurrier (mirror limit in swarm_display.wgsl)
 export const SNOW_GROUND = 0.21; // black snow: grey level of the ground particles absorb from
 export const SNOW_INK = 2.0; // black snow: absorption per unit density; higher = darker flakes
+export const SNOW_CRISIS_DARK = 0.85; // fraction of the snow ground lost at full crisis: higher = darker coil
+// ── Big bang: a landing out of a snow world (weighted by its snow) ────────────────────────────
+export const BANG_BEATS = 6; // overdrive release after a bang landing (beats; a normal landing eases back faster)
+export const BANG_EXPAND_FROM = 0.12; // diagram scale a bang bursts from (EXPAND_FROM for a normal landing)
+export const BANG_KICK = 1.0; // swarm burst impulse at the bang (0..1, as the kick impulse)...
+export const BANG_KICK_BEATS = 0.5; // ...decaying to zero over this long after landing
 
 // ── Swarm ────────────────────────────────────────────────────────────────────────────────────
 export const VISIBLE = 0.02; // priority below which a cell is empty (mirrored in WGSL)
