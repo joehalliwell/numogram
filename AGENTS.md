@@ -68,9 +68,11 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   voice come from `ZONES` (`config.ts`) by the zone it lands in, `ZONE_DEFAULT` otherwise, and its
   stage cant from `ZONE_STAGE_ANGLES`; the roll servo treats that cant as the world's horizontal
   (`alignTarget` is 0). The segment slot keeps only `beats` and `insight`.
-- **Audio buses (`VOICE_BUS`):** non-diegetic sound (the score and the AI) plays dry on the master bus, never through
-  a zone's effects; only the zone's own voices go through its air band, room, echo and wobble;
-  machinery is dry plus the low-passed machinery reverb. The servo motors bypass everything.
+- **Audio buses (`VOICE_BUS`):** the zone's own (diegetic) voices go through the world's FX chain;
+  the non-diegetic rhythm track (kick, hat, snare, bass) goes through its own chain, coloured per
+  zone by `ZoneEnv.score` (the world's acoustic by default), never the world's chain itself; the
+  drone and the AI's motif are dry; machinery is dry plus the low-passed machinery reverb. The
+  servo motors bypass everything.
 - **The one deliberate exception — observation:** the overlay's drawn reticles (`renderOverlay`'s
   return, one frame late, `observationWeights` → anchor `.w`) collapse the swarm's superposition. It
   touches only where particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or

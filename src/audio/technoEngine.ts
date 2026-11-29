@@ -26,6 +26,8 @@ import {
   BASS_SUB,
   STAB_DECAY,
   ECHO_SENDS,
+  SCORE_ECHO_SENDS,
+  SCORE_ROOM_SENDS,
   VOICE_BUS,
   BIG_VERB_HIGH_CUT_HZ,
   WHINE_LEVEL,
@@ -92,6 +94,7 @@ import {
 } from "../config";
 import { hnoise } from "../core/anim";
 import type { Itinerary } from "../core/itinerary";
+import type { Acoustic } from "../core/types";
 import {
   DRONE_HZ,
   droneDrive,
@@ -99,6 +102,7 @@ import {
   impulseResponse,
   stepEvent,
   worldAcoustic,
+  scoreAcoustic,
   zoneSemitones,
   bassHz,
   bassNote,
@@ -117,7 +121,6 @@ import {
 } from "./pattern";
 
 type Voice = keyof typeof VOICE_BUS;
-type ZoneVoice = keyof typeof ROOM_SENDS;
 
 /** A servo motor voice. */
 interface Motor {
@@ -128,28 +131,33 @@ interface Motor {
 }
 
 /** The world's acoustic space: dry bus through the air band, a room per world, one dub echo. */
-interface Space {
-  /** Instruments, the AI and machinery's dry signal: straight to the master bus. */
-  instrumentIn: GainNode;
-  /** The zone's own sounds: through its air band and wobble. */
-  mixIn: GainNode;
+/** One FX chain: in -> air band -> wobble -> out, a convolver room per acoustic, one dub echo. */
+interface Chain {
+  in: GainNode;
   airLow: BiquadFilterNode;
   airHigh: BiquadFilterNode;
-  roomSend: Record<ZoneVoice, GainNode>;
-  worldRooms: GainNode[];
-  echoIn: GainNode;
-  echoSend: Partial<Record<ZoneVoice, GainNode>>;
+  wobbleDepth: GainNode;
+  rooms: GainNode[];
+  roomSend: Record<string, GainNode>;
+  echoSend: Record<string, GainNode>;
   echoDelay: DelayNode;
   echoTone: BiquadFilterNode;
   echoFb: GainNode;
-  /** The big machine reverb send (klaxon, landing ker-chunk), independent of the world's room. */
-  bigVerb: GainNode;
-  /** LFO depth into the master wobble delay (0 = none). */
-  wobbleDepth: GainNode;
 }
 
-/** Every distinct acoustic (the default first): one convolver room each. */
-const ACOUSTICS = [ZONE_DEFAULT, ...Object.values(ZONES)].map((e) => e!.acoustic);
+interface Space {
+  /** Non-diegetic dry sound and machinery's dry signal: straight to the master bus. */
+  instrumentIn: GainNode;
+  /** The world's own (diegetic) sounds. */
+  world: Chain;
+  /** The non-diegetic rhythm track: its own chain, coloured per zone. */
+  score: Chain;
+  /** The big machine reverb send (klaxon, landing ker-chunk), independent of the world's room. */
+  bigVerb: GainNode;
+}
+
+/** Every distinct acoustic, world and score (the default first): one room impulse response each. */
+const ACOUSTICS = [...new Set([ZONE_DEFAULT, ...Object.values(ZONES)].flatMap((e) => [e!.acoustic, e!.score ?? e!.acoustic]))];
 
 export { stepKind, type StepKind } from "./pattern";
 
@@ -325,74 +333,25 @@ export class TechnoEngine {
   }
 
   /**
-   * Voices -> dry bus -> air band (highpass floor, lowpass ceiling) -> out. Per-voice sends feed a
-   * convolver room per world (only the current world's is fed, so the last one rings out) and one
-   * dub echo (feedback delay, darkening lowpass in the loop). The echo and rooms return to the dry bus.
+   * Two FX chains (the world's, and the rhythm track's own) sharing the room impulse responses,
+   * plus the dry bus and the machinery reverb. Each chain: in -> air band (highpass floor, lowpass
+   * ceiling) -> wobble -> out; per-voice sends feed a convolver room per acoustic (only the current
+   * one is fed, so the last rings out) and a dub echo (feedback delay, darkening lowpass in the
+   * loop); rooms and echo return into the chain.
    */
   private buildSpace(ctx: AudioContext, out: AudioNode): Space {
-    const mixIn = ctx.createGain();
-    const airLow = ctx.createBiquadFilter();
-    airLow.type = "highpass";
-    const airHigh = ctx.createBiquadFilter();
-    airHigh.type = "lowpass";
-    // Master wobble: a slowly modulated short delay on the whole mix (vibrato; depth 0 = still)
-    const wobble = ctx.createDelay(0.05);
-    wobble.delayTime.value = 0.012;
-    const wobbleLfo = ctx.createOscillator();
-    wobbleLfo.frequency.value = WOBBLE_CYCLES / LOOP_SECONDS;
-    const wobbleDepth = ctx.createGain();
-    wobbleDepth.gain.value = 0;
-    wobbleLfo.connect(wobbleDepth);
-    wobbleDepth.connect(wobble.delayTime);
-    wobbleLfo.start();
-    mixIn.connect(airLow);
-    airLow.connect(airHigh);
-    airHigh.connect(wobble);
-    wobble.connect(out);
     const instrumentIn = ctx.createGain();
     instrumentIn.connect(out);
-
-    const roomBus = ctx.createGain();
-    const roomSend = Object.fromEntries(
-      (Object.keys(ROOM_SENDS) as ZoneVoice[]).map((v) => {
-        const g = ctx.createGain();
-        g.gain.value = ROOM_SENDS[v];
-        g.connect(roomBus);
-        return [v, g];
-      }),
-    ) as Record<ZoneVoice, GainNode>;
-    const worldRooms = ACOUSTICS.map((a, i) => {
+    const irs = ACOUSTICS.map((a, i) => {
       const ir = impulseResponse(a.roomSeconds, a.roomDamp, ctx.sampleRate, 0x900d + i);
       const buf = ctx.createBuffer(2, ir[0].length, ctx.sampleRate);
       buf.copyToChannel(ir[0], 0);
       buf.copyToChannel(ir[1], 1);
-      const conv = ctx.createConvolver();
-      conv.buffer = buf;
-      const send = ctx.createGain();
-      send.gain.value = 0;
-      roomBus.connect(send);
-      send.connect(conv);
-      conv.connect(mixIn);
-      return send;
+      return buf;
     });
+    const world = this.buildChain(ctx, out, irs, ROOM_SENDS, ECHO_SENDS);
+    const score = this.buildChain(ctx, out, irs, SCORE_ROOM_SENDS, SCORE_ECHO_SENDS);
 
-    const echoIn = ctx.createGain();
-    const echoDelay = ctx.createDelay(4);
-    const echoTone = ctx.createBiquadFilter();
-    echoTone.type = "lowpass";
-    const echoFb = ctx.createGain();
-    echoIn.connect(echoDelay);
-    echoDelay.connect(echoTone);
-    echoTone.connect(echoFb);
-    echoFb.connect(echoDelay);
-    echoTone.connect(mixIn);
-    const echoSend: Partial<Record<ZoneVoice, GainNode>> = {};
-    for (const [v, level] of Object.entries(ECHO_SENDS) as [ZoneVoice, number][]) {
-      const g = ctx.createGain();
-      g.gain.value = level;
-      g.connect(echoIn);
-      echoSend[v] = g;
-    }
     const bigVerb = ctx.createGain();
     bigVerb.gain.value = BIG_VERB_MIX;
     const kir = impulseResponse(BIG_VERB_SECONDS, BIG_VERB_DAMP, ctx.sampleRate, 0x4b1a);
@@ -411,19 +370,89 @@ export class TechnoEngine {
     kconv.connect(kcut);
     kcut.connect(khi);
     khi.connect(instrumentIn); // machinery reverb is not the zone's: no air band, no wobble
-    return { instrumentIn, mixIn, airLow, airHigh, roomSend, worldRooms, echoIn, echoSend, echoDelay, echoTone, echoFb, bigVerb, wobbleDepth };
+    return { instrumentIn, world, score, bigVerb };
   }
 
-  /** Connect a voice's output to its bus (VOICE_BUS): instrument dry, zone through the zone's effects, machine dry + machinery reverb. */
+  private buildChain(
+    ctx: AudioContext,
+    out: AudioNode,
+    irs: AudioBuffer[],
+    roomSends: Readonly<Record<string, number>>,
+    echoSends: Readonly<Record<string, number>>,
+  ): Chain {
+    const input = ctx.createGain();
+    const airLow = ctx.createBiquadFilter();
+    airLow.type = "highpass";
+    const airHigh = ctx.createBiquadFilter();
+    airHigh.type = "lowpass";
+    // Wobble: a slowly modulated short delay on the chain (vibrato; depth 0 = still)
+    const wobble = ctx.createDelay(0.05);
+    wobble.delayTime.value = 0.012;
+    const wobbleLfo = ctx.createOscillator();
+    wobbleLfo.frequency.value = WOBBLE_CYCLES / LOOP_SECONDS;
+    const wobbleDepth = ctx.createGain();
+    wobbleDepth.gain.value = 0;
+    wobbleLfo.connect(wobbleDepth);
+    wobbleDepth.connect(wobble.delayTime);
+    wobbleLfo.start();
+    input.connect(airLow);
+    airLow.connect(airHigh);
+    airHigh.connect(wobble);
+    wobble.connect(out);
+
+    const roomBus = ctx.createGain();
+    const roomSend: Record<string, GainNode> = {};
+    for (const [v, level] of Object.entries(roomSends)) {
+      const g = ctx.createGain();
+      g.gain.value = level;
+      g.connect(roomBus);
+      roomSend[v] = g;
+    }
+    const rooms = irs.map((buf) => {
+      const conv = ctx.createConvolver();
+      conv.buffer = buf;
+      const send = ctx.createGain();
+      send.gain.value = 0;
+      roomBus.connect(send);
+      send.connect(conv);
+      conv.connect(input);
+      return send;
+    });
+
+    const echoIn = ctx.createGain();
+    const echoDelay = ctx.createDelay(4);
+    const echoTone = ctx.createBiquadFilter();
+    echoTone.type = "lowpass";
+    const echoFb = ctx.createGain();
+    echoIn.connect(echoDelay);
+    echoDelay.connect(echoTone);
+    echoTone.connect(echoFb);
+    echoFb.connect(echoDelay);
+    echoTone.connect(input);
+    const echoSend: Record<string, GainNode> = {};
+    for (const [v, level] of Object.entries(echoSends)) {
+      const g = ctx.createGain();
+      g.gain.value = level;
+      g.connect(echoIn);
+      echoSend[v] = g;
+    }
+    return { in: input, airLow, airHigh, wobbleDepth, rooms, roomSend, echoSend, echoDelay, echoTone, echoFb };
+  }
+
+  /**
+   * Connect a voice's output to its bus (VOICE_BUS): instrument dry; score through the rhythm
+   * track's chain; zone through the world's chain; machine dry + machinery reverb.
+   */
   private route(node: AudioNode, voice: Voice): void {
     if (!this.space) return;
     const sp = this.space;
     const bus = VOICE_BUS[voice];
-    if (bus === "zone") {
-      const z = voice as ZoneVoice;
-      node.connect(sp.mixIn);
-      node.connect(sp.roomSend[z]);
-      const echo = sp.echoSend[z];
+    if (bus === "zone" || bus === "score") {
+      const chain = bus === "zone" ? sp.world : sp.score;
+      node.connect(chain.in);
+      const room = chain.roomSend[voice];
+      if (room) node.connect(room);
+      const echo = chain.echoSend[voice];
       if (echo) node.connect(echo);
       return;
     }
@@ -431,19 +460,23 @@ export class TechnoEngine {
     if (bus === "machine") node.connect(sp.bigVerb);
   }
 
-  /** Switch to the acoustic of the world playing at `beat`, at `time` (a cut, like the drone's). */
+  /** Set a chain to an acoustic at `time` (a cut). */
+  private setChain(c: Chain, a: Acoustic, time: number): void {
+    const i = ACOUSTICS.indexOf(a);
+    c.wobbleDepth.gain.setValueAtTime(a.wobble * WOBBLE_DEPTH, time);
+    c.rooms.forEach((g, k) => g.gain.setValueAtTime(k === i ? a.roomMix : 0, time));
+    c.echoDelay.delayTime.setValueAtTime(a.echoBeats * BEAT_SECONDS, time);
+    c.echoFb.gain.setValueAtTime(a.echoFeedback, time);
+    c.echoTone.frequency.setValueAtTime(a.echoToneHz, time);
+    c.airLow.frequency.setValueAtTime(a.lowCutHz, time);
+    c.airHigh.frequency.setValueAtTime(a.highCutHz, time);
+  }
+
+  /** Switch both chains to the zone of the world playing at `beat`, at `time` (a cut, like the drone's). */
   private applyAcoustic(time: number, beat: number): void {
     if (!this.space) return;
-    const sp = this.space;
-    const a = worldAcoustic(beat, this.stepZone);
-    const world = ACOUSTICS.indexOf(a);
-    sp.wobbleDepth.gain.setValueAtTime(a.wobble * WOBBLE_DEPTH, time);
-    sp.worldRooms.forEach((g, i) => g.gain.setValueAtTime(i === world ? a.roomMix : 0, time));
-    sp.echoDelay.delayTime.setValueAtTime(a.echoBeats * BEAT_SECONDS, time);
-    sp.echoFb.gain.setValueAtTime(a.echoFeedback, time);
-    sp.echoTone.frequency.setValueAtTime(a.echoToneHz, time);
-    sp.airLow.frequency.setValueAtTime(a.lowCutHz, time);
-    sp.airHigh.frequency.setValueAtTime(a.highCutHz, time);
+    this.setChain(this.space.world, worldAcoustic(beat, this.stepZone), time);
+    this.setChain(this.space.score, scoreAcoustic(beat, this.stepZone), time);
   }
 
   /** Re-anchor the drone's phrase automation at the current loop position (after a resync). */

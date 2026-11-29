@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ZONES, ZONE_DEFAULT, envOf } from "../src/config";
+import { ZONES, ZONE_DEFAULT, envOf, scoreAcousticOf } from "../src/config";
 import { regimeAt } from "../src/core/regime";
 import { ROUTE } from "../src/core/droste";
 import { SEG_BEATS, LOOP_BEATS, DIVE_BEATS, REGIME_SETTLE_BEATS } from "../src/config";
-import { bubbleAt, entryVoice, worldAcoustic, worldZone } from "../src/audio/pattern";
+import { bubbleAt, entryVoice, scoreAcoustic, worldAcoustic, worldZone } from "../src/audio/pattern";
 
 const starts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
 const loreZone = (seg: number) => ROUTE[(seg + SEG_BEATS.length - 1) % SEG_BEATS.length];
@@ -35,6 +35,19 @@ describe("zone environments: keyed by the zone a world lands in", () => {
         expect(entryVoice(b, z)).toBe(envOf(z).voice ?? null);
       }
     }
+  });
+
+  it("colours the non-diegetic rhythm track per zone: its own acoustic, the world's by default, stable", () => {
+    for (let z = 0; z < 10; z++) {
+      const env = envOf(z);
+      expect(scoreAcousticOf(z)).toBe(env.score ?? env.acoustic);
+      const a = scoreAcousticOf(z);
+      expect(a.echoFeedback).toBeLessThan(1);
+      expect(a.roomDamp).toBeLessThan(1);
+      expect(a.lowCutHz).toBeLessThan(a.highCutHz);
+      for (const b of [1, 40, 70]) expect(scoreAcoustic(b, z)).toBe(a);
+    }
+    for (const b of [1, 40, 70]) expect(scoreAcoustic(b)).toBe(scoreAcousticOf(worldZone(b)));
   });
 
   it("bubbles only in a deep world", () => {

@@ -15,6 +15,7 @@ import {
   STAB_MOTIF_STEP,
   SWEEP_FADE_BEATS,
   envOf,
+  scoreAcousticOf,
   DEEP_BUBBLE_RATE,
   WHINE_EFFORT_FULL,
   WHINE_HZ,
@@ -241,6 +242,11 @@ export function bassHz(s: number, semis: number, zone = worldZone(wrap(s, LOOP_B
 /** How late sixteenth `s` lands (s): the off-sixteenths drag, MPC-style. */
 export function bassSwing(s: number): number {
   return wrap(s, 2) === 1 ? (BASS_SWING * 15) / BPM : 0; // a sixteenth is 15/BPM s
+}
+
+/** How the zone of the world playing at this beat colours the non-diegetic rhythm track. */
+export function scoreAcoustic(beat: number, zone = worldZone(beat)): Acoustic {
+  return scoreAcousticOf(zone);
 }
 
 /** The acoustic of the world playing at this beat (its zone's environment). */

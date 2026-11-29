@@ -173,6 +173,8 @@ export interface ZoneEnv {
   readonly acoustic: Acoustic;
   /** The sound that announces and inhabits the world, if any. */
   readonly voice?: EntryVoice;
+  /** How the zone colours the non-diegetic rhythm track (its own FX chain); the world's acoustic if absent. */
+  readonly score?: Acoustic;
 }
 
 /** A sound that announces and inhabits the world entered through a given zone. */

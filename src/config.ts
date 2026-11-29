@@ -73,6 +73,8 @@ export const ZONES: Readonly<Partial<Record<number, ZoneEnv>>> = {
 };
 /** The environment of the world entered through `zone`. */
 export const envOf = (zone: number): ZoneEnv => ZONES[zone] ?? ZONE_DEFAULT;
+/** How `zone` colours the non-diegetic rhythm track: its own score acoustic, or its world's. */
+export const scoreAcousticOf = (zone: number) => envOf(zone).score ?? envOf(zone).acoustic;
 // Derived from SEGMENTS (never edit these directly)
 export const SEG_BEATS: readonly number[] = SEGMENTS.map((s) => s.beats);
 export const LOOP_BEATS = SEG_BEATS.reduce((a, b) => a + b, 0);
@@ -289,19 +291,24 @@ export const MOTOR_FILTER_HZ = [380, 650] as const; // heavy low-pass on every s
 export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 dB/octave)
 
 /**
- * Which bus each voice plays on. instrument: non-diegetic, the score and the AI (kick, hat, snare,
- * bass, drone, zone motif), dry to the master bus, never through a zone's effects. zone: diegetic,
- * the world's own sounds, through its air band, room, dub echo and wobble. machine: diegetic
+ * Which bus each voice plays on. instrument: non-diegetic and dry (the drone, the AI's zone motif),
+ * straight to the master bus. score: the non-diegetic rhythm track (kick, hat, snare, bass), through
+ * its own FX chain, coloured per zone by the zone's score acoustic (not the world's chain, though by
+ * default the same settings). zone: diegetic, the world's own sounds, through its air band, room,
+ * dub echo and wobble. machine: diegetic
  * machinery, dry plus the heavy machinery reverb (low-passed return). The servo motors are outside
  * all of these.
  */
 export const VOICE_BUS = {
-  kick: "instrument", hat: "instrument", snare: "instrument", bass: "instrument", drone: "instrument", stab: "instrument",
+  drone: "instrument", stab: "instrument",
+  kick: "score", hat: "score", snare: "score", bass: "score",
   sweep: "zone", arp: "zone", deep: "zone",
   klaxon: "machine", kerchunk: "machine",
 } as const;
 export const ROOM_SENDS = { sweep: 0.6, arp: 1.0, deep: 0.8 } as const; // zone voices' room sends, scaled by the world's roomMix
 export const ECHO_SENDS = { arp: 0.45, deep: 0.3 } as const; // zone voices' sends into the world's dub echo
+export const SCORE_ROOM_SENDS = { kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08 } as const; // rhythm track's room sends (its own chain)
+export const SCORE_ECHO_SENDS = { hat: 0.12 } as const; // rhythm track's sends into its own dub echo
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
