@@ -34,10 +34,6 @@ import {
   MOTOR_STEREO,
   MOTOR_FILTER_HZ,
   MOTOR_FILTER_Q,
-  DEEP_BUBBLE_LEVEL,
-  DEEP_HUM_FORMANTS_HZ,
-  DEEP_HUM_LEVEL,
-  DEEP_SONAR_LEVEL,
   BUZZ_FLOOR,
   CORE_LEVEL,
   CORE_OCTAVES,
@@ -65,8 +61,6 @@ import {
   BUZZ_WING_HZ,
   EYE_SUB_LEVEL,
   EYE_TCH_LEVEL,
-  DEEP_HUM_Q,
-  DEEP_SONAR_VIBRATO,
   WOBBLE_CYCLES,
   WOBBLE_DEPTH,
   SNARE_BODY,
@@ -130,6 +124,7 @@ import { type WorldClock, loopClock } from "../core/clock";
 import { type Hits, type Kit, type Live, type Moment, type Sustained, type VoiceName, makeDriveCurve } from "./voice";
 import { reese, type ReeseNodes } from "./voices/reese";
 import { breath } from "./voices/breath";
+import { bubble, hum, sonar } from "./voices/deep";
 import { sweep } from "./voices/sweep";
 import { whale } from "./voices/whale";
 
@@ -139,7 +134,7 @@ export interface Voices {
   readonly hits: readonly Hits<unknown>[];
 }
 
-export const VOICES: Voices = { sustained: [sweep, reese, breath].map((v) => v as Sustained<never>), hits: [whale] };
+export const VOICES: Voices = { sustained: [sweep, reese, breath, hum].map((v) => v as Sustained<never>), hits: [whale, sonar, bubble] };
 import {
   DRONE_HZ,
   droneDrive,
@@ -159,14 +154,12 @@ import {
   reeseDuckAt,
   arpNote,
   phraseProgress,
-  bubbleAt,
   buzzGate,
   closedHatAt,
   coreStrikeAt,
   dubChordAt,
   kickAt,
   microPercAt,
-  sonarAt,
   eyeFall,
   tchAt,
   servoWhine,
@@ -270,7 +263,6 @@ export class TechnoEngine {
   private smashCurve: Float32Array<ArrayBuffer> | null = null;
   private smashBlastCurve: Float32Array<ArrayBuffer> | null = null;
   // Zone voices: built when their world starts, stopped and dropped on the landing out of it
-  private hum: { oscs: OscillatorNode[]; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private buzz: { oscs: OscillatorNode[]; gate: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private eye: { sub: OscillatorNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private core: { oscs: OscillatorNode[]; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
@@ -855,7 +847,6 @@ export class TechnoEngine {
       const m8 = this.moment(this.nextStepTime, this.stepIdx / 2);
       for (const v of this.voices.sustained) if (v.grid === "eighth") this.tend(v, m8, ev.land);
       this.strike("eighth", this.stepIdx, m8);
-      this.driveHum(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveEye(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveTextures(this.nextStepTime, this.stepIdx / 2, ev.land);
       for (let j = 0; j < 2; j++) {
@@ -886,10 +877,6 @@ export class TechnoEngine {
         if (chord) this.triggerDubChord(t16, s, chord.vel, chord.semis);
         const arp = arpNote(this.c(s / 4), this.w(s / 4));
         if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
-        const bubble = bubbleAt(s, this.c(s / 4), this.w(s / 4));
-        if (bubble !== null) this.triggerBubble(t16, bubble);
-        const sonar = sonarAt(this.c(s / 4), this.w(s / 4));
-        if (sonar !== null) this.triggerSonar(t16, sonar);
         const strike = coreStrikeAt(this.c(s / 4), this.w(s / 4));
         if (strike !== null) this.triggerCoreStrike(t16, s, strike);
         this.gateBuzz(t16, s, ev.land && j === 0);
@@ -1017,45 +1004,6 @@ export class TechnoEngine {
     this.driveMotor(this.motors.roll, servoWhine(roll), WHINE_LEVEL, now);
     this.driveMotor(this.motors.panX, panWhine(panErr.x, panErr.tracking), PAN_WHINE_LEVEL, now);
     this.driveMotor(this.motors.panY, panWhine(panErr.y, panErr.tracking), PAN_WHINE_LEVEL, now);
-  }
-
-  /** Drexciyan hydrophone sonar ping (Zone 8): pure FM bell ping with vibrato into the underwater room/echo. */
-  private triggerSonar(time: number, ratio: number): void {
-    if (!this.ctx || !this.space) return;
-    const ctx = this.ctx;
-    const f0 = 1180 * ratio;
-    const car = ctx.createOscillator();
-    car.type = "sine";
-    car.frequency.value = f0;
-    const mod = ctx.createOscillator();
-    mod.type = "sine";
-    mod.frequency.value = f0 * 2.0;
-    const modG = ctx.createGain();
-    modG.gain.setValueAtTime(f0 * 0.35, time);
-    modG.gain.exponentialRampToValueAtTime(0.01, time + 0.045);
-    mod.connect(modG);
-    modG.connect(car.frequency);
-    const vib = ctx.createOscillator();
-    vib.type = "sine";
-    vib.frequency.value = DEEP_SONAR_VIBRATO[0];
-    const vibDepth = ctx.createGain();
-    vibDepth.gain.setValueAtTime(DEEP_SONAR_VIBRATO[1] * 0.25, time);
-    vibDepth.gain.linearRampToValueAtTime(DEEP_SONAR_VIBRATO[1], time + 0.08);
-    vib.connect(vibDepth);
-    vibDepth.connect(car.detune);
-    vibDepth.connect(mod.detune);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(DEEP_SONAR_LEVEL, time + 0.004);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.65);
-    car.connect(env);
-    this.route(env, "deep");
-    car.start(time);
-    mod.start(time);
-    vib.start(time);
-    car.stop(time + 0.68);
-    mod.stop(time + 0.08);
-    vib.stop(time + 0.68);
   }
 
   /** Heavy clangorous iron-plate strike (Zone 9): inharmonic metal cluster + sharp impact burst. */
@@ -1458,72 +1406,6 @@ export class TechnoEngine {
     this.route(g, "eye");
     src.start(time, 0.12);
     src.stop(time + 0.03);
-  }
-
-  /** The 'mnm' hum: saw + triangle on the world's root through nasal formants (0 outside deep worlds). */
-  private buildHum(ctx: AudioContext): NonNullable<TechnoEngine["hum"]> {
-    const bus = ctx.createGain();
-    const oscs = (["sawtooth", "triangle"] as const).map((type, i) => {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.detune.value = i === 0 ? -6 : 6;
-      o.frequency.value = DRONE_HZ * 2;
-      o.connect(bus);
-      o.start();
-      return o;
-    });
-    const level = ctx.createGain();
-    level.gain.value = 0;
-    DEEP_HUM_FORMANTS_HZ.forEach((hz, i) => {
-      const f = ctx.createBiquadFilter();
-      f.type = "bandpass";
-      f.frequency.value = hz;
-      f.Q.value = DEEP_HUM_Q;
-      const g = ctx.createGain();
-      g.gain.value = i === 0 ? 1 : 0.35;
-      bus.connect(f);
-      f.connect(g);
-      g.connect(level);
-    });
-    this.route(level, "deep");
-    return { oscs, level, sources: oscs };
-  }
-
-  /** Ramp the hum's fade to this eighth; on a landing (or resync) retune and jump. */
-  private driveHum(time: number, beat: number, jump: boolean): void {
-    const on = entryVoice(this.w(beat)) === "deep";
-    const fresh = !this.hum && on;
-    if (!(this.hum ??= this.summon(on, () => this.buildHum(this.ctx!)))) return;
-    jump ||= fresh;
-    const level = on ? DEEP_HUM_LEVEL * sweepFade(this.c(beat)) : 0;
-    const g = this.hum.level.gain;
-    if (jump) {
-      g.cancelScheduledValues(time);
-      g.setValueAtTime(level, time);
-      const hz = droneHz(beat, this.stepZone) * 2;
-      for (const o of this.hum.oscs) o.frequency.setValueAtTime(hz, time);
-    } else {
-      g.linearRampToValueAtTime(level, time);
-    }
-    if (!on && jump) this.hum = this.dismiss(this.hum, time);
-  }
-
-  /** A bubble: a short sine blip rising fast in pitch. */
-  private triggerBubble(time: number, ratio: number): void {
-    if (!this.ctx || !this.space) return;
-    const ctx = this.ctx;
-    const o = ctx.createOscillator();
-    const f0 = 500 * ratio;
-    o.frequency.setValueAtTime(f0, time);
-    o.frequency.exponentialRampToValueAtTime(f0 * 3, time + 0.05);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(DEEP_BUBBLE_LEVEL, time + 0.004);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.07);
-    o.connect(env);
-    o.start(time);
-    o.stop(time + 0.09);
-    this.route(env, "deep");
   }
 
   /**
@@ -2226,7 +2108,7 @@ export class TechnoEngine {
     this.openHatEnv = null;
     this.held.clear();
     this.kit = null;
-    this.hum = this.buzz = this.eye = this.core = this.voidVoice = null;
+    this.buzz = this.eye = this.core = this.voidVoice = null;
     this.ctx?.close().catch(() => {});
     this.ctx = null;
   }
