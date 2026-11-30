@@ -29,7 +29,7 @@ import { ritePolyline } from "./rites";
 import { segment } from "./text";
 import { DEMONS, type Region, SYZYGIES, ZONES, current, region, syzygy, syzygyKey } from "./model";
 import { tx } from "./tx";
-import { kickAt } from "../audio/pattern";
+import { kickAt } from "../score/groove";
 import type { Itinerary } from "./itinerary";
 import type {
   AffineOp,
