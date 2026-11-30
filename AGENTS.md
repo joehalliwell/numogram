@@ -8,8 +8,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Where things stand
 - **Every tuning knob lives in `src/config.ts`** (grouped by subsystem). Add new knobs there, not
   in the module that uses them. WGSL cannot import it: mirror and test (see `CHAMBER_OVERSCAN`).
-- **Per-segment settings live in `SEGMENTS`** (beats, stage angle, regime, insight): never add a
-  parallel per-segment array. Loop timing (`LOOP_BEATS`, `LOOP_SECONDS`, `SEG_BOUNDS`, `SEG_HOLDS`) is
+- **Per-segment settings live in `SEGMENTS`** (beats, insight): never add a parallel per-segment
+  array. Loop timing (`LOOP_BEATS`, `LOOP_SECONDS`, `SEG_BOUNDS`, `SEG_HOLDS`) is
   derived from it; don't hand-edit derived values. Names: subsystem prefix + unit suffix
   (`_BEATS`, `_SECONDS`, `_FRAC`, `_PX`, `_CELLS`).
 - **Never restate values in docs or comments** (this file, `.plex/notes.md`, config comments): name
@@ -42,13 +42,14 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   count and event log draw with `LOG` on (`DEFAULTS.log`, off; `L` toggles); the scene still emits the count.
 - **Active zone:** outside startup exactly one zone anchor is `active` every frame and its reticle is
   always shown (even with the overlay unlocked); a full-loop test enforces it. The one exception: a
-  world blind to the `analysis` (`ZoneEnv.blind`, zone 0) draws only its own reticle (`frame.sees`), so
+  world blind to the `analysis` (`ZoneEnv.blind`) draws only its own reticle (`frame.sees`), so
   after the handover the next zone's active reticle is hidden there (the anchor stays active).
 - **Photosensitivity:** `FLASH` (`BloomScene.whiteFlash`) gates every 1-frame white frame (cold boot,
   shock relock, dive landing). With it off, `signalGain` must never reach the white rail, even
-  with `FLICKER` on; a test sweeps the whole loop to enforce it. Keep any new bright effect under it.
-- **Regimes:** each segment has its own swarm material (`REGIMES`: whorl incl. handedness, speed,
-  crisis pull, branch spread), crossfaded only across the dive by `regimeAt(t)` (periodic). Keep
+  with `FLICKER` on, whatever the score (`photosensitivity.test.ts` runs plain and adversarial
+  fixture scores). Keep any new bright effect under it.
+- **Regimes:** each world has its own swarm material (`ZoneEnv.regime`: whorl incl. handedness, speed,
+  crisis pull, branch spread), crossfaded only across the dive by `regimeAt` (periodic). Keep
   `pull <= 1` (`TRACK_R` ceiling); the Bar 8 coil always restores full suction.
 - **Insight:** the overlay's model grows per segment (`INSIGHT_STAGES`: detect → topology with one
   wrong `hypothesis` chord summing to 10 → lore). Tests about lore or edges themselves set
@@ -66,6 +67,11 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   each zone's environment; still a secondary copy, so cite the primary text for anything on screen.
 
 ## Causality (design rule)
+- **Score and mechanisms:** the score (`src/score`) says what each world is; the mechanisms
+  (`BloomScene`, `TechnoEngine`, `regimeAt`, the pattern functions) are handed it as a `Score` or a
+  `World` (`src/core/score.ts`) and ask it by zone. Only `src/score` reads the zone tables in
+  `config.ts` (`score.test.ts`). A world's character is content: add it to its part, never as a
+  `zone === n` branch in a mechanism.
 - **Steering:** a pick (`Itinerary`, keys/clicks) only sets the next dive target; the crisis then
   grows there and the swarm, camera and reticle follow as usual. Offline tables, export and tests
   follow the lore's `ROUTE`; only live frames read the itinerary.
@@ -79,10 +85,16 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   machinery is dry plus the low-passed machinery reverb. The lab (the zone motif,
   the servo motors, and the metronome where a world's groove asks for it) is outside the worlds:
   straight to the master gain, no FX at all.
-- **The one deliberate exception — observation:** the overlay's drawn reticles (`renderOverlay`'s
-  return, one frame late, `observationWeights` → anchor `.w`) collapse the swarm's superposition. It
-  touches only where particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or
-  the camera, so the swarm still drives the camera.
+- **Conceits:** deliberate bends of these rules, good for the art. Name every one here, so a bend is
+  never mistaken for a bug or copied as a pattern:
+  - *Observation:* the overlay's drawn reticles (`renderOverlay`'s return, one frame late,
+    `observationWeights` → anchor `.w`) collapse the swarm's superposition. It touches only where
+    particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or the camera, so the
+    swarm still drives the camera.
+  - *The kick shakes the chamber:* the non-diegetic kick pumps visual gain and the swarm
+    (`kickPump`, `kickImpulse` read the groove's kick).
+  - *The lab leaks into a world:* a groove can ask for the lab metronome (`groove.metronome`).
+  - *A world blinds the analysis* (`ZoneEnv.blind`).
 - The diagram (sprouting, timeloop activation, crisis) drives the particle swarm; the swarm drives (or
   must appear to drive) the overlay and the camera. No forced camera pans: the camera is the Kalman of
   the swarm's mass. The crisis runs on the active zone so the mass, the camera and the active reticle
@@ -108,12 +120,22 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   unfurls it over `EXPAND_BEATS` (it reads as emergence); the seam test checks `t = 0` is the `t = 1` world scaled, same orientation.
 - Keep chamber-space geometry (`WholeDraw.ops`) free of camera jitter; apply camera pan, zoom,
   twist, judder, and landing bounce post-swarm via `cameraInv` in `swarm_display.wgsl`.
-- Every invariant has a test in `tests/` (`bloom.test.ts`, `zoom.test.ts`, `layout.test.ts`,
-  `swarm.test.ts`, `audio.test.ts`, `wgsl.test.ts`, `model.test.ts`, `tx.test.ts`, `anim.test.ts`, `config.test.ts`, `regime.test.ts`,
-  `insight.test.ts`, `tracker.test.ts`).
-  Write the failing test first.
+- Every invariant has a test in `tests/`. Write the failing test first.
+
+## Tests: mechanisms, never content
+- Test the mechanisms: the simulations (diagram, swarm, rig, the audio engine) and the scoring
+  machinery (loop derivation, world resolution, dispatch on a part's fields). Drive them with made-up
+  scores from `tests/support/fixtureScore.ts`, sketching only what the test is about.
+- The score's content is Joe's to change by ear and eye: what a world plays, when, at what pitch,
+  which zone has which voice or flag. A note that only changes content gets no new test: change the
+  data and run the suite. Guarantees (photosensitivity, the constant HUD, stability bounds) hold for
+  any score, so test them on adversarial fixtures.
 
 ## Gotchas
+- **Refactor safety net (temporary):** while the score/mechanism split is in progress,
+  `tests/equivalence.test.ts` pins every audio call and `SceneFrame` to the pre-refactor baseline in
+  `tests/equivalence/`. Keep it green; run `just equiv-baseline` only for a change Joe asked for, and
+  say so in the PR.
 - **WGSL reserved keywords & two's-complement bitmasks:** `tests/wgsl.test.ts` checks all WGSL
   shaders for reserved keywords (`ref`, `target`, `self`, etc.) and guards `prev >= 0 && (prev & FAR_BIT) != 0`
   in `swarm_claim.wgsl` (`-1` has bit 30 set in two's complement!).
