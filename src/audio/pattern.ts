@@ -17,8 +17,6 @@ import {
   SNARE_ENTRY_BARS,
   STAB_MOTIF_STEP,
   SWEEP_FADE_BEATS,
-  EYE_FALL_SEMIS,
-  EYE_TCH_RATE,
   WHINE_EFFORT_FULL,
   WHINE_HZ,
   PAN_EFFORT_FULL,
@@ -27,7 +25,6 @@ import {
   BASS_ENV_DECAY,
   BASS_GATE,
   BPM,
-  VOID_HZ,
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
@@ -162,26 +159,9 @@ export function sweepPos(c: WorldClock, w: World): number | null {
   return phraseProgress(c);
 }
 
-/** Void low-pass cutoff (Hz), swept exponentially down over the whole section, or null outside a void world. */
-export function voidHz(c: WorldClock, w: World): number | null {
-  if (entryVoice(w) !== "void") return null;
-  const [hi, lo] = VOID_HZ;
-  return hi * (lo / hi) ** phraseProgress(c);
-}
-
 /** How far through its phrase (PHRASE_BEATS from the landing) a world is, in [0, 1]; flat after it. */
 export function phraseProgress(c: WorldClock): number {
   return ramp(c, PHRASE_BEATS);
-}
-
-/** Heavy clangorous iron-plate strike on loop sixteenth `s` in a core world: velocity, or null (never on dive). */
-export function coreStrikeAt(c: WorldClock, w: World): number | null {
-  if (entryVoice(w) !== "core" || onDiveBeat(c)) return null;
-  const step = Math.round(c.since * 4) % 32;
-  if (step === 6) return 0.95;
-  if (step === 22) return 0.8;
-  if (step === 28) return 0.65;
-  return null;
 }
 
 /** The buzz's electro bursts: 5 hits spread over a bar of 16ths, off the downbeat. */
@@ -195,17 +175,6 @@ export function buzzGate(c: WorldClock, w: World): number | null {
   if (entryVoice(w) !== "buzz") return null;
   const i = (Math.round(c.since * 4) + 2) % 16; // rotated two sixteenths off the downbeat
   return (i * BUZZ_HITS) % 16 < BUZZ_HITS ? 1 : 0;
-}
-
-/** The eye's sub, sinking over the world: semitones (<= 0) below the world's root, or null outside an eye world. */
-export function eyeFall(c: WorldClock, w: World): number | null {
-  if (entryVoice(w) !== "eye") return null;
-  return -EYE_FALL_SEMIS * phraseProgress(c);
-}
-
-/** A 'tch' tick on loop sixteenth `s` in an eye world: sparse, irregular (hnoise), never through the dive. */
-export function tchAt(s: number, c: WorldClock, w: World): boolean {
-  return entryVoice(w) === "eye" && !onDiveBeat(c) && hnoise(0x7c4, wrap(s, LOOP_SIXTEENTHS)) < EYE_TCH_RATE;
 }
 
 /** Sweep fade-in after landing, in [0, 1]. */
