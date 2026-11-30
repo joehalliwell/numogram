@@ -85,6 +85,12 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   machinery is dry plus the low-passed machinery reverb. The lab (the zone motif,
   the servo motors, and the metronome where a world's groove asks for it) is outside the worlds:
   straight to the master gain, no FX at all.
+- **Voices and the world clock:** each entry voice is one file in `src/audio/voices/` saying what it is
+  made of (`build`), which worlds want it and what it does at each moment (`drive`, or `at`/`play`
+  for one-shots); the engine owns summon, hold and dismiss (`src/audio/voice.ts`). Parts and voices
+  cue against the world's own clock (`WorldClock`: stage, beats since landing, beats to the next
+  landing or null while the hold is open), never against how long a world lasts, so a world can be
+  held indefinitely. The closed loop is one schedule of that clock (`loopClock`).
 - **Conceits:** deliberate bends of these rules, good for the art. Name every one here, so a bend is
   never mistaken for a bug or copied as a pattern:
   - *Observation:* the overlay's drawn reticles (`renderOverlay`'s return, one frame late,

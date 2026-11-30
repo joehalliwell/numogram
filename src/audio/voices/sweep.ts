@@ -1,4 +1,4 @@
-/** The sweep: looped white noise through a resonant band-pass rising across the world, under the kick. */
+/** The sweep: looped white noise through a resonant band-pass rising across the phrase, under the kick. */
 import { SWEEP_HZ, SWEEP_LEVEL, SWEEP_Q } from "../../config";
 import { entryVoice, sweepFade, sweepPos } from "../pattern";
 import type { Sustained } from "../voice";

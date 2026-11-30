@@ -1,4 +1,4 @@
-/** Pure audio score: what plays on each eighth and how hard the drone is driven, derived from the segment table. */
+/** Pure audio score: what the rhythm track plays at each moment of a world (by its `WorldClock`) and how hard the drone is driven. */
 
 import {
   CHH_ENTRY_BARS,
@@ -148,12 +148,12 @@ export function kickAt(
 }
 
 // ── Zone entry voices ────────────────────────────────────────────────────────────────────────
-/** The entry voice of the world playing at this beat (by the zone it remerged on), if any. */
+/** The world's entry voice, if any. */
 export function entryVoice(w: World): EntryVoice | null {
   return w.part.voice ?? null;
 }
 
-/** Sweep position in [0, 1] across the world (landing -> dive), or null outside a sweep world. */
+/** Sweep position in [0, 1] across the phrase, or null outside a sweep world. */
 export function sweepPos(c: WorldClock, w: World): number | null {
   if (entryVoice(w) !== "sweep") return null;
   return phraseProgress(c);
@@ -384,12 +384,12 @@ export function bassHz(s: number, semis: number, zone = worldZone(wrap(s, LOOP_B
   return droneHz(wrap(s, LOOP_BEATS * 4) / 4, zone) * 2 * 2 ** (semis / 12);
 }
 
-/** How the zone of the world playing at this beat colours the non-diegetic rhythm track. */
+/** How the world colours the non-diegetic rhythm track. */
 export function scoreAcoustic(w: World): Acoustic {
   return (w.part.score ?? w.part.acoustic);
 }
 
-/** The acoustic of the world playing at this beat (its zone's environment). */
+/** The world's acoustic. */
 export function worldAcoustic(w: World): Acoustic {
   return w.part.acoustic;
 }
