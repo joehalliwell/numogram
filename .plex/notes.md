@@ -10,7 +10,7 @@ mass, a smooth pre-dive coil into a short wormhole dive caught by a stiff damped
 detent, all resolved by a fixed GPU particle swarm and read by a crisp, glitching analysis overlay.
 
 Values live in code, not here: mechanism knobs are in `src/config.ts`, a voice's at the head of its
-file in `src/audio/voices/`, a zone's content in its part (`src/score/zones/`). This document names knobs and
+file in `src/audio/voices/`, the groove's at the head of `src/score/groove.ts`, a zone's content in its part (`src/score/zones/`). This document names knobs and
 says what they do.
 
 ```sh
@@ -126,8 +126,8 @@ crisp analysis superimposed.** Two layers, never confused:
   (`7 → 5 → 1 → 7`) flourishes in coherent fractal recursion, coils smoothly over Bar 8, and detonates
   into a wormhole dive caught by a stiff damped spring detent.
 - Particles whorl in flight and move slowly by default: fast flights read as cheap.
-- **Each world is a different material.** A per-segment regime (`REGIMES`) sets whorl handedness and
-  curl, flight speed, crisis suction and branch sprawl, so the three worlds move unlike each other.
+- **Each world is a different material.** Each zone's part carries a regime (`ZoneEnv.regime`) setting whorl
+  handedness and curl, flight speed, crisis suction and branch sprawl, so no two worlds move alike.
   It changes only across a dive.
 
 ### The analysis learns
@@ -187,7 +187,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
   an exact number of frames at `FPS`; `config.test.ts` checks they agree).
 - All motion uses whole numbers of cycles per loop (`wave`, `osc`, `travel` reject non-integers).
 - Pseudo-randomness is hashed via `hnoise(seed, …)`; never `Math.random()`.
-- **Regimes** (`regime.ts`) are held through each segment and smoothstep-crossfaded from the start of the
+- **Regimes** (`regime.ts`) are held through each world and smoothstep-crossfaded from the start of the
   dive to `REGIME_SETTLE_BEATS` after landing, wrapping at the seam. Whorl and speed go to the GPU step
   uniforms (`whorl`, `speedScale`); `pull` softens only the Bars 2–7 peel (the Bar 8 coil restores full
   suction); `spread` scales crisis branch lengths.

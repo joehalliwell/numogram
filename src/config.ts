@@ -338,20 +338,20 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
  * Which bus each voice plays on:
  * - lab: the lab the worlds are watched from (zone motif, servo motors); outside everything,
  *   straight to the master gain, past the master filter and drive.
- * - techno: the non-diegetic rhythm track (drone, kick, hat, snare, bass, reese, micro, chord); its own FX chain,
+ * - techno: the non-diegetic rhythm track (drone, kick, hat, snare, bass, reese, micro, chord, sweep); its own FX chain,
  *   coloured per zone by the zone's techno acoustic (by default the same settings as the world's, never its chain).
  * - zone: diegetic, the world's own sounds; through the world's air band, room, dub echo and wobble.
  * - machine: diegetic machinery; dry plus the heavy machinery reverb (low-passed return).
  */
 export const VOICE_BUS = {
   stab: "lab", servo: "lab", metronome: "lab",
-  drone: "techno", kick: "techno", hat: "techno", snare: "techno", bass: "techno", reese: "techno", micro: "techno", chord: "techno",
-  sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone", smash: "zone", whale: "zone",
+  drone: "techno", kick: "techno", hat: "techno", snare: "techno", bass: "techno", reese: "techno", micro: "techno", chord: "techno", sweep: "techno",
+  arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone", smash: "zone", whale: "zone",
   kerchunk: "machine",
 } as const;
-export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05, smash: 0.8, whale: 1.0 } as const; // zone voices' room sends, scaled by the world's roomMix
+export const ROOM_SENDS = { arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05, smash: 0.8, whale: 1.0 } as const; // zone voices' room sends, scaled by the world's roomMix
 export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3, smash: 0.6, whale: 0.5 } as const; // zone voices' sends into the world's dub echo
-export const TECHNO_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the techno bus's room sends (its own chain)
+export const TECHNO_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35, sweep: 0.6 } as const; // the techno bus's room sends (its own chain)
 export const TECHNO_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND } as const; // rhythm track's sends into its own dub echo
 export const TECHNO_SWARM_CUTOFF_HZ = [180, 18500] as const; // techno bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)
 export const TECHNO_SWARM_GAIN_CURVE = 1.0; // exponent shaping the techno bus gain ramp with swarm gain (higher = stays quiet longer)
