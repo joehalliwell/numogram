@@ -35,8 +35,6 @@ import {
   MOTOR_STEREO,
   MOTOR_FILTER_HZ,
   MOTOR_FILTER_Q,
-  REESE_BASS_DUCK,
-  REESE_DUCK_RELEASE,
   CHH_DECAY_RANGE,
   CHH_HP_HZ,
   CHH_LEVEL,
@@ -101,7 +99,7 @@ import { ZONES } from "../core/model";
 import { type Score, type World, worldOf } from "../core/score";
 import { type WorldClock, loopClock } from "../core/clock";
 import { type Hits, type Kit, type Live, type Moment, type Sustained, type VoiceName, makeDriveCurve } from "./voice";
-import { reese, type ReeseNodes } from "./voices/reese";
+import { reese } from "./voices/reese";
 import { arp } from "./voices/arp";
 import { breath } from "./voices/breath";
 import { buzz } from "./voices/buzz";
@@ -134,7 +132,6 @@ import {
   bassHz,
   segmentOf,
   bassEnvelope,
-  reeseDuckAt,
   servoWhine,
   panWhine,
   stabMotif,
@@ -1235,12 +1232,7 @@ export class TechnoEngine {
     const adsr = bassEnvelope(w);
     filter.frequency.setTargetAtTime(floor, time, adsr.decay);
     env.gain.setTargetAtTime(0, time + adsr.gate, adsr.release);
-    const r = this.held.get(reese as Sustained<never>) as ReeseNodes | undefined;
-    if (r && reeseDuckAt(s, this.c(s / 4), this.w(s / 4))) {
-      const g = r.bassDuck.gain;
-      g.setTargetAtTime(REESE_BASS_DUCK, time, 0.003);
-      g.setTargetAtTime(1, time + adsr.gate, REESE_DUCK_RELEASE);
-    }
+    for (const [v, n] of this.held) v.bass?.(n, time, adsr.gate);
   }
 
   /**

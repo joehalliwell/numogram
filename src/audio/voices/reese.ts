@@ -1,13 +1,15 @@
 /**
  * The Reese: a single-note beating pulse. Wide detuned sawtooth stack -> soft drive -> heat-haze
  * resonant low-pass (slow LFO creep plus a rise across the phrase) -> kick sidechain -> bass
- * sidechain -> level. Holds the world's root, then drops REESE_DROP_SEMIS halfway through the phrase.
+ * sidechain (it hears every bass note) -> level. Holds the world's root, then drops REESE_DROP_SEMIS halfway through the phrase.
  */
 import {
   LOOP_SECONDS,
+  REESE_BASS_DUCK,
   REESE_CUTOFF_HZ,
   REESE_DETUNE_CENTS,
   REESE_DRIVE,
+  REESE_DUCK_RELEASE,
   REESE_DROP_SEMIS,
   REESE_GLIDE,
   REESE_LEVEL,
@@ -24,7 +26,7 @@ export interface ReeseNodes {
   oscs: OscillatorNode[];
   filter: BiquadFilterNode;
   duck: GainNode;
-  /** Dips under every bass note (driven by the bass). */
+  /** Dips under every bass note. */
   bassDuck: GainNode;
   level: GainNode;
   sources: AudioScheduledSourceNode[];
@@ -114,4 +116,9 @@ export const reese: Sustained<ReeseNodes> = {
   },
 
   duck: (n) => n.duck,
+
+  bass({ bassDuck }, time, gate) {
+    bassDuck.gain.setTargetAtTime(REESE_BASS_DUCK, time, 0.003);
+    bassDuck.gain.setTargetAtTime(1, time + gate, REESE_DUCK_RELEASE);
+  },
 };

@@ -3,6 +3,9 @@ import { TechnoEngine } from "../src/audio/technoEngine";
 import type { Hits, Live, Sustained } from "../src/audio/voice";
 import { Itinerary } from "../src/core/itinerary";
 import { LOOP_SECONDS, SEG_BEATS } from "../src/config";
+import { clockOf } from "../src/core/clock";
+import { worldOf } from "../src/core/score";
+import { bassNote } from "../src/score/groove";
 import { fixtureScore } from "./support/fixtureScore";
 import { FakeContext, installFakeWindow } from "./support/fakeAudio";
 
@@ -13,7 +16,8 @@ type Ev =
   | { kind: "build" }
   | { kind: "drive"; zone: number; since: number; jump: boolean; on: boolean }
   | { kind: "stop" }
-  | { kind: "hit"; zone: number; since: number };
+  | { kind: "hit"; zone: number; since: number }
+  | { kind: "bass"; time: number; gate: number };
 
 /** Worlds 1.. land in these zones (world 0 is the itinerary's origin); only zone 4 wants the probes. */
 const ZONES_AFTER = [4, 4, 2, 4, 3];
@@ -30,6 +34,7 @@ async function run(): Promise<{ log: Ev[]; origin: number }> {
       return { sources: [{ stop: () => log.push({ kind: "stop" }) } as unknown as AudioScheduledSourceNode] };
     },
     drive: (_n, c) => log.push({ kind: "drive", zone: c.world.zone, since: c.clock.since, jump: c.jump, on: c.on }),
+    bass: (_n, time, gate) => log.push({ kind: "bass", time, gate }),
   };
   const hits: Hits<true> = {
     grid: "sixteenth",
@@ -76,5 +81,27 @@ describe("voices: the engine summons, drives and dismisses them by the worlds th
     const { log } = await run();
     const hits = log.filter((e) => e.kind === "hit");
     expect(hits).toEqual(Array.from({ length: 3 }, () => ({ kind: "hit", zone: WANTS, since: 2 })));
+  });
+
+  it("lets a held voice hear every bass note of its worlds, and only while it is held", async () => {
+    const { log } = await run();
+    // Bass notes in one wanting world (the bass pattern is the same in every plain world)
+    const seg = SEG_BEATS[0];
+    const w = worldOf(fixtureScore(), WANTS);
+    let perWorld = 0;
+    for (let q = 0; q < seg * 4; q++) if (bassNote(q, clockOf(q / 4, seg - q / 4), w)) perWorld++;
+    expect(perWorld).toBeGreaterThan(0);
+    let held = false;
+    let heard = 0;
+    for (const e of log) {
+      if (e.kind === "build") held = true;
+      if (e.kind === "stop") held = false;
+      if (e.kind === "bass") {
+        expect(held).toBe(true);
+        expect(e.gate).toBeGreaterThan(0);
+        heard++;
+      }
+    }
+    expect(heard).toBe(3 * perWorld);
   });
 });

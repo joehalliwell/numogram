@@ -19,7 +19,6 @@ import {
   bassHz,
   stabMotif,
   zoneSemitones,
-  reeseDuckAt,
   bassEnvelope,
   duckGain,
   impulseResponse,
@@ -425,17 +424,3 @@ describe("bass envelope: a world's groove can tighten (or loosen) the whole bass
   }
 });
 
-describe("Reese rhythm: ducked against the bass", () => {
-  it("ducks exactly on the bass notes of a Reese world, and never outside one", () => {
-    const score = fixtureScore({ 4: { voice: "reese" } });
-    const [reese, plain] = [worldOf(score, 4), worldOf(score, 5)];
-    let ducks = 0;
-    for (let s = 0; s < LOOP_BEATS * 4; s++) {
-      const duck = reeseDuckAt(s, C(s / 4), reese);
-      expect(duck).toBe(bassNote(s, C(s / 4), reese) !== null);
-      expect(reeseDuckAt(s, C(s / 4), plain)).toBe(false);
-      if (duck) ducks++;
-    }
-    expect(ducks).toBeGreaterThan(0); // not vacuous
-  });
-});

@@ -28,7 +28,7 @@ import { ROUTE } from "../core/droste";
 import type { Acoustic, EntryVoice } from "../core/types";
 import type { World } from "../core/score";
 import { type WorldClock, loopClock, ramp } from "../core/clock";
-import { type StepKind, bassNote, stepKind } from "../score/groove";
+import { type StepKind, stepKind } from "../score/groove";
 
 export const DRONE_HZ = 440 * 2 ** (DRONE_SEMITONES / 12);
 
@@ -183,11 +183,6 @@ export function stabMotif(zone: number): { degree: number; at: number; vel: numb
         ? [...up].reverse()
         : up;
   return shape.map((degree, i) => ({ degree, at: i * STAB_MOTIF_STEP, vel: i === shape.length - 1 ? 1 : 0.8 }));
-}
-
-/** Whether the Reese ducks under the bass on loop sixteenth `s`: on every bass note of a Reese world. */
-export function reeseDuckAt(s: number, c: WorldClock, w: World): boolean {
-  return entryVoice(w) === "reese" && bassNote(s, c, w) !== null;
 }
 
 /** Bass pitch: the world's root an octave above the drone, `semis` up from it. */
