@@ -70,8 +70,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   grows there and the swarm, camera and reticle follow as usual. Offline tables, export and tests
   follow the lore's `ROUTE`; only live frames read the itinerary.
 - **Zone environments:** what a world is made of (`regime`), sounds like (`acoustic`) and its entry
-  voice come from `ZONES` (`config.ts`) by the zone it lands in (all ten have one), and its
-  stage cant from `ZONE_STAGE_ANGLES`; the roll servo treats that cant as the world's horizontal
+  voice come from `ZONES` (`config.ts`) by the zone it lands in (all ten have one), as does
+  its stage cant (`stage`); the roll servo treats that cant as the world's horizontal
   (`alignTarget` is 0). The segment slot keeps only `beats` and `insight`.
 - **Audio buses (`VOICE_BUS`):** the zone's own (diegetic) voices go through the world's FX chain;
   the non-diegetic score (drone, kick, hat, snare, bass) goes through its own chain, coloured per

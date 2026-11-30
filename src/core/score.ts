@@ -8,8 +8,6 @@ import type { ZoneEnv } from "./types";
 export interface Score {
   /** The world entered through `zone`: its material, acoustics, groove, voice and flags. */
   part(zone: number): ZoneEnv;
-  /** That world's stage cant (radians): its resting orientation, and the roll servo's horizontal. */
-  stage(zone: number): number;
 }
 
 /** A world in play: the zone it was entered through (lore: pitch, seeds) and its part. */

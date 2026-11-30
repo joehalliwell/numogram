@@ -201,6 +201,8 @@ export interface GrooveProfile {
 
 /** A zone's environment: what the world entered through it is made of and sounds like. */
 export interface ZoneEnv {
+  /** Its stage cant (radians): the orientation the world rests at, and the roll servo's horizontal. */
+  readonly stage: number;
   /** The swarm's material (crossfaded across each dive, see regime.ts). */
   readonly regime: Regime;
   /** The world's acoustic space (switched on the landing cut). */

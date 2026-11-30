@@ -1175,7 +1175,7 @@ export class BloomScene implements Scene {
   /** Stage cant of segment `seg`: its world's zone's (steered live, the lore's otherwise). */
   private stageOf(seg: number): number {
     const n = SEG_BEATS.length;
-    return this.score.stage(this.worldZoneOfSeg(((seg % n) + n) % n));
+    return this.score.part(this.worldZoneOfSeg(((seg % n) + n) % n)).stage;
   }
 
   /** Whether segment `seg`'s exit is straight: the world dies to black, dives unseen without spin, then cuts. */

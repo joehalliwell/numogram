@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 const sources = import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 /** The score's contents in config.ts: only the score itself may read them. */
-const CONTENT = ["ZONES", "envOf", "scoreAcousticOf", "ZONE_STAGE_ANGLES"];
+const CONTENT = ["ZONES", "envOf", "scoreAcousticOf"];
 
 describe("mechanisms take the score as a parameter", () => {
   it("no module outside src/score imports the score's contents from config", () => {
