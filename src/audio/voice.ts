@@ -60,6 +60,8 @@ export interface Sustained<N extends Live = Live> {
   drive(n: N, cue: Cue): void;
   /** The gain the kick sidechain pumps, if it is ducked under the kick. */
   duck?(n: N): GainNode;
+  /** Hear a bass note at `time` that sounds for `gate` seconds (every note while the voice is held). */
+  bass?(n: N, time: number, gate: number): void;
 }
 
 /** A one-shot voice: a hit at the moments `at` names (an eighth or a sixteenth grid), never held. */
