@@ -48,7 +48,6 @@ import {
   DIVE_BEATS,
   SEG_BEATS,
   LOOP_FRAMES,
-  envOf,
   CHH_ENTRY_BARS,
   HAT_ENTRY_BARS,
   MICRO_ENTRY_BARS,
@@ -163,14 +162,14 @@ describe("drone automation", () => {
   });
 
   it("selects each zone's drone mode (build, floor, or off) via groove.drone", () => {
-    for (let z = 0; z < 10; z++) expect(droneMode(W(z))).toBe(envOf(z).groove.drone);
+    for (let z = 0; z < 10; z++) expect(droneMode(W(z))).toBe(SCORE.part(z).groove.drone);
   });
 });
 
 describe("acoustics: stable and well-formed", () => {
   it("keeps every zone's echo loop and room damping stable and its air band ordered", () => {
     for (let z = 0; z < 10; z++) {
-      const a = envOf(z).acoustic;
+      const a = SCORE.part(z).acoustic;
       expect(a.echoFeedback).toBeGreaterThanOrEqual(0);
       expect(a.echoFeedback).toBeLessThan(1);
       expect(a.roomDamp).toBeGreaterThanOrEqual(0);
@@ -402,7 +401,7 @@ describe("per-zone kick, skittering closed HH, micro-percussion and dub chords",
 describe("metronome: the instrument's clock, in worlds whose groove asks for it", () => {
   for (let zone = 0; zone < 10; zone++) {
     it(`zone ${zone}: no clicks unless its groove asks for the metronome; periodic`, () => {
-      if (envOf(zone).groove.metronome !== true) {
+      if (SCORE.part(zone).groove.metronome !== true) {
         for (let e = 0; e < LOOP_BEATS * 2; e++) expect(metronomeAt(e, W(zone))).toBeNull();
       }
       expect(metronomeAt(LOOP_BEATS * 2, W(zone))).toEqual(metronomeAt(0, W(zone))); // periodic across the seam
@@ -413,7 +412,7 @@ describe("metronome: the instrument's clock, in worlds whose groove asks for it"
 describe("bass envelope: a world's groove can tighten (or loosen) the whole bass ADSR", () => {
   for (let zone = 0; zone < 10; zone++) {
     it(`zone ${zone}: gate, release and filter pluck all scale by its groove.bassGate (1 if unset)`, () => {
-      const k = envOf(zone).groove.bassGate ?? 1;
+      const k = SCORE.part(zone).groove.bassGate ?? 1;
       const e = bassEnvelope(W(zone));
       const base = bassEnvelope();
       expect(e.gate).toBeCloseTo(base.gate * k, 12);

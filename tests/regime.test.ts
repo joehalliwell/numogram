@@ -10,7 +10,6 @@ import {
   LOOP_BEATS,
   REGIME_SETTLE_BEATS,
   SEG_BEATS,
-  envOf,
   LOOP_FRAMES,
   SEG_BOUNDS,
   DIVE_BEATS,
@@ -20,7 +19,7 @@ const KEYS: (keyof Regime)[] = ["whorl", "speed", "pull", "spread", "smear", "sh
 const beatT = (b: number) => b / LOOP_BEATS;
 const FRAMES = LOOP_FRAMES;
 // The lore's worlds: segment s lands in the zone the previous dive passed through
-const REGIMES = SEG_BEATS.map((_, s) => envOf(ROUTE[(s + SEG_BEATS.length - 1) % SEG_BEATS.length]).regime);
+const REGIMES = SEG_BEATS.map((_, s) => SCORE.part(ROUTE[(s + SEG_BEATS.length - 1) % SEG_BEATS.length]).regime);
 
 describe("per-segment regimes: each world is made of a different material", () => {
   it("is held exactly through the body of each segment (Bars 2-7)", () => {

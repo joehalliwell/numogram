@@ -69,8 +69,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 ## Causality (design rule)
 - **Score and mechanisms:** the score (`src/score`) says what each world is; the mechanisms
   (`BloomScene`, `TechnoEngine`, `regimeAt`, the pattern functions) are handed it as a `Score` or a
-  `World` (`src/core/score.ts`) and ask it by zone. Only `src/score` reads the zone tables in
-  `config.ts` (`score.test.ts`). A world's character is content: add it to its part, never as a
+  `World` (`src/core/score.ts`) and ask it by zone. Each zone's part is one file,
+  `src/score/zones/zN.ts`; only the entry points (`main.ts`, the exporter) import the parts
+  (`score.test.ts`). A world's character is content: add it to its part, never as a
   `zone === n` branch in a mechanism. The groove (`src/score/groove.ts`) is the score's rhythm layer:
   what the kit and bass play at each moment of a world. Mechanisms (`src/core`) and the score never
   import a renderer (`audio`, `gpu`); `layers.test.ts` enforces it.
@@ -78,7 +79,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   grows there and the swarm, camera and reticle follow as usual. Offline tables, export and tests
   follow the lore's `ROUTE`; only live frames read the itinerary.
 - **Zone environments:** what a world is made of (`regime`), sounds like (`acoustic`) and its entry
-  voice come from `ZONES` (`config.ts`) by the zone it lands in (all ten have one), as does
+  voice come from its zone's part (`src/score/zones/zN.ts`) by the zone it lands in (all ten have one), as does
   its stage cant (`stage`); the roll servo treats that cant as the world's horizontal
   (`alignTarget` is 0). The segment slot keeps only `beats` and `insight`.
 - **Audio buses (`VOICE_BUS`):** the zone's own (diegetic) voices go through the world's FX chain;

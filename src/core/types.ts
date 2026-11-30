@@ -177,7 +177,7 @@ export interface Segment {
   readonly insight: 0 | 1 | 2;
 }
 
-/** Per-zone rhythmic subtraction profile (see ZONES in config.ts). */
+/** Per-zone rhythmic subtraction profile (set in each zone's part, src/score/zones). */
 export interface GrooveProfile {
   /** Drone behaviour in this zone: builds over the phrase, holds at the low dark floor growl, or off. */
   readonly drone: "build" | "floor" | "off";
