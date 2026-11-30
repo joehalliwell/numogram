@@ -121,9 +121,6 @@ import {
   KERCHUNK_SCREECH_HZ,
   KERCHUNK_SCREECH_Q,
   KERCHUNK_THUD_HZ,
-  SWEEP_HZ,
-  SWEEP_LEVEL,
-  SWEEP_Q,
   ROOM_SENDS,
   SEGMENTS,
   STAB_LEVEL,
@@ -137,6 +134,7 @@ import { type Score, type World, worldOf } from "../core/score";
 import { type WorldClock, loopClock } from "../core/clock";
 import { type Hits, type Kit, type Live, type Moment, type Sustained, type VoiceName, makeDriveCurve } from "./voice";
 import { reese, type ReeseNodes } from "./voices/reese";
+import { sweep } from "./voices/sweep";
 import { whale } from "./voices/whale";
 
 /** The voices an engine plays: held ones and one-shots, each sounding only where a world wants it. */
@@ -145,7 +143,7 @@ export interface Voices {
   readonly hits: readonly Hits<unknown>[];
 }
 
-export const VOICES: Voices = { sustained: [reese as Sustained<never>], hits: [whale] };
+export const VOICES: Voices = { sustained: [sweep, reese].map((v) => v as Sustained<never>), hits: [whale] };
 import {
   DRONE_HZ,
   droneDrive,
@@ -184,7 +182,6 @@ import {
   snareAt,
   metronomeAt,
   sweepFade,
-  sweepPos,
   voidHz,
   stabMotif,
 } from "./pattern";
@@ -279,7 +276,6 @@ export class TechnoEngine {
   private smashCurve: Float32Array<ArrayBuffer> | null = null;
   private smashBlastCurve: Float32Array<ArrayBuffer> | null = null;
   // Zone voices: built when their world starts, stopped and dropped on the landing out of it
-  private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private buzz: { oscs: OscillatorNode[]; gate: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private eye: { sub: OscillatorNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
@@ -689,7 +685,6 @@ export class TechnoEngine {
       o.frequency.setValueAtTime(hz, now);
     }
     this.applyAcoustic(now, loopSec / BEAT_SECONDS);
-    this.driveSweep(now, loopSec / BEAT_SECONDS, true);
     for (const v of this.voices.sustained) {
       const beat = v.grid === "eighth" ? loopSec / BEAT_SECONDS : Math.floor(loopSec / (EIGHTH_SECONDS / 2)) / 4;
       this.tend(v, this.moment(now, beat), true);
@@ -698,8 +693,6 @@ export class TechnoEngine {
     this.driveEye(now, loopSec / BEAT_SECONDS, true);
     this.driveTextures(now, loopSec / BEAT_SECONDS, true);
     this.gateBuzz(now, Math.floor(loopSec / (EIGHTH_SECONDS / 2)), true);
-    this.sweep?.duck.gain.cancelScheduledValues(now);
-    this.sweep?.duck.gain.setValueAtTime(1, now);
     for (const [v, n] of this.held) {
       const duck = v.duck?.(n);
       duck?.gain.cancelScheduledValues(now);
@@ -867,7 +860,6 @@ export class TechnoEngine {
       if (stepEvent(this.stepIdx + KERCHUNK_DRAG_EIGHTHS).land && !this.score.part(leaving).straight) {
         this.triggerKerchunk(this.nextStepTime, this.nextStepTime + KERCHUNK_DRAG_EIGHTHS * EIGHTH_SECONDS);
       }
-      this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
       const m8 = this.moment(this.nextStepTime, this.stepIdx / 2);
       for (const v of this.voices.sustained) if (v.grid === "eighth") this.tend(v, m8, ev.land);
       this.strike("eighth", this.stepIdx, m8);
@@ -939,7 +931,7 @@ export class TechnoEngine {
   /** Sidechain: the drone, sweep and reese drop under each kick and release (mirrors `duckGain`). */
   private duckDrone(time: number): void {
     const held = [...this.held].map(([v, n]) => v.duck?.(n));
-    for (const duck of [this.droneDuck, this.sweep?.duck, ...held]) {
+    for (const duck of [this.droneDuck, ...held]) {
       if (!duck) continue;
       duck.gain.setValueAtTime(1 - DUCK_DEPTH, time);
       duck.gain.setTargetAtTime(1, time, DUCK_RELEASE);
@@ -969,45 +961,6 @@ export class TechnoEngine {
       this.noiseLoops.set(seed, buf);
     }
     return buf;
-  }
-
-  /** Looped white noise -> resonant band-pass (the sweep) -> kick duck -> level (0 outside its world). */
-  private buildSweep(ctx: AudioContext): NonNullable<TechnoEngine["sweep"]> {
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseLoop(7.3, 0x5ee9); // long: a short periodic loop is audible under a resonant band-pass
-    src.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.Q.value = SWEEP_Q;
-    filter.frequency.value = SWEEP_HZ[0];
-    const duck = ctx.createGain();
-    const level = ctx.createGain();
-    level.gain.value = 0;
-    src.connect(filter);
-    filter.connect(duck);
-    duck.connect(level);
-    this.route(level, "sweep");
-    src.start();
-    return { filter, duck, level, sources: [src] };
-  }
-
-  /** Ramp the sweep to its value at this eighth; jump on a landing (or a resync). */
-  private driveSweep(time: number, beat: number, jump: boolean): void {
-    const p = sweepPos(this.c(beat), this.w(beat));
-    if (!(this.sweep ??= this.summon(p !== null, () => this.buildSweep(this.ctx!)))) return;
-    const level = p === null ? 0 : SWEEP_LEVEL * sweepFade(this.c(beat));
-    const hz = SWEEP_HZ[0] * (SWEEP_HZ[1] / SWEEP_HZ[0]) ** (p ?? 0);
-    const { filter, level: g } = this.sweep;
-    if (jump) {
-      g.gain.cancelScheduledValues(time);
-      filter.frequency.cancelScheduledValues(time);
-      g.gain.setValueAtTime(level, time);
-      filter.frequency.setValueAtTime(hz, time);
-    } else {
-      g.gain.linearRampToValueAtTime(level, time);
-      filter.frequency.exponentialRampToValueAtTime(hz, time);
-    }
-    if (p === null && jump) this.sweep = this.dismiss(this.sweep, time);
   }
 
   /** A servo motor: square + detuned 2nd + faint 3rd harmonic, a gear-tooth flutter, silent until driven. */
@@ -2349,7 +2302,7 @@ export class TechnoEngine {
     this.openHatEnv = null;
     this.held.clear();
     this.kit = null;
-    this.sweep = this.hum = this.buzz = this.eye = this.core = this.voidVoice = this.breath = null;
+    this.hum = this.buzz = this.eye = this.core = this.voidVoice = this.breath = null;
     this.ctx?.close().catch(() => {});
     this.ctx = null;
   }
