@@ -175,19 +175,6 @@ export function phraseProgress(c: WorldClock): number {
   return ramp(c, PHRASE_BEATS);
 }
 
-/**
- * The breath line at this beat: a single held note, the world's root (semitones above it), or null
- * outside a breath world. No melody: it moves only by breathing (see breathSwell).
- */
-export function breathLine(w: World): number | null {
-  return entryVoice(w) === "breath" ? 0 : null;
-}
-
-/** The breath's in-and-out over every 4 bars from landing, in [0, 1] (0 at landing, 1 mid-breath). */
-export function breathSwell(c: WorldClock): number {
-  return Math.sin((Math.PI * c.since) / 16) ** 2;
-}
-
 /** Hydrophone sonar ping on loop sixteenth `s` in a deep world: steady single-note pitch ratio, or null (never on dive). */
 export function sonarAt(c: WorldClock, w: World): number | null {
   if (entryVoice(w) !== "deep" || onDiveBeat(c)) return null;
