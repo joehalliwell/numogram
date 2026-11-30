@@ -7,8 +7,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
 
 ## Where things stand
 - **Knobs live in three places:** mechanism knobs in `src/config.ts` (grouped by subsystem); an entry
-  voice's own knobs at the head of its file in `src/audio/voices/`; a zone's content in its part
-  (`src/score/zones/zN.ts`). Add a knob there, never inline in a function body. WGSL cannot import
+  voice's own knobs at the head of its file in `src/audio/voices/`, the groove's at the head of
+  `src/score/groove.ts`; a zone's content in its part (`src/score/zones/zN.ts`). Add a knob there, never inline in a function body. WGSL cannot import
   config: mirror and test (see `CHAMBER_OVERSCAN`).
 - **Per-segment settings live in `SEGMENTS`** (beats, insight): never add a parallel per-segment
   array. Loop timing (`LOOP_BEATS`, `LOOP_SECONDS`, `SEG_BOUNDS`, `SEG_HOLDS`) is
@@ -90,11 +90,12 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   its stage cant (`stage`); the roll servo treats that cant as the world's horizontal
   (`alignTarget` is 0). The segment slot keeps only `beats` and `insight`.
 - **Audio buses (`VOICE_BUS`):** the zone's own (diegetic) voices go through the world's FX chain;
-  the non-diegetic techno (drone, kick, hat, snare, bass) goes through its own chain, coloured per
-  zone by `ZoneEnv.techno` (the world's acoustic by default), never the world's chain itself;
+  the non-diegetic techno (the rhythm track and its riser, the sweep) goes through its own chain,
+  coloured per zone by `ZoneEnv.techno` (the world's acoustic by default), never the world's chain;
   machinery is dry plus the low-passed machinery reverb. The lab (the zone motif,
   the servo motors, and the metronome where a world's groove asks for it) is outside the worlds:
-  straight to the master gain, no FX at all.
+  straight to the master gain, no FX at all. A voice's room and echo sends sit in its own bus's
+  tables (`config.test.ts`): `route` drops a send keyed under the other bus.
 - **Voices and the world clock:** each entry voice is one file in `src/audio/voices/` saying what it is
   made of (`build`), which worlds want it and what it does at each moment (`drive`, or `at`/`play`
   for one-shots); the engine owns summon, hold and dismiss (`src/audio/voice.ts`). Parts and voices
@@ -148,10 +149,6 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   any score, so test them on adversarial fixtures.
 
 ## Gotchas
-- **Refactor safety net (temporary):** while the score/mechanism split is in progress,
-  `tests/equivalence.test.ts` pins every audio call and `SceneFrame` to the pre-refactor baseline in
-  `tests/equivalence/`. Keep it green; run `just equiv-baseline` only for a change Joe asked for, and
-  say so in the PR.
 - **WGSL reserved keywords & two's-complement bitmasks:** `tests/wgsl.test.ts` checks all WGSL
   shaders for reserved keywords (`ref`, `target`, `self`, etc.) and guards `prev >= 0 && (prev & FAR_BIT) != 0`
   in `swarm_claim.wgsl` (`-1` has bit 30 set in two's complement!).

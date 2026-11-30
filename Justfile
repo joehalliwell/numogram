@@ -29,7 +29,3 @@ build:
 # Preview the production bundle locally
 preview:
     pnpm preview
-
-# Regenerate the temporary refactor-equivalence baseline (run on the pre-refactor code only)
-equiv-baseline:
-    pnpm vitest run -u tests/equivalence.test.ts

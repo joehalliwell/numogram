@@ -14,6 +14,11 @@ import {
   SEG_HOLDS,
   DIVE_BEATS,
   FPS,
+  VOICE_BUS,
+  ROOM_SENDS,
+  ECHO_SENDS,
+  TECHNO_ROOM_SENDS,
+  TECHNO_ECHO_SENDS,
 } from "../src/config";
 
 describe("config: app defaults", () => {
@@ -52,5 +57,17 @@ describe("config: loop & pacing agree with each other", () => {
       acc += b;
     });
     expect(SEG_BOUNDS[SEG_BEATS.length]).toBe(1.0);
+  });
+});
+
+describe("config: a voice's sends live in its own bus's tables", () => {
+  // `route` reads sends from the voice's bus's chain only: a send keyed elsewhere is silently dropped.
+  it.each([
+    ["zone", ROOM_SENDS],
+    ["zone", ECHO_SENDS],
+    ["techno", TECHNO_ROOM_SENDS],
+    ["techno", TECHNO_ECHO_SENDS],
+  ] as const)("every %s send names a voice on that bus", (bus, sends) => {
+    for (const v of Object.keys(sends)) expect([v, VOICE_BUS[v as keyof typeof VOICE_BUS]]).toEqual([v, bus]);
   });
 });

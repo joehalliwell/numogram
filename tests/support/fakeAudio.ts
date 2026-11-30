@@ -4,8 +4,7 @@
  * would silence the browser fails here instead.
  *
  * With `record()` on, every scheduling call, direct assignment, node creation, connection and buffer
- * is also logged as a line of text (numbers to 6 significant figures), with the time it lands at, for
- * the equivalence harness.
+ * is also logged as a line of text (numbers to 6 significant figures), with the time it lands at.
  */
 
 let log: { at: number; line: string }[] | null = null;
