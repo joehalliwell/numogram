@@ -17,7 +17,6 @@ import {
   SNARE_ENTRY_BARS,
   STAB_MOTIF_STEP,
   SWEEP_FADE_BEATS,
-  DEEP_BUBBLE_RATE,
   EYE_FALL_SEMIS,
   EYE_TCH_RATE,
   WHINE_EFFORT_FULL,
@@ -173,13 +172,6 @@ export function voidHz(c: WorldClock, w: World): number | null {
 /** How far through its phrase (PHRASE_BEATS from the landing) a world is, in [0, 1]; flat after it. */
 export function phraseProgress(c: WorldClock): number {
   return ramp(c, PHRASE_BEATS);
-}
-
-/** Hydrophone sonar ping on loop sixteenth `s` in a deep world: steady single-note pitch ratio, or null (never on dive). */
-export function sonarAt(c: WorldClock, w: World): number | null {
-  if (entryVoice(w) !== "deep" || onDiveBeat(c)) return null;
-  if (Math.round(c.since * 4) % 32 !== 10) return null;
-  return 1.0;
 }
 
 /** Heavy clangorous iron-plate strike on loop sixteenth `s` in a core world: velocity, or null (never on dive). */
@@ -467,17 +459,6 @@ export function scoreAcoustic(w: World): Acoustic {
 /** The acoustic of the world playing at this beat (its zone's environment). */
 export function worldAcoustic(w: World): Acoustic {
   return w.part.acoustic;
-}
-
-/**
- * A bubble on loop sixteenth `s` in a deep world: its pitch ratio (scaling the blip's rise), or
- * null. Sparse and deterministic (hnoise), never through the dive.
- */
-export function bubbleAt(s: number, c: WorldClock, w: World): number | null {
-  const i = wrap(s, LOOP_BEATS * 4);
-  if (entryVoice(w) !== "deep" || onDiveBeat(c)) return null;
-  if (hnoise(0xb0bb1e, i) >= DEEP_BUBBLE_RATE) return null;
-  return 0.7 + 0.9 * hnoise(0xb0bb1f, i);
 }
 
 /**
