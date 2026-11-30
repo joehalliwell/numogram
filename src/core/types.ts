@@ -207,12 +207,12 @@ export interface ZoneEnv {
   readonly regime: Regime;
   /** The world's acoustic space (switched on the landing cut). */
   readonly acoustic: Acoustic;
-  /** Per-zone rhythmic subtraction profile (which score layers play in this world). */
+  /** Per-zone rhythmic subtraction profile (which rhythm layers play in this world). */
   readonly groove: GrooveProfile;
   /** The sound that announces and inhabits the world, if any. */
   readonly voice?: EntryVoice;
   /** How the zone colours the non-diegetic rhythm track (its own FX chain); the world's acoustic if absent. */
-  readonly score?: Acoustic;
+  readonly techno?: Acoustic;
   /**
    * What the analysis cannot read in this world: gate labels, rite traces, or (`analysis`) everything
    * but its own current and its own reticle (not even the next zone's active reticle).

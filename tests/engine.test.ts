@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SCORE } from "../src/score";
 import { TechnoEngine } from "../src/audio/technoEngine";
 import { Itinerary } from "../src/core/itinerary";
-import { BPM, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS } from "../src/config";
+import { BPM, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, TECHNO_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS } from "../src/config";
 import type { Score } from "../src/core/score";
 import { everythingScore, fixtureScore } from "./support/fixtureScore";
 import { FakeContext, installFakeWindow } from "./support/fakeAudio";
@@ -51,49 +51,49 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     engine.dispose();
   });
 
-  it("pulls up the music (score) bus gain & LPF with swarm gain without ducking masterFilter", async () => {
+  it("pulls up the techno bus gain & LPF with swarm gain without ducking masterFilter", async () => {
     const fake = new FakeContext();
     ({ tick, uninstall } = installFakeWindow(fake));
     const engine = new TechnoEngine(SCORE);
     engine.setMuted(false);
     expect(await engine.start(0, 0)).toBe(true);
 
-    // Master filter is the first filter created; score swarm filter -> score swarm gain -> masterFilter
+    // Master filter is the first filter created; techno swarm filter -> techno swarm gain -> masterFilter
     const masterFilter = fake.filters[0];
-    const scoreSwarmGain = fake.gains.find(
+    const technoSwarmGain = fake.gains.find(
       (gn) => gn.outs.includes(masterFilter) && gn.gain.value === 0,
     );
-    const scoreSwarmFilter = fake.filters.find((fl) => fl.outs.includes(scoreSwarmGain));
-    expect(scoreSwarmGain).toBeDefined();
-    expect(scoreSwarmFilter).toBeDefined();
-    expect(scoreSwarmFilter!.frequency.value).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[0], 6);
+    const technoSwarmFilter = fake.filters.find((fl) => fl.outs.includes(technoSwarmGain));
+    expect(technoSwarmGain).toBeDefined();
+    expect(technoSwarmFilter).toBeDefined();
+    expect(technoSwarmFilter!.frequency.value).toBeCloseTo(TECHNO_SWARM_CUTOFF_HZ[0], 6);
 
-    // At signalGain = 0 (boot start / shock quench): score bus is closed, masterFilter stays open
+    // At signalGain = 0 (boot start / shock quench): techno bus is closed, masterFilter stays open
     fake.currentTime = 0.05;
     engine.updateSync(0.05, false, 0, 0, null, 0, true);
-    expect(scoreSwarmGain!.gain.lastTarget).toBeCloseTo(0, 6);
-    expect(scoreSwarmFilter!.frequency.lastTarget).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[0], 6);
+    expect(technoSwarmGain!.gain.lastTarget).toBeCloseTo(0, 6);
+    expect(technoSwarmFilter!.frequency.lastTarget).toBeCloseTo(TECHNO_SWARM_CUTOFF_HZ[0], 6);
     expect(masterFilter.frequency.lastTarget!).toBeGreaterThan(10000);
 
-    // Boot rail flash (signalGain = 3.0 while inBoot): score bus stays shut
+    // Boot rail flash (signalGain = 3.0 while inBoot): techno bus stays shut
     fake.currentTime = 0.08;
     engine.updateSync(0.08, false, 3.0, 0, null, 0, true);
-    expect(scoreSwarmGain!.gain.lastTarget).toBeCloseTo(0, 6);
-    expect(scoreSwarmFilter!.frequency.lastTarget).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[0], 6);
+    expect(technoSwarmGain!.gain.lastTarget).toBeCloseTo(0, 6);
+    expect(technoSwarmFilter!.frequency.lastTarget).toBeCloseTo(TECHNO_SWARM_CUTOFF_HZ[0], 6);
 
     // Halfway through Bar 1: both gain and cutoff rise
     fake.currentTime = 0.8;
     engine.updateSync(0.8, false, 0.5, 0, null, 0, true);
-    expect(scoreSwarmGain!.gain.lastTarget!).toBeGreaterThan(0.1);
-    expect(scoreSwarmGain!.gain.lastTarget!).toBeLessThan(0.9);
-    expect(scoreSwarmFilter!.frequency.lastTarget!).toBeGreaterThan(SCORE_SWARM_CUTOFF_HZ[0] * 3);
-    expect(scoreSwarmFilter!.frequency.lastTarget!).toBeLessThan(SCORE_SWARM_CUTOFF_HZ[1] / 3);
+    expect(technoSwarmGain!.gain.lastTarget!).toBeGreaterThan(0.1);
+    expect(technoSwarmGain!.gain.lastTarget!).toBeLessThan(0.9);
+    expect(technoSwarmFilter!.frequency.lastTarget!).toBeGreaterThan(TECHNO_SWARM_CUTOFF_HZ[0] * 3);
+    expect(technoSwarmFilter!.frequency.lastTarget!).toBeLessThan(TECHNO_SWARM_CUTOFF_HZ[1] / 3);
 
-    // Full lock: music bus reaches full gain and top cutoff
+    // Full lock: techno bus reaches full gain and top cutoff
     fake.currentTime = 1.7;
     engine.updateSync(1.7, false, 1.0, 0, null, 0, false);
-    expect(scoreSwarmGain!.gain.lastTarget).toBeCloseTo(1, 6);
-    expect(scoreSwarmFilter!.frequency.lastTarget).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[1], 6);
+    expect(technoSwarmGain!.gain.lastTarget).toBeCloseTo(1, 6);
+    expect(technoSwarmFilter!.frequency.lastTarget).toBeCloseTo(TECHNO_SWARM_CUTOFF_HZ[1], 6);
 
     engine.dispose();
   });

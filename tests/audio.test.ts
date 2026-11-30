@@ -23,7 +23,7 @@ import {
   bassEnvelope,
   duckGain,
   impulseResponse,
-  musicBusSwarm,
+  technoBusSwarm,
   stepEvent,
   worldAcoustic,
   worldZone,
@@ -53,7 +53,7 @@ import {
   CHH_ENTRY_BARS,
   HAT_ENTRY_BARS,
   MICRO_ENTRY_BARS,
-  SCORE_SWARM_CUTOFF_HZ,
+  TECHNO_SWARM_CUTOFF_HZ,
   SNARE_ENTRY_BARS,
 } from "../src/config";
 
@@ -306,15 +306,15 @@ describe("snare: gated by the engine's running bar count, not the scene", () => 
   });
 });
 
-describe("music bus swarm gate", () => {
+describe("techno bus swarm gate", () => {
   it("pulls gain 0 -> 1 and low-pass cutoff exponentially across [0, 1]", () => {
-    const [c0, c1] = SCORE_SWARM_CUTOFF_HZ;
+    const [c0, c1] = TECHNO_SWARM_CUTOFF_HZ;
     expect(c0).toBeGreaterThan(0);
     expect(c1).toBeGreaterThan(c0);
 
-    const low = musicBusSwarm(0);
-    const mid = musicBusSwarm(0.5);
-    const high = musicBusSwarm(1);
+    const low = technoBusSwarm(0);
+    const mid = technoBusSwarm(0.5);
+    const high = technoBusSwarm(1);
     expect(low).toEqual({ gain: 0, cutoffHz: c0 });
     expect(high).toEqual({ gain: 1, cutoffHz: c1 });
     expect(mid.gain).toBeGreaterThan(0);
@@ -323,12 +323,12 @@ describe("music bus swarm gate", () => {
     expect(mid.cutoffHz).toBeCloseTo(Math.sqrt(c0 * c1), 6);
 
     // Clamps out-of-range signalGain
-    expect(musicBusSwarm(-0.5)).toEqual(low);
-    expect(musicBusSwarm(1.8)).toEqual(high);
+    expect(technoBusSwarm(-0.5)).toEqual(low);
+    expect(technoBusSwarm(1.8)).toEqual(high);
 
     // Rail flash (>= 2.0) during boot/shock keeps the gate shut; dive landing flash keeps it open
-    expect(musicBusSwarm(3.0, true)).toEqual(low);
-    expect(musicBusSwarm(3.0, false)).toEqual(high);
+    expect(technoBusSwarm(3.0, true)).toEqual(low);
+    expect(technoBusSwarm(3.0, false)).toEqual(high);
   });
 });
 

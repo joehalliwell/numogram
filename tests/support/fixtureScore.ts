@@ -61,7 +61,7 @@ export function everythingScore(): Score {
       voice: VOICES[z],
       straight: z % 5 === 2,
       blind: z === 0 ? ["analysis"] : z === 5 ? ["gates", "rites"] : undefined,
-      score: z % 3 === 0 ? { ...ACOUSTIC, roomSeconds: 3, echoFeedback: 0.6, wobble: 0.5 } : undefined,
+      techno: z % 3 === 0 ? { ...ACOUSTIC, roomSeconds: 3, echoFeedback: 0.6, wobble: 0.5 } : undefined,
       regime: { snow: z % 4 === 1 ? 1 : 0, pump: 1 + (z % 3) },
       groove: {
         drone: (["build", "floor", "off"] as const)[z % 3],

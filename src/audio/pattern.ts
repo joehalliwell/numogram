@@ -17,8 +17,8 @@ import {
   WHINE_EFFORT_FULL,
   WHINE_HZ,
   PAN_EFFORT_FULL,
-  SCORE_SWARM_CUTOFF_HZ,
-  SCORE_SWARM_GAIN_CURVE,
+  TECHNO_SWARM_CUTOFF_HZ,
+  TECHNO_SWARM_GAIN_CURVE,
   BASS_ENV_DECAY,
   BASS_GATE,
   BPM,
@@ -196,8 +196,8 @@ export function bassHz(s: number, semis: number, zone = worldZone(wrap(s, LOOP_B
 }
 
 /** How the world colours the non-diegetic rhythm track. */
-export function scoreAcoustic(w: World): Acoustic {
-  return (w.part.score ?? w.part.acoustic);
+export function technoAcoustic(w: World): Acoustic {
+  return (w.part.techno ?? w.part.acoustic);
 }
 
 /** The world's acoustic. */
@@ -251,15 +251,15 @@ export function duckGain(sec: number): number {
  * Music (score) bus gain and low-pass cutoff driven by the visual swarm gain (`signalGain`).
  * During boot or shock re-lock (`inBoot`), a white-rail flash (`>= 2`) keeps the gate shut.
  */
-export function musicBusSwarm(
+export function technoBusSwarm(
   signalGain: number,
   inBoot = false,
 ): { gain: number; cutoffHz: number } {
   const effective = inBoot && signalGain >= 2.0 ? 0 : signalGain;
   const g = Math.max(0, Math.min(1, effective));
-  const [c0, c1] = SCORE_SWARM_CUTOFF_HZ;
+  const [c0, c1] = TECHNO_SWARM_CUTOFF_HZ;
   return {
-    gain: g ** SCORE_SWARM_GAIN_CURVE,
+    gain: g ** TECHNO_SWARM_GAIN_CURVE,
     cutoffHz: c0 * (c1 / c0) ** g,
   };
 }

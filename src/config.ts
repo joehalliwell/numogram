@@ -38,7 +38,7 @@ export const SEGMENTS: readonly Segment[] = [
 // sprouts: background sprout abundance; pump: kick-pump gain & swarm perturbation intensity;
 // snow: 0 emits light, 1 is black snow, particles absorbing from a grey ground; close: scene zoom
 // multiplier, higher = the walls press in);
-// acoustic: how it sounds (see `Acoustic`); groove: which score layers play in this world
+// acoustic: how it sounds (see `Acoustic`); groove: which rhythm layers play in this world
 // (differentiation by subtraction); voice: its entry voice.
 export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   // 1: viscous, heavy curl; a damp, dark, low-ceilinged chamber with a thick dub tail; noise sweep
@@ -87,24 +87,24 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
   },
   // 6: the Warp's other zone: "the dead eye of the cyclone", turbular erosion, "gnostic death",
   // event horizon, shocking disappearances; 'tch'. Sharp, cold counter-vortex (6+3 Warp spin) with
-  // the 4/4 storm pulsing behind the event horizon (score chain) under a bone-dry sinking sub and 'tch'
+  // the 4/4 storm pulsing behind the event horizon (techno chain) under a bone-dry sinking sub and 'tch'
   6: {
     stage: 1.85,
     regime: { whorl: -1.6, speed: 0.9, pull: 0.75, spread: 0.65, smear: 0.45, shot: 1.4, sprouts: 0.25, pump: 0.45, snow: 0, close: 1 },
     acoustic: { roomSeconds: 0.4, roomDamp: 0.9, roomMix: 0.05, echoBeats: 2.0, echoFeedback: 0.3, echoToneHz: 800, lowCutHz: 30, highCutHz: 3000, wobble: 0 },
-    score: { roomSeconds: 4.5, roomDamp: 0.8, roomMix: 0.45, echoBeats: 1.5, echoFeedback: 0.35, echoToneHz: 700, lowCutHz: 110, highCutHz: 900, wobble: 0.1 },
+    techno: { roomSeconds: 4.5, roomDamp: 0.8, roomMix: 0.45, echoBeats: 1.5, echoFeedback: 0.35, echoToneHz: 700, lowCutHz: 110, highCutHz: 900, wobble: 0.1 },
     groove: { drone: "floor", kick: "four", bass: "dark", chh: false, snare: false, micro: { cycle: 7, kind: "clave" }, chord: false },
     voice: "eye",
   },
   // 4: Mars and the volcanic jungles of the Tak Nma; riverine flow, delta-phase terminal deliria,
   // malarial nightmares, red-out, rabid predators; "the 'four-four beats' of rigidly metric
   // dance-music". A razor-sharp, counter-handed, predatory swarm; a hot humid room with heat-haze
-  // wobble; the beat hard, tight and dry (its own score acoustic); single-note beating Reese pulse
+  // wobble; the beat hard, tight and dry (its own techno acoustic); single-note beating Reese pulse
   4: {
     stage: -1.7,
     regime: { whorl: -1.4, speed: 1.7, pull: 1.0, spread: 1.1, smear: 0.35, shot: 1.8, sprouts: 1.6, pump: 1.3, snow: 0, close: 1 },
     acoustic: { roomSeconds: 2.5, roomDamp: 0.7, roomMix: 0.25, echoBeats: 0.75, echoFeedback: 0.5, echoToneHz: 1500, lowCutHz: 30, highCutHz: 8000, wobble: 0.25 },
-    score: { roomSeconds: 0.6, roomDamp: 0.5, roomMix: 0.08, echoBeats: 0.5, echoFeedback: 0.2, echoToneHz: 3000, lowCutHz: 25, highCutHz: 16000, wobble: 0 },
+    techno: { roomSeconds: 0.6, roomDamp: 0.5, roomMix: 0.08, echoBeats: 0.5, echoFeedback: 0.2, echoToneHz: 3000, lowCutHz: 25, highCutHz: 16000, wobble: 0 },
     groove: { drone: "off", kick: "four", bass: "full", chh: true, snare: true, micro: null, chord: false, bassGate: 0.45 },
     voice: "reese",
   },
@@ -127,7 +127,7 @@ export const ZONES: Readonly<Record<number, ZoneEnv>> = {
     stage: 1.15,
     regime: { whorl: 0.0, speed: 0.3, pull: 0.1, spread: 1.2, smear: 0.8, shot: 0.9, sprouts: 0.6, pump: 0.0, snow: 1, close: 2.0 },
     acoustic: { roomSeconds: 0.3, roomDamp: 0.95, roomMix: 0.02, echoBeats: 2.0, echoFeedback: 0.2, echoToneHz: 600, lowCutHz: 60, highCutHz: 9000, wobble: 0 },
-    score: { roomSeconds: 5.5, roomDamp: 0.85, roomMix: 0.5, echoBeats: 2.0, echoFeedback: 0.4, echoToneHz: 500, lowCutHz: 380, highCutHz: 1400, wobble: 0.3 },
+    techno: { roomSeconds: 5.5, roomDamp: 0.85, roomMix: 0.5, echoBeats: 2.0, echoFeedback: 0.4, echoToneHz: 500, lowCutHz: 380, highCutHz: 1400, wobble: 0.3 },
     groove: { drone: "floor", kick: "none", bass: "mute", chh: false, snare: false, micro: null, chord: false, metronome: true },
     voice: "void",
     blind: ["gates", "rites", "analysis"], // loss of signal: the analysis reads nothing but the way out
@@ -150,8 +150,8 @@ export const envOf = (zone: number): ZoneEnv => {
   if (!env) throw new Error(`no environment for zone ${zone}`);
   return env;
 };
-/** How `zone` colours the non-diegetic rhythm track: its own score acoustic, or its world's. */
-export const scoreAcousticOf = (zone: number) => envOf(zone).score ?? envOf(zone).acoustic;
+/** How `zone` colours the non-diegetic rhythm track: its own techno acoustic, or its world's. */
+export const technoAcousticOf = (zone: number) => envOf(zone).techno ?? envOf(zone).acoustic;
 // Derived from SEGMENTS (never edit these directly)
 export const SEG_BEATS: readonly number[] = SEGMENTS.map((s) => s.beats);
 export const LOOP_BEATS = SEG_BEATS.reduce((a, b) => a + b, 0);
@@ -404,7 +404,7 @@ export const METRONOME_LEVEL = 0.09; // the instrument's clock click (dry lab pi
 export const METRONOME_HZ = [1050, 760] as const; // its pitch on the bar's downbeat (tick) and the other beats (tock) (Hz)
 export const STAB_DECAY = 0.08; // each chime note's length (s): a flat gate, like a piezo beeper
 export const STAB_MOTIF_STEP = 0.25; // spacing of the chime's notes (beats)
-// ── Audio bass (mono saw + square sub, resonant lowpass; the score lives in audio/pattern.ts) ─
+// ── Audio bass (mono saw + square sub, resonant lowpass; the pattern is the groove, score/groove.ts) ─
 export const BASS_LEVEL = 0.34; // bass peak gain (accented note)
 export const BASS_SUB = 0.45; // level of the square an octave below, relative to the saw
 export const BASS_GATE = 0.5; // note length as a fraction of a sixteenth (ties hold to the next)
@@ -414,7 +414,7 @@ export const BASS_ENV_OCTAVES = 1.6; // filter envelope sweep above the floor on
 export const BASS_ENV_DECAY = 0.07; // filter envelope time constant (s): lower = snappier pluck
 export const BASS_RESONANCE = 5; // filter Q: higher = more squelch
 
-// ── Audio entry voices (what entering a zone's world sounds like; the score is in audio/pattern.ts) ─
+// ── Audio entry voices (what entering a zone's world sounds like; the voices are in audio/voices/) ─
 export const SWEEP_HZ = [180, 7000] as const; // noise band-pass centre at landing and at the dive (swept exponentially)
 export const SWEEP_Q = 4; // noise band-pass resonance: higher = more whistling
 export const SWEEP_LEVEL = 0.22; // noise level at full fade-in
@@ -527,24 +527,24 @@ export const MOTOR_FILTER_Q = 1.6; // its resonance (per stage; two stages, 24 d
  * Which bus each voice plays on:
  * - lab: the lab the worlds are watched from (zone motif, servo motors); outside everything,
  *   straight to the master gain, past the master filter and drive.
- * - score: the non-diegetic score (drone, kick, hat, snare, bass, reese, micro, chord); its own FX chain,
- *   coloured per zone by the zone's score acoustic (by default the same settings as the world's, never its chain).
+ * - techno: the non-diegetic rhythm track (drone, kick, hat, snare, bass, reese, micro, chord); its own FX chain,
+ *   coloured per zone by the zone's techno acoustic (by default the same settings as the world's, never its chain).
  * - zone: diegetic, the world's own sounds; through the world's air band, room, dub echo and wobble.
  * - machine: diegetic machinery; dry plus the heavy machinery reverb (low-passed return).
  */
 export const VOICE_BUS = {
   stab: "lab", servo: "lab", metronome: "lab",
-  drone: "score", kick: "score", hat: "score", snare: "score", bass: "score", reese: "score", micro: "score", chord: "score",
+  drone: "techno", kick: "techno", hat: "techno", snare: "techno", bass: "techno", reese: "techno", micro: "techno", chord: "techno",
   sweep: "zone", arp: "zone", deep: "zone", breath: "zone", buzz: "zone", eye: "zone", core: "zone", void: "zone", smash: "zone", whale: "zone",
   kerchunk: "machine",
 } as const;
 export const ROOM_SENDS = { sweep: 0.6, arp: 0.25, deep: 0.8, breath: 0.7, buzz: 0.4, eye: 0.1, core: 0.7, void: 0.05, smash: 0.8, whale: 1.0 } as const; // zone voices' room sends, scaled by the world's roomMix
 export const ECHO_SENDS = { arp: 0.45, deep: 0.3, breath: 0.25, buzz: 0.35, core: 0.3, smash: 0.6, whale: 0.5 } as const; // zone voices' sends into the world's dub echo
-export const SCORE_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the score's room sends (its own chain)
-export const SCORE_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND } as const; // rhythm track's sends into its own dub echo
-export const SCORE_SWARM_CUTOFF_HZ = [180, 18500] as const; // music (score) bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)
-export const SCORE_SWARM_GAIN_CURVE = 1.0; // exponent shaping the music bus gain ramp with swarm gain (higher = stays quiet longer)
-export const SCORE_SWARM_TAU = 0.035; // smoothing time constant for the music bus swarm-gain gate (s)
+export const TECHNO_ROOM_SENDS = { drone: 0.35, kick: 0.15, hat: 1.0, snare: 0.4, bass: 0.08, reese: 0.12, micro: 0.22, chord: 0.35 } as const; // the techno bus's room sends (its own chain)
+export const TECHNO_ECHO_SENDS = { hat: 0.12, chord: CHORD_ECHO_SEND } as const; // rhythm track's sends into its own dub echo
+export const TECHNO_SWARM_CUTOFF_HZ = [180, 18500] as const; // techno bus low-pass cutoff at zero swarm gain and at full lock (swept exponentially)
+export const TECHNO_SWARM_GAIN_CURVE = 1.0; // exponent shaping the techno bus gain ramp with swarm gain (higher = stays quiet longer)
+export const TECHNO_SWARM_TAU = 0.035; // smoothing time constant for the techno bus swarm-gain gate (s)
 
 // ── URL-param defaults ───────────────────────────────────────────────────────────────────────
 export const DEFAULTS = {
