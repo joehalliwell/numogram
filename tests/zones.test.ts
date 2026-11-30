@@ -21,6 +21,22 @@ describe("zone environments: keyed by the zone a world lands in", () => {
     }
   });
 
+  it("gives every part a finite root and a motif with ordered onsets and velocities in (0, 1]", () => {
+    for (let z = 0; z < 10; z++) {
+      const { root, motif } = SCORE.part(z);
+      expect(Number.isFinite(root)).toBe(true);
+      expect(motif.length).toBeGreaterThan(0);
+      let prev = 0;
+      for (const { semis, at, vel } of motif) {
+        expect(Number.isFinite(semis)).toBe(true);
+        expect(at).toBeGreaterThanOrEqual(prev);
+        expect(vel).toBeGreaterThan(0);
+        expect(vel).toBeLessThanOrEqual(1);
+        prev = at;
+      }
+    }
+  });
+
   it("keeps every environment's echo and room stable and its air band ordered", () => {
     for (let z = 0; z < 10; z++) {
       const a = SCORE.part(z).acoustic;

@@ -120,7 +120,7 @@ export const VOICES: Voices = { sustained: [sweep, reese, breath, hum, eye, core
 import {
   DRONE_HZ,
   droneDrive,
-  droneHz,
+  rootHz,
   droneMode,
   impulseResponse,
   technoBusSwarm,
@@ -128,13 +128,11 @@ import {
   worldAcoustic,
   technoAcoustic,
   worldZone,
-  zoneSemitones,
   bassHz,
   segmentOf,
   bassEnvelope,
   servoWhine,
   panWhine,
-  stabMotif,
 } from "./pattern";
 import {
   bassNote,
@@ -288,7 +286,7 @@ export class TechnoEngine {
   /** The moment at loop beat `beat`, played at audio time `time`. */
   private moment(time: number, beat: number): Moment {
     const world = this.w(beat);
-    return { time, clock: this.c(beat), world, root: droneHz(beat, world.zone) };
+    return { time, clock: this.c(beat), world, root: rootHz(world.part) };
   }
 
   /** Summon a held voice if the world wants it and it is not built, drive it, and dismiss it on the landing that leaves its world. */
@@ -628,14 +626,15 @@ export class TechnoEngine {
     const now = this.ctx.currentTime;
     const beat = loopSec / BEAT_SECONDS;
     const z = this.zoneAt(Math.floor(loopSec / EIGHTH_SECONDS));
-    const mode = droneMode(worldOf(this.score, z ?? worldZone(beat)));
+    const world = worldOf(this.score, z ?? worldZone(beat));
+    const mode = droneMode(world);
     const v = mode === "build" ? droneVoicing(droneDrive(this.c(beat))) : droneVoicing(0);
     this.droneState = mode;
     this.droneLevel.gain.cancelScheduledValues(now);
     this.droneLevel.gain.setValueAtTime(mode === "off" ? 0 : v.level, now);
     this.droneFilter.frequency.cancelScheduledValues(now);
     this.droneFilter.frequency.setValueAtTime(v.cutoff, now);
-    const hz = droneHz(beat, z);
+    const hz = rootHz(world.part);
     for (const o of this.droneOscs) {
       o.frequency.cancelScheduledValues(now);
       o.frequency.setValueAtTime(hz, now);
@@ -1032,7 +1031,7 @@ export class TechnoEngine {
   ): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
-    const root = droneHz(s / 4, this.stepZone);
+    const root = rootHz(this.w(s / 4).part);
     const baseHz =
       kind === "tom"
         ? root * 2 * 2 ** (semis / 12)
@@ -1094,7 +1093,7 @@ export class TechnoEngine {
   ): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
-    const root = droneHz(s / 4, this.stepZone) * 4;
+    const root = rootHz(this.w(s / 4).part) * 4;
     const sum = ctx.createGain();
     sum.gain.value = 1 / voicing.length;
     const lp = ctx.createBiquadFilter();
@@ -1141,7 +1140,7 @@ export class TechnoEngine {
       this.droneFilter.frequency.exponentialRampToValueAtTime(prevEnd.cutoff, time);
       this.droneLevel.gain.setValueAtTime(mode === "off" ? 0 : v.level, time);
       this.droneFilter.frequency.setValueAtTime(v.cutoff, time);
-      for (const o of this.droneOscs) o.frequency.setValueAtTime(droneHz(beat, this.stepZone), time); // new world, new key
+      for (const o of this.droneOscs) o.frequency.setValueAtTime(rootHz(this.w(beat).part), time); // new world, new key
       this.droneState = mode;
       return;
     }
@@ -1169,16 +1168,16 @@ export class TechnoEngine {
   }
 
   private triggerStab(time: number, zone: number): void {
-    for (const n of stabMotif(zone)) this.triggerBeep(time + n.at * BEAT_SECONDS, n.degree, n.vel);
+    for (const n of this.score.part(zone).motif) this.triggerBeep(time + n.at * BEAT_SECONDS, n.semis, n.vel);
   }
 
-  /** One chime note: a piezo-beeper square on a scale degree, flat-gated (no tail), in the lab. */
-  private triggerBeep(time: number, degree: number, vel = 1): void {
+  /** One chime note: a piezo-beeper square `semis` from the chime's pitch, flat-gated (no tail), in the lab. */
+  private triggerBeep(time: number, semis: number, vel = 1): void {
     if (!this.ctx || !this.space) return;
     const ctx = this.ctx;
     const o = ctx.createOscillator();
     o.type = "square";
-    o.frequency.value = 440 * 2 ** ((STAB_SEMITONES + zoneSemitones(degree)) / 12);
+    o.frequency.value = 440 * 2 ** ((STAB_SEMITONES + semis) / 12);
     const env = ctx.createGain();
     env.gain.setValueAtTime(0, time);
     env.gain.linearRampToValueAtTime(STAB_LEVEL * vel, time + 0.003);
@@ -1219,7 +1218,7 @@ export class TechnoEngine {
     const note = bassNote(s, this.c(s / 4), this.w(s / 4));
     if (!this.bass || !note) return;
     const { saw, sub, filter, env } = this.bass;
-    const hz = bassHz(s, note.semis, this.stepZone);
+    const hz = bassHz(this.w(s / 4).part, note.semis);
     saw.frequency.setValueAtTime(hz, time);
     sub.frequency.setValueAtTime(hz / 2, time);
     const [c0, c1] = BASS_CUTOFF_HZ;

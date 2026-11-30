@@ -3,6 +3,7 @@ import { TechnoEngine } from "../src/audio/technoEngine";
 import type { Hits, Live, Sustained } from "../src/audio/voice";
 import { Itinerary } from "../src/core/itinerary";
 import { LOOP_SECONDS, SEG_BEATS } from "../src/config";
+import { DRONE_HZ } from "../src/audio/pattern";
 import { clockOf } from "../src/core/clock";
 import { worldOf } from "../src/core/score";
 import { bassNote } from "../src/score/groove";
@@ -14,7 +15,7 @@ afterEach(() => uninstall());
 
 type Ev =
   | { kind: "build" }
-  | { kind: "drive"; zone: number; since: number; jump: boolean; on: boolean }
+  | { kind: "drive"; zone: number; since: number; jump: boolean; on: boolean; root: number }
   | { kind: "stop" }
   | { kind: "hit"; zone: number; since: number }
   | { kind: "bass"; time: number; gate: number };
@@ -22,6 +23,8 @@ type Ev =
 /** Worlds 1.. land in these zones (world 0 is the itinerary's origin); only zone 4 wants the probes. */
 const ZONES_AFTER = [4, 4, 2, 4, 3];
 const WANTS = 4;
+/** The wanting zone's root (semitones from DRONE_HZ); every other zone's is 0. */
+const ROOT = 5;
 
 /** Run the engine for two loops on a fixture score, steered through ZONES_AFTER, with the probe voices. */
 async function run(): Promise<{ log: Ev[]; origin: number }> {
@@ -33,7 +36,8 @@ async function run(): Promise<{ log: Ev[]; origin: number }> {
       log.push({ kind: "build" });
       return { sources: [{ stop: () => log.push({ kind: "stop" }) } as unknown as AudioScheduledSourceNode] };
     },
-    drive: (_n, c) => log.push({ kind: "drive", zone: c.world.zone, since: c.clock.since, jump: c.jump, on: c.on }),
+    drive: (_n, c) =>
+      log.push({ kind: "drive", zone: c.world.zone, since: c.clock.since, jump: c.jump, on: c.on, root: c.root }),
     bass: (_n, time, gate) => log.push({ kind: "bass", time, gate }),
   };
   const hits: Hits<true> = {
@@ -44,7 +48,7 @@ async function run(): Promise<{ log: Ev[]; origin: number }> {
   const fake = new FakeContext();
   const win = installFakeWindow(fake);
   uninstall = win.uninstall;
-  const engine = new TechnoEngine(fixtureScore({ [WANTS]: { voice: "reese" } }), { sustained: [held], hits: [hits] });
+  const engine = new TechnoEngine(fixtureScore({ [WANTS]: { voice: "reese", root: ROOT } }), { sustained: [held], hits: [hits] });
   const itin = new Itinerary();
   ZONES_AFTER.forEach((z, w) => itin.pick(w, z));
   engine.setItinerary(itin);
@@ -103,5 +107,12 @@ describe("voices: the engine summons, drives and dismisses them by the worlds th
       }
     }
     expect(heard).toBe(3 * perWorld);
+  });
+
+  it("hears its world's root: the part's root in the drone register", async () => {
+    const { log } = await run();
+    const drives = log.filter((e) => e.kind === "drive");
+    expect(drives.some((d) => d.zone !== WANTS)).toBe(true); // the dismissals sit in other worlds
+    for (const d of drives) expect(d.root).toBeCloseTo(DRONE_HZ * 2 ** ((d.zone === WANTS ? ROOT : 0) / 12), 9);
   });
 });

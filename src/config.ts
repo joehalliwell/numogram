@@ -274,13 +274,12 @@ export const CHORD_CUTOFF_HZ = [260, 1450] as const; // dark low-pass floor and 
 export const CHORD_DECAY = 0.16; // stab amplitude and filter decay (s)
 export const CHORD_ECHO_SEND = 0.45; // dub echo send on dark dub stabs
 
-// ── Audio stab (the active zone's note: zone z is degree z of two octaves of minor pentatonic) ─
-export const STAB_SEMITONES = 10; // Zone 0's motif pitch, semitones from A4 (same pitch class as the drone, high up)
+// ── Audio stab (the lab chime that plays a zone's motif, its part's `motif`) ───────────────
+export const STAB_SEMITONES = 10; // the chime's pitch, semitones from A4, that motifs count from (the drone's pitch class, high up)
 export const STAB_LEVEL = 0.05; // motif chime peak gain (a piezo square: loud for its level)
 export const METRONOME_LEVEL = 0.09; // the instrument's clock click (dry lab piezo square, bypassing master drive)
 export const METRONOME_HZ = [1050, 760] as const; // its pitch on the bar's downbeat (tick) and the other beats (tock) (Hz)
 export const STAB_DECAY = 0.08; // each chime note's length (s): a flat gate, like a piezo beeper
-export const STAB_MOTIF_STEP = 0.25; // spacing of the chime's notes (beats)
 // ── Audio bass (mono saw + square sub, resonant lowpass; the pattern is the groove, score/groove.ts) ─
 export const BASS_LEVEL = 0.34; // bass peak gain (accented note)
 export const BASS_SUB = 0.45; // level of the square an octave below, relative to the saw

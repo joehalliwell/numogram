@@ -14,11 +14,8 @@ import {
 } from "../src/audio/technoEngine";
 import {
   droneDrive,
-  droneHz,
   droneMode,
   bassHz,
-  stabMotif,
-  zoneSemitones,
   bassEnvelope,
   duckGain,
   impulseResponse,
@@ -115,7 +112,6 @@ describe("score: derived from the segment table, wrapped onto the loop", () => {
       expect(stepEvent(LOOP_EIGHTHS + k)).toEqual(stepEvent(k));
       expect(bassNote(LOOP_SIXTEENTHS + k, C((LOOP_SIXTEENTHS + k) / 4), loreW((LOOP_SIXTEENTHS + k) / 4))).toEqual(bassNote(k, C(k / 4), loreW(k / 4)));
       expect(droneDrive(C(LOOP_BEATS + k + 0.3))).toBeCloseTo(droneDrive(C(k + 0.3)), 12);
-      expect(droneHz(LOOP_BEATS + k)).toBe(droneHz(k));
       expect(worldAcoustic(loreW(LOOP_BEATS + k))).toBe(worldAcoustic(loreW(k)));
     }
     expect(stepEvent(-1)).toEqual(stepEvent(LOOP_EIGHTHS - 1));
@@ -130,10 +126,10 @@ describe("score: derived from the segment table, wrapped onto the loop", () => {
     }
   });
 
-  it("changes per-world state (key, acoustic) only on landings", () => {
+  it("changes per-world state (part, acoustic) only on landings", () => {
     for (let i = 0; i < SEG_BEATS.length; i++) {
       for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.25) {
-        expect(droneHz(b)).toBe(droneHz(segStarts[i]));
+        expect(loreW(b).part).toBe(loreW(segStarts[i]).part);
         expect(worldAcoustic(loreW(b))).toBe(worldAcoustic(loreW(segStarts[i])));
       }
     }
@@ -207,7 +203,7 @@ describe("bass voice contract", () => {
     for (const s of played) {
       expect(notes[s]!.vel).toBeGreaterThan(0);
       expect(notes[s]!.vel).toBeLessThanOrEqual(1);
-      expect(bassHz(s, notes[s]!.semis)).toBeGreaterThan(0);
+      expect(bassHz(loreW(s / 4).part, notes[s]!.semis)).toBeGreaterThan(0);
     }
   });
 });
@@ -221,25 +217,6 @@ describe("bass modes (groove.bass)", () => {
       expect(bassNote(s, C(s / 4), mute)).toBeNull();
     }
     expect(Array.from({ length: LOOP_SIXTEENTHS }, (_, s) => bassNote(s, C(s / 4), full)).some((n) => n !== null)).toBe(true); // not vacuous
-  });
-});
-
-describe("stab motif contract", () => {
-  it("gives every zone 0-9 a motif on covered scale degrees with strictly ordered non-negative onsets and sane velocities", () => {
-    for (let z = 0; z < 10; z++) {
-      const motif = stabMotif(z);
-      expect(motif.length).toBeGreaterThan(0);
-      let prev = -Infinity;
-      for (const { degree, at, vel } of motif) {
-        expect(Number.isInteger(degree) && degree >= 0 && degree <= 14).toBe(true);
-        expect(Number.isFinite(zoneSemitones(degree))).toBe(true);
-        expect(at).toBeGreaterThanOrEqual(0);
-        expect(at).toBeGreaterThan(prev);
-        expect(vel).toBeGreaterThan(0);
-        expect(vel).toBeLessThanOrEqual(1);
-        prev = at;
-      }
-    }
   });
 });
 
