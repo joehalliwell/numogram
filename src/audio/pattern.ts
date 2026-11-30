@@ -35,6 +35,7 @@ import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
 import type { Acoustic, EntryVoice } from "../core/types";
 import type { World } from "../core/score";
+import { type WorldClock, loopClock, onDiveBeat, ramp } from "../core/clock";
 
 export const DRONE_HZ = 440 * 2 ** (DRONE_SEMITONES / 12);
 
@@ -107,13 +108,13 @@ export function stepKind(eighthIdx: number): StepKind {
 export function stepEvent(eighthIdx: number): StepEvent {
   const s = wrap(eighthIdx, LOOP_EIGHTHS);
   const kind = stepKind(s);
-  const { seg, x } = segAt(s / 2);
-  const launch = SEG_BEATS[seg] - DIVE_BEATS;
+  const c = loopClock(s / 2);
+  const launch = c.until === DIVE_BEATS;
   return {
     kind,
-    accent: kind === "kick" && (x === 0 || x === launch),
-    lift: kind === "open-hat" && Math.abs(x - launch) === 0.5,
-    land: kind === "kick" && x === 0,
+    accent: kind === "kick" && (c.since === 0 || launch),
+    lift: kind === "open-hat" && Math.abs(c.until! - DIVE_BEATS) === 0.5,
+    land: kind === "kick" && c.since === 0,
   };
 }
 
@@ -135,13 +136,12 @@ export function droneHz(beat: number, zone = worldZone(beat)): number {
  */
 export function kickAt(
   s: number,
+  c: WorldClock,
   w: World,
 ): { accent: boolean; vel: number } | null {
   const i = wrap(s, LOOP_SIXTEENTHS);
   if (i % 4 !== 0) return null;
-  const { seg, x } = segAt(i / 4);
-  const launch = SEG_BEATS[seg] - DIVE_BEATS;
-  if (x === 0 || x === launch) return { accent: true, vel: 1 };
+  if (c.since === 0 || c.until === DIVE_BEATS) return { accent: true, vel: 1 };
   switch (w.part.groove.kick) {
     case "four":
       return { accent: false, vel: 1 };
@@ -158,30 +158,22 @@ export function entryVoice(w: World): EntryVoice | null {
   return w.part.voice ?? null;
 }
 
-/** Beats since landing, and whether this beat is in the world's playable span (not the dive). */
-function inWorld(beat: number): { x: number; live: boolean } {
-  const { seg, x } = segAt(beat);
-  return { x, live: x < SEG_BEATS[seg] - DIVE_BEATS };
-}
-
 /** Sweep position in [0, 1] across the world (landing -> dive), or null outside a sweep world. */
-export function sweepPos(beat: number, w: World): number | null {
+export function sweepPos(c: WorldClock, w: World): number | null {
   if (entryVoice(w) !== "sweep") return null;
-  const { seg, x } = segAt(beat);
-  return Math.min(1, x / SEG_BEATS[seg]);
+  return phraseProgress(c);
 }
 
 /** Void low-pass cutoff (Hz), swept exponentially down over the whole section, or null outside a void world. */
-export function voidHz(beat: number, w: World): number | null {
+export function voidHz(c: WorldClock, w: World): number | null {
   if (entryVoice(w) !== "void") return null;
   const [hi, lo] = VOID_HZ;
-  return hi * (lo / hi) ** phraseProgress(beat);
+  return hi * (lo / hi) ** phraseProgress(c);
 }
 
-/** How far through its world a beat is, in [0, 1) (landing -> next landing). */
-export function phraseProgress(beat: number): number {
-  const { seg, x } = segAt(beat);
-  return x / SEG_BEATS[seg];
+/** How far through its phrase (PHRASE_BEATS from the landing) a world is, in [0, 1]; flat after it. */
+export function phraseProgress(c: WorldClock): number {
+  return ramp(c, PHRASE_BEATS);
 }
 
 /**
@@ -193,45 +185,33 @@ export function breathLine(w: World): number | null {
 }
 
 /** The breath's in-and-out over every 4 bars from landing, in [0, 1] (0 at landing, 1 mid-breath). */
-export function breathSwell(beat: number): number {
-  return Math.sin((Math.PI * segAt(beat).x) / 16) ** 2;
+export function breathSwell(c: WorldClock): number {
+  return Math.sin((Math.PI * c.since) / 16) ** 2;
 }
 
 /** Beating Reese fade-in in [0, 1] across a reese world, or null outside one. */
-export function reeseLevel(beat: number, w: World): number | null {
+export function reeseLevel(c: WorldClock, w: World): number | null {
   if (entryVoice(w) !== "reese") return null;
-  return sweepFade(beat);
+  return sweepFade(c);
 }
 
 /** Reese pitch offset (semitones from its world root): holds root through the first half, drops by REESE_DROP_SEMIS at the halfway mark. */
-export function reeseSemis(beat: number, w: World): number | null {
+export function reeseSemis(c: WorldClock, w: World): number | null {
   if (entryVoice(w) !== "reese") return null;
-  return phraseProgress(beat) >= 0.5 ? -REESE_DROP_SEMIS : 0;
+  return phraseProgress(c) >= 0.5 ? -REESE_DROP_SEMIS : 0;
 }
 
 /** Hydrophone sonar ping on loop sixteenth `s` in a deep world: steady single-note pitch ratio, or null (never on dive). */
-export function sonarAt(
-  s: number,
-  w: World,
-): number | null {
-  const i = wrap(s, LOOP_SIXTEENTHS);
-  const beat = i / 4;
-  const { x, live } = inWorld(beat);
-  if (entryVoice(w) !== "deep" || !live) return null;
-  if (Math.round(x * 4) % 32 !== 10) return null;
+export function sonarAt(c: WorldClock, w: World): number | null {
+  if (entryVoice(w) !== "deep" || onDiveBeat(c)) return null;
+  if (Math.round(c.since * 4) % 32 !== 10) return null;
   return 1.0;
 }
 
 /** Heavy clangorous iron-plate strike on loop sixteenth `s` in a core world: velocity, or null (never on dive). */
-export function coreStrikeAt(
-  s: number,
-  w: World,
-): number | null {
-  const i = wrap(s, LOOP_SIXTEENTHS);
-  const beat = i / 4;
-  const { x, live } = inWorld(beat);
-  if (entryVoice(w) !== "core" || !live) return null;
-  const step = Math.round(x * 4) % 32;
+export function coreStrikeAt(c: WorldClock, w: World): number | null {
+  if (entryVoice(w) !== "core" || onDiveBeat(c)) return null;
+  const step = Math.round(c.since * 4) % 32;
   if (step === 6) return 0.95;
   if (step === 22) return 0.8;
   if (step === 28) return 0.65;
@@ -245,39 +225,34 @@ const BUZZ_HITS = 5;
  * The buzz gate on loop sixteenth `s`: 1 on a burst, 0 between (the swarm stays faintly there), or
  * null outside a buzz world.
  */
-export function buzzGate(s: number, w: World): number | null {
-  const beat = wrap(s, LOOP_BEATS * 4) / 4;
+export function buzzGate(c: WorldClock, w: World): number | null {
   if (entryVoice(w) !== "buzz") return null;
-  const i = (Math.round(segAt(beat).x * 4) + 2) % 16; // rotated two sixteenths off the downbeat
+  const i = (Math.round(c.since * 4) + 2) % 16; // rotated two sixteenths off the downbeat
   return (i * BUZZ_HITS) % 16 < BUZZ_HITS ? 1 : 0;
 }
 
 /** The eye's sub, sinking over the world: semitones (<= 0) below the world's root, or null outside an eye world. */
-export function eyeFall(beat: number, w: World): number | null {
+export function eyeFall(c: WorldClock, w: World): number | null {
   if (entryVoice(w) !== "eye") return null;
-  const { seg, x } = segAt(beat);
-  return -EYE_FALL_SEMIS * (x / SEG_BEATS[seg]);
+  return -EYE_FALL_SEMIS * phraseProgress(c);
 }
 
 /** A 'tch' tick on loop sixteenth `s` in an eye world: sparse, irregular (hnoise), never through the dive. */
-export function tchAt(s: number, w: World): boolean {
-  const i = wrap(s, LOOP_BEATS * 4);
-  const beat = i / 4;
-  return entryVoice(w) === "eye" && inWorld(beat).live && hnoise(0x7c4, i) < EYE_TCH_RATE;
+export function tchAt(s: number, c: WorldClock, w: World): boolean {
+  return entryVoice(w) === "eye" && !onDiveBeat(c) && hnoise(0x7c4, wrap(s, LOOP_SIXTEENTHS)) < EYE_TCH_RATE;
 }
 
 /** Sweep fade-in after landing, in [0, 1]. */
-export function sweepFade(beat: number): number {
-  return Math.min(1, segAt(beat).x / SWEEP_FADE_BEATS);
+export function sweepFade(c: WorldClock): number {
+  return ramp(c, SWEEP_FADE_BEATS);
 }
 
 /** Whale calls, in beats after landing (Bar 3 Beat 1). */
 const WHALE_CALLS = [8];
 
-/** Whether a whale call starts on loop eighth `e`. */
-export function whaleAt(e: number, w: World): boolean {
-  const beat = wrap(e, LOOP_BEATS * 2) / 2;
-  return entryVoice(w) === "whale" && WHALE_CALLS.includes(segAt(beat).x);
+/** Whether a whale call starts at this moment of its world. */
+export function whaleAt(c: WorldClock, w: World): boolean {
+  return entryVoice(w) === "whale" && WHALE_CALLS.includes(c.since);
 }
 
 /**
@@ -293,14 +268,9 @@ const ARP_BAR: readonly ([number, boolean] | null)[] = [
 ];
 const ARP_FROM_BEATS = 4;
 
-export function arpNote(
-  s: number,
-  w: World,
-): { semis: number; vel: number } | null {
-  const beat = wrap(s, LOOP_BEATS * 4) / 4;
-  const { x, live } = inWorld(beat);
-  if (entryVoice(w) !== "arp" || !live || x < ARP_FROM_BEATS) return null;
-  const idx = Math.round((x - ARP_FROM_BEATS) * 4);
+export function arpNote(c: WorldClock, w: World): { semis: number; vel: number } | null {
+  if (entryVoice(w) !== "arp" || onDiveBeat(c) || c.since < ARP_FROM_BEATS) return null;
+  const idx = Math.round((c.since - ARP_FROM_BEATS) * 4);
   const inBar = idx % ARP_BAR.length;
   const arpBar = Math.floor(idx / ARP_BAR.length);
   // Sparing flat-6th inflection once per four-bar arp cycle
@@ -381,14 +351,13 @@ const CHH_PATTERN: readonly (number | null)[] = [
 export function closedHatAt(
   played: number,
   s: number,
+  c: WorldClock,
   w: World,
 ): { vel: number; decayScale: number; pan: number; ratchet: boolean } | null {
   if (played < CHH_ENTRY_BARS * 8) return null;
   const i = wrap(s, LOOP_SIXTEENTHS);
-  const beat = i / 4;
-  const { x, live } = inWorld(beat);
-  if (!live || !w.part.groove.chh) return null;
-  const step = Math.round(x * 4);
+  if (onDiveBeat(c) || !w.part.groove.chh) return null;
+  const step = Math.round(c.since * 4);
   const inBar = step % 16;
   const bar = Math.floor(step / 16);
   // Sparse pattern: skip step 13 on odd bars, add subtle downbeat ghost on odd bars
@@ -410,15 +379,14 @@ export function closedHatAt(
 export function microPercAt(
   played: number,
   s: number,
+  c: WorldClock,
   w: World,
 ): { kind: "rim" | "clave" | "tom"; semis: number; vel: number; pan: number; echoThrow: boolean } | null {
   if (played < MICRO_ENTRY_BARS * 8) return null;
   const i = wrap(s, LOOP_SIXTEENTHS);
-  const beat = i / 4;
-  const { x, live } = inWorld(beat);
   const spec = w.part.groove.micro;
-  if (!live || !spec) return null;
-  const step = Math.round(x * 4);
+  if (onDiveBeat(c) || !spec) return null;
+  const step = Math.round(c.since * 4);
   const pos = step % spec.cycle;
   const primary = pos === 0;
   const ghost = pos === 2 && step % 4 !== 0 && hnoise(0x51a0, w.zone, i) < 0.45;
@@ -440,14 +408,13 @@ export function microPercAt(
 export function dubChordAt(
   played: number,
   s: number,
+  c: WorldClock,
   w: World,
 ): { vel: number; semis: readonly [number, number, number] } | null {
   if (played < CHH_ENTRY_BARS * 8) return null;
   const i = wrap(s, LOOP_SIXTEENTHS);
-  const beat = i / 4;
-  const { x, live } = inWorld(beat);
-  if (!live || !w.part.groove.chord) return null;
-  const step = Math.round(x * 4);
+  if (onDiveBeat(c) || !w.part.groove.chord) return null;
+  const step = Math.round(c.since * 4);
   if (step % 64 !== 22) return null;
   // First stab: minor triad; second half of the phrase bends the fifth up to the flat-6th
   const semis: readonly [number, number, number] = Math.floor(step / 64) % 2 === 1 ? [0, 3, 8] : [0, 3, 7];
@@ -499,19 +466,12 @@ const BAR: Bar = [
 ];
 
 /** The bass note on loop sixteenth `s`: one canonical pattern across zones (full/dark/dropout) or muted, always stripped on the dive beat. */
-export function bassNote(
-  s: number,
-  w: World,
-): BassNote | null {
+export function bassNote(s: number, c: WorldClock, w: World): BassNote | null {
   const i = wrap(s, LOOP_SIXTEENTHS);
-  const beat = i / 4;
-  const { seg, x } = segAt(beat);
-  if (!inWorld(beat).live) return null;
+  if (onDiveBeat(c)) return null;
   const mode = w.part.groove.bass;
   if (mode === "mute") return null;
-  const p = x - (SEG_BEATS[seg] - PHRASE_BEATS);
-  if (p < 0) return null;
-  const step = Math.round(p * 4);
+  const step = Math.round(c.since * 4);
   const inBar = step % 16;
   const bar = Math.floor(step / 16);
   // Sparing Phrygian flat-2 turnaround on the final sixteenth of every fourth bar
@@ -524,8 +484,8 @@ export function bassNote(
 }
 
 /** Whether the Reese ducks under the bass on loop sixteenth `s`: on every bass note of a Reese world. */
-export function reeseDuckAt(s: number, w: World): boolean {
-  return reeseLevel(wrap(s, LOOP_SIXTEENTHS) / 4, w) !== null && bassNote(s, w) !== null;
+export function reeseDuckAt(s: number, c: WorldClock, w: World): boolean {
+  return reeseLevel(c, w) !== null && bassNote(s, c, w) !== null;
 }
 
 /** Bass pitch: the world's root an octave above the drone, `semis` up from it. */
@@ -547,10 +507,9 @@ export function worldAcoustic(w: World): Acoustic {
  * A bubble on loop sixteenth `s` in a deep world: its pitch ratio (scaling the blip's rise), or
  * null. Sparse and deterministic (hnoise), never through the dive.
  */
-export function bubbleAt(s: number, w: World): number | null {
+export function bubbleAt(s: number, c: WorldClock, w: World): number | null {
   const i = wrap(s, LOOP_BEATS * 4);
-  const beat = i / 4;
-  if (entryVoice(w) !== "deep" || !inWorld(beat).live) return null;
+  if (entryVoice(w) !== "deep" || onDiveBeat(c)) return null;
   if (hnoise(0xb0bb1e, i) >= DEEP_BUBBLE_RATE) return null;
   return 0.7 + 0.9 * hnoise(0xb0bb1f, i);
 }
@@ -588,10 +547,8 @@ export function droneMode(w: World): "build" | "floor" | "off" {
  * Drone drive in [0, 1]: rests through the intro, builds through the 8-bar phrase to a peak at
  * the dive, then cuts to rest on the landing: a new universe. Continuous everywhere else.
  */
-export function droneDrive(beat: number): number {
-  const { seg, x } = segAt(beat);
-  const phraseStart = SEG_BEATS[seg] - PHRASE_BEATS;
-  return Math.max(0, Math.min(1, (x - phraseStart) / PHRASE_BEATS)) ** DRONE_BUILD_CURVE;
+export function droneDrive(c: WorldClock): number {
+  return phraseProgress(c) ** DRONE_BUILD_CURVE;
 }
 
 /** Kick sidechain on the drone, `sec` after the hit (matches a Web Audio setTargetAtTime release). */

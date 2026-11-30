@@ -24,6 +24,7 @@ import {
 import { Layout, type Path } from "./layout";
 import { regimeAt } from "./regime";
 import { type Score, type World, worldOf } from "./score";
+import { loopClock } from "./clock";
 import { ritePolyline } from "./rites";
 import { segment } from "./text";
 import { DEMONS, type Region, SYZYGIES, ZONES, current, region, syzygy, syzygyKey } from "./model";
@@ -436,7 +437,7 @@ function recentKick(loopBeat: number, w: World): { dtBeats: number; vel: number 
   const curStep = Math.floor(pos16);
   const fracStep = pos16 - curStep;
   for (let back = 0; back < 16; back++) {
-    const hit = kickAt(curStep - back, w);
+    const hit = kickAt(curStep - back, loopClock((curStep - back) / 4), w);
     if (hit) {
       return { dtBeats: (back + fracStep) / 4, vel: hit.vel };
     }
