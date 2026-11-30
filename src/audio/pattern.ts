@@ -12,7 +12,6 @@ import {
   LOOP_BEATS,
   PHRASE_BEATS,
   SEG_BEATS,
-  STAB_MOTIF_STEP,
   SWEEP_FADE_BEATS,
   WHINE_EFFORT_FULL,
   WHINE_HZ,
@@ -25,23 +24,12 @@ import {
 } from "../config";
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
-import type { Acoustic, EntryVoice } from "../core/types";
+import type { Acoustic, EntryVoice, ZoneEnv } from "../core/types";
 import type { World } from "../core/score";
 import { type WorldClock, loopClock, ramp } from "../core/clock";
 import { type StepKind, stepKind } from "../score/groove";
 
 export const DRONE_HZ = 440 * 2 ** (DRONE_SEMITONES / 12);
-
-/** Minor pentatonic, semitones above the root. */
-const MINOR_PENTATONIC = [0, 3, 5, 7, 10] as const;
-
-/**
- * Zone z is scale degree z: the ten zones fill exactly two octaves, so syzygy partners mirror
- * about the middle and each pair spans as many degrees as its current.
- */
-export function zoneSemitones(zone: number): number {
-  return 12 * Math.floor(zone / 5) + MINOR_PENTATONIC[zone % 5];
-}
 
 
 export interface StepEvent {
@@ -57,8 +45,6 @@ export interface StepEvent {
 const LOOP_EIGHTHS = LOOP_BEATS * 2;
 const SEG_STARTS = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
 
-/** Distinct dark drone root per zone (semitones from DRONE_HZ), preserving original odd-zone roots (incl. Zone 9's plaintive core register). */
-const ZONE_DRONE_SEMIS: readonly number[] = [-5, 3, 6, 7, 1, 0, -2, 5, -4, 10];
 
 function wrap(x: number, n: number): number {
   return ((x % n) + n) % n;
@@ -112,10 +98,9 @@ export function worldZone(beat: number): number {
   return ROUTE[(segAt(beat).seg + n - 1) % n];
 }
 
-/** Drone pitch: the world's zone root in the drone register; it retunes only on landings. */
-export function droneHz(beat: number, zone = worldZone(beat)): number {
-  const semis = ZONE_DRONE_SEMIS[((zone % 10) + 10) % 10];
-  return DRONE_HZ * 2 ** (semis / 12);
+/** A world's root (Hz): its part's root in the drone register; it retunes only on landings. */
+export function rootHz(part: ZoneEnv): number {
+  return DRONE_HZ * 2 ** (part.root / 12);
 }
 
 
@@ -165,29 +150,9 @@ function effortWhine(e: number, hz: readonly [number, number]): { level: number;
 }
 
 
-// ── Stab motif ───────────────────────────────────────────────────────────────────────────────
-/**
- * The active zone's motif: a kitchen-appliance chime, a little pentatonic "1-3-5-8" arpeggio on
- * STAB_MOTIF_STEP steps (scale degrees d, d+2, d+4, d+5) starting on the zone's own pitch class.
- * Its shape follows the region: the Time-Circuit chimes up, the Warp (3, 6) goes up and back round,
- * the Plex (0, 9) comes down.
- * `degree` is a scale degree for zoneSemitones; `at` is in beats from the trigger.
- */
-export function stabMotif(zone: number): { degree: number; at: number; vel: number }[] {
-  const d = zone % 5;
-  const up = [d, d + 2, d + 4, d + 5];
-  const shape =
-    zone === 3 || zone === 6
-      ? [d, d + 2, d + 4, d + 2]
-      : zone === 0 || zone === 9
-        ? [...up].reverse()
-        : up;
-  return shape.map((degree, i) => ({ degree, at: i * STAB_MOTIF_STEP, vel: i === shape.length - 1 ? 1 : 0.8 }));
-}
-
 /** Bass pitch: the world's root an octave above the drone, `semis` up from it. */
-export function bassHz(s: number, semis: number, zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4)): number {
-  return droneHz(wrap(s, LOOP_BEATS * 4) / 4, zone) * 2 * 2 ** (semis / 12);
+export function bassHz(part: ZoneEnv, semis: number): number {
+  return rootHz(part) * 2 * 2 ** (semis / 12);
 }
 
 /** How the world colours the non-diegetic rhythm track. */

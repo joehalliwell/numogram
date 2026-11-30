@@ -72,7 +72,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   `World` (`src/core/score.ts`) and ask it by zone. Each zone's part is one file,
   `src/score/zones/zN.ts`; only the entry points (`main.ts`, the exporter) import the parts
   (`score.test.ts`). A world's character is content: add it to its part, never as a
-  `zone === n` branch in a mechanism. The groove (`src/score/groove.ts`) is the score's rhythm layer:
+  `zone === n` branch in a mechanism. Pitch is content too: a part's `root` (the world's fundamental)
+  and `motif` (the zone's chime); by principle the motif sounds the root, but nothing enforces it.
+  The groove (`src/score/groove.ts`) is the score's rhythm layer:
   what the kit and bass play at each moment of a world. Mechanisms (`src/core`) and the score never
   import a renderer (`audio`, `gpu`); `layers.test.ts` enforces it.
 - **Steering:** a pick (`Itinerary`, keys/clicks) only sets the next dive target; the crisis then

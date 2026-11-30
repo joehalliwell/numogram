@@ -201,6 +201,16 @@ export interface GrooveProfile {
 
 /** A zone's environment: what the world entered through it is made of and sounds like. */
 export interface ZoneEnv {
+  /**
+   * The world's fundamental: semitones from the drone's pitch (`DRONE_SEMITONES`). The drone, the bass
+   * and the entry voices sound it; it retunes on the landing.
+   */
+  readonly root: number;
+  /**
+   * The zone's leitmotif, chimed in the lab when the zone is announced. By principle it sounds the
+   * root (the chime's pitch, `STAB_SEMITONES`, shares the drone's pitch class); nothing enforces it.
+   */
+  readonly motif: readonly MotifNote[];
   /** Its stage cant (radians): the orientation the world rests at, and the roll servo's horizontal. */
   readonly stage: number;
   /** The swarm's material (crossfaded across each dive, see regime.ts). */
@@ -220,6 +230,13 @@ export interface ZoneEnv {
   readonly blind?: readonly ("gates" | "rites" | "analysis")[];
   /** Its exits are straight: the dive out of it does not spin. */
   readonly straight?: boolean;
+}
+
+/** One note of a motif: semitones from the chime's pitch, onset in beats from the announcement, velocity in (0, 1]. */
+export interface MotifNote {
+  readonly semis: number;
+  readonly at: number;
+  readonly vel: number;
 }
 
 /** A sound that announces and inhabits the world entered through a given zone. */

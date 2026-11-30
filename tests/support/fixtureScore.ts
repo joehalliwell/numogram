@@ -31,6 +31,8 @@ export function fixtureScore(sketches: Readonly<Record<number, PartSketch>> = {}
   for (let z = 0; z < 10; z++) {
     const k = sketches[z] ?? {};
     parts.set(z, {
+      root: 0,
+      motif: [{ semis: 0, at: 0, vel: 1 }],
       stage: 0,
       acoustic: ACOUSTIC,
       ...k,

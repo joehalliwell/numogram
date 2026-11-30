@@ -6,6 +6,8 @@
 import type { ZoneEnv } from "../../core/types";
 
 export const z0: ZoneEnv = {
+  root: -5,
+  motif: [{ semis: 12, at: 0, vel: 0.8 }, { semis: 10, at: 0.25, vel: 0.8 }, { semis: 5, at: 0.5, vel: 0.8 }, { semis: 0, at: 0.75, vel: 1 }],
   stage: 1.15,
   regime: { whorl: 0.0, speed: 0.3, pull: 0.1, spread: 1.2, smear: 0.8, shot: 0.9, sprouts: 0.6, pump: 0.0, snow: 1, close: 2.0 },
   acoustic: { roomSeconds: 0.3, roomDamp: 0.95, roomMix: 0.02, echoBeats: 2.0, echoFeedback: 0.2, echoToneHz: 600, lowCutHz: 60, highCutHz: 9000, wobble: 0 },
