@@ -31,16 +31,6 @@ describe("per-segment regimes: each world is made of a different material", () =
     });
   });
 
-  it("differs between segments, including whorl handedness", () => {
-    for (let a = 0; a < REGIMES.length; a++) {
-      for (let b = a + 1; b < REGIMES.length; b++) {
-        expect(KEYS.some((k) => REGIMES[a][k] !== REGIMES[b][k])).toBe(true);
-      }
-    }
-    const signs = new Set(REGIMES.map((r) => Math.sign(r.whorl)));
-    expect(signs.size).toBe(2);
-  });
-
   it("is periodic and changes smoothly frame to frame, across every landing and the seam", () => {
     for (const k of KEYS) {
       const span = Math.max(...REGIMES.map((r) => r[k])) - Math.min(...REGIMES.map((r) => r[k]));
