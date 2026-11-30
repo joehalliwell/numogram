@@ -1,7 +1,7 @@
 /** Bloom scene: every zone sprouts copies of the whole, which bud copies of their own. */
 
 import { telemetryLost } from "./dropout";
-import { deathLevel } from "./death";
+import { type Exit, exitOf } from "./exit";
 import { defocusAt } from "./focus";
 import {
   Schedule,
@@ -1179,10 +1179,10 @@ export class BloomScene implements Scene {
     return this.score.part(this.worldZoneOfSeg(((seg % n) + n) % n)).stage;
   }
 
-  /** Whether segment `seg`'s exit is straight: the world dies to black, dives unseen without spin, then cuts. */
-  private straightExit(seg: number): boolean {
+  /** How segment `seg`'s world leaves (its part's exit). */
+  private exitOfSeg(seg: number): Exit {
     const n = SEG_BEATS.length;
-    return this.score.part(this.worldZoneOfSeg(((seg % n) + n) % n)).straight === true;
+    return exitOf(this.score.part(this.worldZoneOfSeg(((seg % n) + n) % n)));
   }
 
   /** Net view rotation across segment `seg`'s dive: stage cant change less the Droste child's cant. */
@@ -1226,7 +1226,7 @@ export class BloomScene implements Scene {
       const k = ROLL_SERVO_OMEGA * ROLL_SERVO_OMEGA * servo;
       const c = ROLL_FRICTION + (cServo - ROLL_FRICTION) * servo;
       // No kick on the dive into the first segment: the loop (like a cold boot) starts with the roll at rest;
-      // none either on a straight exit (the calm variant of that segment's dive)
+      // none either on an exit that does not spin (the calm variant of that segment's dive)
       const intoFirst = (d.seg + 1) % SEG_BEATS.length === 0;
       const tau =
         d.g > 0.0 && !intoFirst && d.seg !== calm
@@ -1287,8 +1287,8 @@ export class BloomScene implements Scene {
     const i0 = Math.floor(u) % N;
     const f = u - Math.floor(u);
     // The roll may wind whole turns over the loop: unwrap across the seam so it never jumps by 2 pi
-    // A straight exit's dive (and the coast after it) rides that segment's calm roll
-    const calm = this.calmAlign.find((tr, s) => tr.has(i0) && this.straightExit(s));
+    // A dive that does not spin (and the coast after it) rides that segment's calm roll
+    const calm = this.calmAlign.find((tr, s) => tr.has(i0) && !this.exitOfSeg(s).spins);
     const at = (i: number) => calm?.get(i) ?? this.alignTrack[i];
     const a0 = at(i0);
     const a1 = a0 + wrapPi(at((i0 + 1) % N) - a0);
@@ -2361,10 +2361,9 @@ export class BloomScene implements Scene {
       this.gainFlicker && !inBoot && g <= 0.0
         ? kickImpulse(globalBeats, t * LOOP_BEATS, worldW, regime.pump)
         : 0.0;
-    // A straight exit fades to black over DEATH_FADE_BEATS, then holds pure black for DEATH_DARK_BEATS
-    // (never less than the dive, which runs unseen in the black) up to the cut; overdrive capped at 1
+    // The exit's level into the cut (a drop dies to black and holds it through the dive); overdrive capped at 1
     const beatsToCut = (SEG_BOUNDS[seg + 1] - frac(t)) * LOOP_BEATS;
-    const death = this.straightExit(seg) ? deathLevel(beatsToCut) : 1;
+    const death = this.exitOfSeg(seg).level(beatsToCut);
     const climaxG = death < 1 ? death * Math.min(1, climaxGain(beatsToLaunch, u * SEG_BEATS[seg], g, allowBounce, this.seed + seg * 131, false, this.whiteFlash)) : climaxGain(
       beatsToLaunch,
       u * SEG_BEATS[seg],

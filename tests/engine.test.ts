@@ -126,11 +126,11 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     engine.dispose();
   }
 
-  it("a straight exit is silent machinery: no landing ker-chunk drags through its death", async () => {
+  it("a drop is silent machinery: no landing ker-chunk drags through its death", async () => {
     const landings: number[] = [];
-    await runVia4(fixtureScore({ 4: { straight: true } }), "triggerKerchunk", (step) => landings.push((step + KERCHUNK_DRAG_EIGHTHS) / 2));
+    await runVia4(fixtureScore({ 4: { exit: "drop" } }), "triggerKerchunk", (step) => landings.push((step + KERCHUNK_DRAG_EIGHTHS) / 2));
     expect(landings).toContain(landingBeat(1)); // an ordinary landing still drags its machinery
-    expect(landings).not.toContain(landingBeat(2)); // the cut out of the straight world does not
+    expect(landings).not.toContain(landingBeat(2)); // the cut out of the dropping world does not
   });
 
   it("smashes on a landing out of a snow world (its swell SMASH_SWELL_EIGHTHS early), and on no other", async () => {

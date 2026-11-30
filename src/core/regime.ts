@@ -2,6 +2,7 @@
 import { frac } from "./anim";
 
 import { LOOP_BEATS, REGIME_SETTLE_BEATS, SEG_BEATS, SEG_BOUNDS, DIVE_BEATS, SNOW_RELEASE_BEATS } from "../config";
+import { exitOf } from "./exit";
 import type { Score } from "./score";
 import { ROUTE } from "./droste";
 import type { Regime } from "./types";
@@ -44,11 +45,12 @@ export function regimeAt(t: number, score: Score, zoneOf: (seg: number) => numbe
   const start = SEG_BOUNDS[s] * LOOP_BEATS;
   const end = SEG_BOUNDS[s + 1] * LOOP_BEATS;
   const win = DIVE_BEATS + REGIME_SETTLE_BEATS;
-  const straight = (seg: number) => score.part(zoneOf((seg + n) % n)).straight === true;
+  const lingers = (seg: number) => exitOf(score.part(zoneOf((seg + n) % n))).snowLingers;
   // Snow keeps its own window: it holds through the dive and changes just after landing, so no light
-  // leaks in during a dive; out of a straight exit it is gone on the cut, so the next world lands lit
+  // leaks in during a dive; out of an exit where it does not linger (the drop) it is gone on the cut,
+  // so the next world lands lit
   const snow =
-    b - start < SNOW_RELEASE_BEATS && !straight(s - 1)
+    b - start < SNOW_RELEASE_BEATS && lingers(s - 1)
       ? R(s - 1).snow + (R(s).snow - R(s - 1).snow) * smooth((b - start) / SNOW_RELEASE_BEATS)
       : R(s).snow;
   let r = R(s);

@@ -5,11 +5,11 @@ import { BOOT_SECONDS, FPS, LOOP_FRAMES, SHOCK_SECONDS } from "../src/config";
 import type { Score } from "../src/core/score";
 import { fixtureScore, type PartSketch } from "./support/fixtureScore";
 
-/** A score pushing everything that brightens or cuts: heavy pump everywhere, snow on even zones, straight exits on odd. */
+/** A score pushing everything that brightens or cuts: heavy pump everywhere, snow on even zones, drops on odd. */
 function adversarial(): Score {
   const sketches: Record<number, PartSketch> = {};
   for (let z = 0; z < 10; z++) {
-    sketches[z] = z % 2 === 0 ? { regime: { pump: 3, snow: 1 } } : { regime: { pump: 3 }, straight: true };
+    sketches[z] = z % 2 === 0 ? { regime: { pump: 3, snow: 1 } } : { regime: { pump: 3 }, exit: "drop" };
   }
   return fixtureScore(sketches);
 }
@@ -41,7 +41,7 @@ describe("photosensitivity: with FLASH off nothing reaches the white rail, whate
     for (const flicker of [false, true]) expect(peakGain(fixtureScore(), flicker, false)).toBeLessThan(2.0);
   }, 30_000);
 
-  it("an adversarial score (heavy pump, snow, straight exits), steered through all of it", () => {
+  it("an adversarial score (heavy pump, snow, drops), steered through all of it", () => {
     expect(peakGain(adversarial(), true, true)).toBeLessThan(2.0);
   }, 30_000);
 });

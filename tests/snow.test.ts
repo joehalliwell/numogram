@@ -9,11 +9,11 @@ import exporter from "../src/export/exporter.ts?raw";
 import mainSrc from "../src/main.ts?raw";
 import { fixtureScore } from "./support/fixtureScore";
 
-// Zone 3 is a snow world; zone 6 a snow world with straight exits; zone 5 plain
+// Zone 3 is a snow world; zone 6 a snow world left by a drop; zone 5 plain
 const SNOW = 3;
-const STRAIGHT_SNOW = 6;
+const DROP_SNOW = 6;
 const PLAIN = 5;
-const SCORE = fixtureScore({ [SNOW]: { regime: { snow: 1 } }, [STRAIGHT_SNOW]: { regime: { snow: 1 }, straight: true } });
+const SCORE = fixtureScore({ [SNOW]: { regime: { snow: 1 } }, [DROP_SNOW]: { regime: { snow: 1 }, exit: "drop" } });
 
 /** World 1 (segment 1) steered into the snow world; it leaves unsteered. */
 function viaSnow(flash = false) {
@@ -49,8 +49,8 @@ describe("a snow world darkens into its crisis", () => {
 describe("snow and the cut", () => {
   const beatT = (b: number) => b / LOOP_BEATS;
   const land = SEG_BOUNDS[2] * LOOP_BEATS;
-  it("out of a straight snow world: held to the cut, gone on the cut itself", () => {
-    const zoneOf = (s: number) => (s === 1 ? STRAIGHT_SNOW : PLAIN);
+  it("out of a snow world by a drop: held to the cut, gone on the cut itself", () => {
+    const zoneOf = (s: number) => (s === 1 ? DROP_SNOW : PLAIN);
     for (const b of [land - 2, land - 0.5, land - 0.01]) expect(regimeAt(beatT(b), SCORE, zoneOf).snow).toBe(1);
     expect(regimeAt(beatT(land), SCORE, zoneOf).snow).toBe(0);
   });

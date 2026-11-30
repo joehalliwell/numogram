@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 import { Itinerary } from "../src/core/itinerary";
 import { DEATH_DARK_BEATS, DEATH_FADE_BEATS, DIVE_BEATS, LOOP_BEATS, LOOP_FRAMES, SEG_BOUNDS, SEG_BEATS, SEG_HOLDS } from "../src/config";
 import { BloomScene, wrapPi } from "../src/core/bloom";
+import { EXITS, exitOf } from "../src/core/exit";
 import { fixtureScore } from "./support/fixtureScore";
 
-// Zone 4's exits are straight; every other world is plain
-const STRAIGHT = 4;
-const SCORE = fixtureScore({ [STRAIGHT]: { straight: true } });
+// Zone 4's world leaves by a drop; every other world by the dive
+const DROP = 4;
+const SCORE = fixtureScore({ [DROP]: { exit: "drop" } });
 
-/** World 1 steered into a zone (the straight-exit one by default); it leaves unsteered in segment 1's dive. */
-function viaConfined(zone = STRAIGHT) {
+/** World 1 steered into a zone (the drop one by default); it leaves unsteered in segment 1's dive. */
+function viaConfined(zone = DROP) {
   const scene = new BloomScene(SCORE, 0);
   const it = new Itinerary();
   it.pick(0, zone, 10);
@@ -23,7 +24,7 @@ function viaConfined(zone = STRAIGHT) {
 }
 const launch = (s: number) => SEG_BOUNDS[s] + (SEG_HOLDS[s] * SEG_BEATS[s]) / LOOP_BEATS;
 
-describe("a straight exit: the world dies, dives unseen in the black without spin, then cuts", () => {
+describe("the drop: the world dies, dives unseen in the black without spin, then cuts", () => {
   it("dives like any exit (the swarm goes through the singularity), black through the whole dive", () => {
     const scene = viaConfined();
     const frames = [];
@@ -83,5 +84,16 @@ describe("a straight exit: the world dies, dives unseen in the black without spi
       const step = Math.abs(wrapPi(scene.rollState(t + 1 / LOOP_FRAMES).angle - scene.rollState(t).angle));
       expect(step).toBeLessThan(0.05);
     }
+  });
+});
+
+describe("exits: a world leaves by the exit its part declares, the dive by default", () => {
+  it("gives a part with no exit the dive, and a part that names one that exit", () => {
+    expect(exitOf(SCORE.part(5))).toBe(EXITS.dive);
+    expect(exitOf(SCORE.part(DROP))).toBe(EXITS.drop);
+  });
+
+  it("the dive keeps the world alive to the cut", () => {
+    for (let b = 0; b < 40; b += 0.25) expect(EXITS.dive.level(b)).toBe(1);
   });
 });
