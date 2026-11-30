@@ -19,7 +19,7 @@ interface Nodes {
 const BUZZ_HITS = 5;
 
 /**
- * The buzz gate on loop sixteenth `s`: 1 on a burst, 0 between (the swarm stays faintly there), or
+ * The buzz gate at this moment: 1 on a burst, 0 between (the swarm stays faintly there), or
  * null outside a buzz world.
  */
 export function buzzGate(c: WorldClock, w: World): number | null {

@@ -1,6 +1,7 @@
 /**
- * Four-on-the-floor kick, offbeat open hat and a ducked sawtooth drone, phase-locked to the visual
- * loop. What plays when lives in `pattern.ts`; this file only voices it.
+ * The audio engine, phase-locked to the visual loop: the buses and FX chains, the rhythm track (kick,
+ * hats, snare, bass, drone), the machinery and the lab, and the lifecycle of the zone voices
+ * (`voices/`). What the rhythm track plays when lives in `pattern.ts`.
  */
 
 import {
