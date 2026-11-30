@@ -17,7 +17,6 @@ import {
   stabMotif,
   zoneSemitones,
   entryVoice,
-  arpNote,
   closedHatAt,
   dubChordAt,
   hatAt,
@@ -39,6 +38,7 @@ import { ROUTE } from "../src/core/droste";
 import { loopClock as C } from "../src/core/clock";
 import { reeseLevel } from "../src/audio/voices/reese";
 import { whale } from "../src/audio/voices/whale";
+import { arpNote } from "../src/audio/voices/arp";
 import {
   BPM,
   LOOP_BEATS,

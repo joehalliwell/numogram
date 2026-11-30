@@ -34,7 +34,6 @@ import {
   MOTOR_STEREO,
   MOTOR_FILTER_HZ,
   MOTOR_FILTER_Q,
-  BUZZ_FLOOR,
   REESE_BASS_DUCK,
   REESE_DUCK_RELEASE,
   CHH_DECAY_RANGE,
@@ -46,12 +45,6 @@ import {
   CHORD_LEVEL,
   MICRO_ECHO_SEND,
   MICRO_LEVEL,
-  BUZZ_LEVEL,
-  BUZZ_OCTAVES,
-  BUZZ_Q,
-  BUZZ_SWIRL_CYCLES,
-  BUZZ_SWIRL_HZ,
-  BUZZ_WING_HZ,
   WOBBLE_CYCLES,
   WOBBLE_DEPTH,
   SNARE_BODY,
@@ -64,12 +57,6 @@ import {
   SNARE_SNAP_DELAYS,
   SNARE_WIRE_BP_HZ,
   SNARE_WIRE_BP_Q,
-  ARP_CUTOFF_HZ,
-  ARP_ENV_OCTAVES,
-  ARP_RESONANCE,
-  ARP_DECAY,
-  ARP_LEVEL,
-  ARP_OCTAVES,
   BIG_VERB_DAMP,
   BIG_VERB_LOW_CUT_HZ,
   BIG_VERB_MIX,
@@ -114,7 +101,9 @@ import { type Score, type World, worldOf } from "../core/score";
 import { type WorldClock, loopClock } from "../core/clock";
 import { type Hits, type Kit, type Live, type Moment, type Sustained, type VoiceName, makeDriveCurve } from "./voice";
 import { reese, type ReeseNodes } from "./voices/reese";
+import { arp } from "./voices/arp";
 import { breath } from "./voices/breath";
+import { buzz } from "./voices/buzz";
 import { core, strike } from "./voices/core";
 import { bubble, hum, sonar } from "./voices/deep";
 import { eye, tch } from "./voices/eye";
@@ -128,7 +117,7 @@ export interface Voices {
   readonly hits: readonly Hits<unknown>[];
 }
 
-export const VOICES: Voices = { sustained: [sweep, reese, breath, hum, eye, core, voidVoice].map((v) => v as Sustained<never>), hits: [whale, sonar, bubble, tch, strike] };
+export const VOICES: Voices = { sustained: [sweep, reese, breath, hum, eye, core, voidVoice, buzz].map((v) => v as Sustained<never>), hits: [whale, sonar, bubble, tch, strike, arp] };
 import {
   DRONE_HZ,
   droneDrive,
@@ -146,9 +135,6 @@ import {
   segmentOf,
   bassEnvelope,
   reeseDuckAt,
-  arpNote,
-  phraseProgress,
-  buzzGate,
   closedHatAt,
   dubChordAt,
   kickAt,
@@ -251,7 +237,6 @@ export class TechnoEngine {
   private smashCurve: Float32Array<ArrayBuffer> | null = null;
   private smashBlastCurve: Float32Array<ArrayBuffer> | null = null;
   // Zone voices: built when their world starts, stopped and dropped on the landing out of it
-  private buzz: { oscs: OscillatorNode[]; gate: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private noiseLoops = new Map<number, AudioBuffer>();
   private readonly curves = new Map<number, Float32Array<ArrayBuffer>>();
   /** The live held voices (by voice) and the plumbing they build with. */
@@ -660,7 +645,6 @@ export class TechnoEngine {
       const beat = v.grid === "eighth" ? loopSec / BEAT_SECONDS : Math.floor(loopSec / (EIGHTH_SECONDS / 2)) / 4;
       this.tend(v, this.moment(now, beat), true);
     }
-    this.gateBuzz(now, Math.floor(loopSec / (EIGHTH_SECONDS / 2)), true);
     for (const [v, n] of this.held) {
       const duck = v.duck?.(n);
       duck?.gain.cancelScheduledValues(now);
@@ -857,9 +841,6 @@ export class TechnoEngine {
         if (mp) this.triggerMicroPerc(t16, s, mp.kind, mp.semis, mp.vel, mp.pan, mp.echoThrow);
         const chord = dubChordAt(played, s, this.c(s / 4), this.w(s / 4));
         if (chord) this.triggerDubChord(t16, s, chord.vel, chord.semis);
-        const arp = arpNote(this.c(s / 4), this.w(s / 4));
-        if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
-        this.gateBuzz(t16, s, ev.land && j === 0);
       }
       this.nextStepTime += EIGHTH_SECONDS;
       this.stepIdx = (this.stepIdx + 1) % totalEighths;
@@ -893,11 +874,6 @@ export class TechnoEngine {
       duck.gain.setValueAtTime(1 - DUCK_DEPTH, time);
       duck.gain.setTargetAtTime(1, time, DUCK_RELEASE);
     }
-  }
-
-  /** Build a zone voice if its world wants it now (null otherwise): `x ??= this.summon(want, build)`. */
-  private summon<T>(want: boolean, build: () => T): T | null {
-    return want && this.ctx && this.space ? build() : null;
   }
 
   /** Stop a zone voice's sources just after `time` (its world is over) and drop it. */
@@ -1144,101 +1120,6 @@ export class TechnoEngine {
     sum.connect(lp);
     lp.connect(env);
     this.route(env, "chord");
-  }
-
-  /**
-   * The buzz: a detuned square cluster two octaves up, wing-beat tremolo, through a resonant band-pass
-   * swirling in whole cycles per loop; gated per sixteenth (bursts over a faint swarm), 0 elsewhere.
-   */
-  private buildBuzz(ctx: AudioContext): NonNullable<TechnoEngine["buzz"]> {
-    const gate = ctx.createGain();
-    gate.gain.value = 0;
-    const wings = ctx.createGain();
-    wings.gain.value = 0.55;
-    const wing = ctx.createOscillator();
-    wing.type = "triangle";
-    wing.frequency.value = BUZZ_WING_HZ;
-    const wingDepth = ctx.createGain();
-    wingDepth.gain.value = 0.45;
-    wing.connect(wingDepth);
-    wingDepth.connect(wings.gain);
-    wing.start();
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.Q.value = BUZZ_Q;
-    const [lo, hi] = BUZZ_SWIRL_HZ;
-    bp.frequency.value = Math.sqrt(lo * hi);
-    const swirl = ctx.createOscillator();
-    swirl.frequency.value = BUZZ_SWIRL_CYCLES / LOOP_SECONDS;
-    const swirlDepth = ctx.createGain();
-    swirlDepth.gain.value = (hi - lo) / 2;
-    swirl.connect(swirlDepth);
-    swirlDepth.connect(bp.frequency);
-    swirl.start();
-    const oscs = [-18, -6, 7, 19].map((cents) => {
-      const o = ctx.createOscillator();
-      o.type = "square";
-      o.detune.value = cents;
-      o.frequency.value = DRONE_HZ * 4;
-      const g = ctx.createGain();
-      g.gain.value = 0.25;
-      o.connect(g);
-      g.connect(wings);
-      o.start();
-      return o;
-    });
-    wings.connect(bp);
-    bp.connect(gate);
-    this.route(gate, "buzz");
-    return { oscs, gate, sources: [...oscs, wing, swirl] };
-  }
-
-  /** Gate the buzz for sixteenth `s` at `time`; retune on the world's first sixteenth. */
-  private gateBuzz(time: number, s: number, land: boolean): void {
-    const g = buzzGate(this.c(s / 4), this.w(s / 4));
-    const fresh = !this.buzz && g !== null;
-    if (!(this.buzz ??= this.summon(g !== null, () => this.buildBuzz(this.ctx!)))) return;
-    const level = g === null ? 0 : BUZZ_LEVEL * (BUZZ_FLOOR + (1 - BUZZ_FLOOR) * g);
-    const p = this.buzz.gate.gain;
-    p.setTargetAtTime(level, time, 0.004);
-    if (land || fresh) {
-      const hz = droneHz(s / 4, this.stepZone) * 2 ** BUZZ_OCTAVES;
-      for (const o of this.buzz.oscs) o.frequency.setValueAtTime(hz, time);
-    }
-    if (g === null && land) this.buzz = this.dismiss(this.buzz, time);
-  }
-
-  /**
-   * Electro arp pluck: square + detuned saw through a resonant low-pass that snaps open on each
-   * note (the squelch) and whose floor opens slowly across the phrase; short staccato decay.
-   */
-  private triggerArp(time: number, s: number, semis: number, vel: number): void {
-    if (!this.ctx || !this.space) return;
-    const ctx = this.ctx;
-    const beat = s / 4;
-    const hz = droneHz(beat, this.stepZone) * 2 ** (ARP_OCTAVES + semis / 12);
-    const [c0, c1] = ARP_CUTOFF_HZ;
-    const floor = c0 * (c1 / c0) ** phraseProgress(this.c(beat));
-    const lp = ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.Q.value = ARP_RESONANCE;
-    lp.frequency.setValueAtTime(Math.min(16000, floor * 2 ** (ARP_ENV_OCTAVES * vel)), time);
-    lp.frequency.exponentialRampToValueAtTime(floor, time + ARP_DECAY * 0.6);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(ARP_LEVEL * vel, time + 0.002);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + ARP_DECAY);
-    for (const [type, cents] of [["square", 0], ["sawtooth", 8]] as const) {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.frequency.value = hz;
-      o.detune.value = cents;
-      o.connect(lp);
-      o.start(time);
-      o.stop(time + ARP_DECAY + 0.02);
-    }
-    lp.connect(env);
-    this.route(env, "arp");
   }
 
   /**
@@ -1908,7 +1789,6 @@ export class TechnoEngine {
     this.openHatEnv = null;
     this.held.clear();
     this.kit = null;
-    this.buzz = null;
     this.ctx?.close().catch(() => {});
     this.ctx = null;
   }
