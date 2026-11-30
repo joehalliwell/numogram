@@ -33,6 +33,10 @@ import {
   metronomeAt,
   microPercAt,
   snareAt,
+  HAT_ENTRY_BARS,
+  SNARE_ENTRY_BARS,
+  CHH_ENTRY_BARS,
+  MICRO_ENTRY_BARS,
 } from "../src/score/groove";
 import { ROUTE } from "../src/core/droste";
 import { loopClock as C } from "../src/core/clock";
@@ -45,11 +49,7 @@ import {
   DIVE_BEATS,
   SEG_BEATS,
   LOOP_FRAMES,
-  CHH_ENTRY_BARS,
-  HAT_ENTRY_BARS,
-  MICRO_ENTRY_BARS,
   TECHNO_SWARM_CUTOFF_HZ,
-  SNARE_ENTRY_BARS,
 } from "../src/config";
 
 const segStarts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);

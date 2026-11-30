@@ -238,12 +238,6 @@ export const KICK_PUMP_DIP = 0.1; // trough visual gain dip between kicks at ful
 export const KICK_PUMP_DECAY = 0.12; // exponential decay time constant of each visual kick pulse (s)
 export const KICK_SWARM_CELLS = 0.85; // peak swarm velocity impulse on a kick hit at full LFO depth (cells/frame at reference height)
 
-// ── Audio percussion entries (enter after a run of bars of music, whatever the scene) ──────────
-export const CHH_ENTRY_BARS = 4; // bars of music played before the sparse skittering closed hat enters
-export const MICRO_ENTRY_BARS = 4; // bars of music played before polymetric micro-percussion enters
-export const HAT_ENTRY_BARS = 8; // bars of music played (since audio started) before the open hat comes in
-export const SNARE_ENTRY_BARS = 16; // bars of music played (since audio started) before the snare comes in
-
 // ── Beefy snare (two-mode shell + mid/hi wire + micro-flam snap through soft saturation) ───────
 export const SNARE_LEVEL = 0.56; // snare peak gain (shell + wire + snap)
 export const SNARE_DECAY = 0.16; // wire tail decay (s): longer = thicker
@@ -260,9 +254,7 @@ export const SNARE_DRIVE = 2.8; // soft-clip saturation drive on the summed snar
 export const CHH_LEVEL = 0.16; // closed hi-hat peak gain
 export const CHH_DECAY_RANGE = [0.02, 0.052] as const; // closed hat decay at softest and hardest velocity (s)
 export const CHH_HP_HZ = 7600; // high-pass cutoff on the closed hat (Hz)
-export const CHH_PAN_SPREAD = 0.35; // deterministic stereo pan drift half-width
 export const CHH_SWING_SECONDS = 0.009; // micro-push on off-sixteenths (s)
-export const CHH_RATCHET_RATE = 0.24; // chance an active closed hat fires a quiet 32nd-note skitter ghost
 
 // ── Restrained polymetric micro-percussion (odd-cycle FM rim / clave / woody tom) ─────────────
 export const MICRO_LEVEL = 0.11; // micro-percussion peak gain (sits beneath the groove)
