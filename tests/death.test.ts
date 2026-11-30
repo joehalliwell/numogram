@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deathLevel } from "../src/core/death";
+import { deathLevel } from "../src/core/exit";
 import {
   DEATH_DARK_BEATS,
   DEATH_FADE_BEATS,
@@ -8,7 +8,7 @@ import {
 
 const dark = Math.max(DEATH_DARK_BEATS, DIVE_BEATS);
 
-describe("deathLevel: a straight exit's fade", () => {
+describe("deathLevel: the drop's fade", () => {
   it("is 1 before the fade, 0 through the black (never shorter than the dive), monotone between", () => {
     expect(deathLevel(dark + DEATH_FADE_BEATS + 0.01)).toBe(1);
     for (let b = 0; b < dark; b += 0.1) expect(deathLevel(b)).toBe(0);

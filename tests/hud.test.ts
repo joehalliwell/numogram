@@ -7,10 +7,10 @@ import { trackerGeometry } from "../src/overlay/tracker";
 import { ACCENT, LOOP_FRAMES } from "../src/config";
 import { fixtureScore, type PartSketch } from "./support/fixtureScore";
 
-/** Worlds that take away all they can from the analysis: blind to everything, snowed in or cut straight. */
+/** Worlds that take away all they can from the analysis: blind to everything, snowed in or dropped. */
 const sketches: Record<number, PartSketch> = {};
 for (let z = 0; z < 10; z++) {
-  sketches[z] = { blind: ["gates", "rites", "analysis"], ...(z % 2 === 0 ? { regime: { snow: 1 } } : { straight: true }) };
+  sketches[z] = { blind: ["gates", "rites", "analysis"], ...(z % 2 === 0 ? { regime: { snow: 1 } } : { exit: "drop" }) };
 }
 
 const FRAMES = LOOP_FRAMES;

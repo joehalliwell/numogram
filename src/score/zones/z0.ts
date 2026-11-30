@@ -15,5 +15,5 @@ export const z0: ZoneEnv = {
   groove: { drone: "floor", kick: "none", bass: "mute", chh: false, snare: false, micro: null, chord: false, metronome: true },
   voice: "void",
   blind: ["gates", "rites", "analysis"], // loss of signal: the analysis reads nothing but the way out
-  straight: true, // its one way out (its only link) is a straight drop: no spin
+  exit: "drop", // its one way out (its only link) is a straight drop: it dies, no spin, no machinery
 };

@@ -1,3 +1,5 @@
+import type { ExitName } from "./exit";
+
 export type Vec2 = [number, number];
 export type RGB = [number, number, number];
 
@@ -228,8 +230,8 @@ export interface ZoneEnv {
    * but its own current and its own reticle (not even the next zone's active reticle).
    */
   readonly blind?: readonly ("gates" | "rites" | "analysis")[];
-  /** Its exits are straight: the dive out of it does not spin. */
-  readonly straight?: boolean;
+  /** The transition scene its world leaves by (`EXITS` in exit.ts); the dive if absent. */
+  readonly exit?: ExitName;
 }
 
 /** One note of a motif: semitones from the chime's pitch, onset in beats from the announcement, velocity in (0, 1]. */

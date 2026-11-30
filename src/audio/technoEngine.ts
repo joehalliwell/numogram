@@ -95,6 +95,7 @@ import {
 import { hnoise } from "../core/anim";
 import type { Itinerary } from "../core/itinerary";
 import type { Acoustic } from "../core/types";
+import { exitOf } from "../core/exit";
 import { ZONES } from "../core/model";
 import { type Score, type World, worldOf } from "../core/score";
 import { type WorldClock, loopClock } from "../core/clock";
@@ -806,9 +807,9 @@ export class TechnoEngine {
         const snow = this.w(this.stepIdx / 2).part.regime.snow;
         if (snow > 0) this.triggerSmash(this.nextStepTime, this.nextStepTime + SMASH_SWELL_EIGHTHS * EIGHTH_SECONDS, snow);
       }
-      // The ker-chunk starts dragging KERCHUNK_DRAG_EIGHTHS before a landing and seats on it; a straight
-      // exit (a cut out of a dying world) has no machinery: it dies in silence
-      if (stepEvent(this.stepIdx + KERCHUNK_DRAG_EIGHTHS).land && !this.score.part(leaving).straight) {
+      // The ker-chunk starts dragging KERCHUNK_DRAG_EIGHTHS before a landing and seats on it, unless the
+      // leaving world's exit has no machinery (a drop dies in silence)
+      if (stepEvent(this.stepIdx + KERCHUNK_DRAG_EIGHTHS).land && exitOf(this.score.part(leaving)).machinery) {
         this.triggerKerchunk(this.nextStepTime, this.nextStepTime + KERCHUNK_DRAG_EIGHTHS * EIGHTH_SECONDS);
       }
       const m8 = this.moment(this.nextStepTime, this.stepIdx / 2);

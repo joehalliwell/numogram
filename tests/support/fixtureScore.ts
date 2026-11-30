@@ -54,14 +54,14 @@ const MICRO = [null, { cycle: 5, kind: "rim" }, { cycle: 7, kind: "tom" }, { cyc
 
 /**
  * A score that uses every option somewhere: each zone a different entry voice, and the groove,
- * snow, straight exits, blindness and a separate rhythm-track acoustic spread across the zones.
+ * snow, drop exits, blindness and a separate rhythm-track acoustic spread across the zones.
  */
 export function everythingScore(): Score {
   const sketches: Record<number, PartSketch> = {};
   for (let z = 0; z < 10; z++) {
     sketches[z] = {
       voice: VOICES[z],
-      straight: z % 5 === 2,
+      exit: z % 5 === 2 ? "drop" : undefined,
       blind: z === 0 ? ["analysis"] : z === 5 ? ["gates", "rites"] : undefined,
       techno: z % 3 === 0 ? { ...ACOUSTIC, roomSeconds: 3, echoFeedback: 0.6, wobble: 0.5 } : undefined,
       regime: { snow: z % 4 === 1 ? 1 : 0, pump: 1 + (z % 3) },

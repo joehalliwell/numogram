@@ -79,6 +79,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   The groove (`src/score/groove.ts`) is the score's rhythm layer:
   what the kit and bass play at each moment of a world. Mechanisms (`src/core`) and the score never
   import a renderer (`audio`, `gpu`); `layers.test.ts` enforces it.
+- **Exits:** a world leaves by its part's `exit` (`src/core/exit.ts`): the dive by default (the
+  engine's own), or a transition scene such as the drop (zone 0). Mechanisms ask the leaving world's
+  `Exit` (level into the cut, spin, machinery, snow); a new transition is a new `EXITS` entry.
 - **Steering:** a pick (`Itinerary`, keys/clicks) only sets the next dive target; the crisis then
   grows there and the swarm, camera and reticle follow as usual. Offline tables, export and tests
   follow the lore's `ROUTE`; only live frames read the itinerary.

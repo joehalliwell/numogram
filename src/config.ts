@@ -110,7 +110,7 @@ export const SNOW_GROUND = 0.21; // black snow: grey level of the ground particl
 export const SNOW_INK = 3.5; // black snow: absorption per unit density; higher = darker flakes
 export const SNOW_RELEASE_BEATS = 0.25; // entering a snow world, the snow comes in this fast after landing (beats)
 export const SNOW_CRISIS_DARK = 0.85; // fraction of the snow ground lost at full crisis: higher = darker coil
-// ── Death: a straight exit (no dive) fades to black, holds it, then cuts to the next world ──────
+// ── Death: the drop exit fades to black, holds it through the unseen dive, then cuts (exit.ts) ─
 export const DEATH_FADE_BEATS = 4; // how long the world takes to fade to black (beats)...
 export const DEATH_DARK_BEATS = 8; // ...then how long it stays pure black before the cut (beats): longer = more lost
 
