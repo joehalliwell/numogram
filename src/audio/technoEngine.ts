@@ -132,21 +132,23 @@ import {
   worldZone,
   zoneSemitones,
   bassHz,
-  bassNote,
   segmentOf,
   bassEnvelope,
   reeseDuckAt,
-  closedHatAt,
-  dubChordAt,
-  kickAt,
-  microPercAt,
   servoWhine,
   panWhine,
-  hatAt,
-  snareAt,
-  metronomeAt,
   stabMotif,
 } from "./pattern";
+import {
+  bassNote,
+  closedHatAt,
+  dubChordAt,
+  hatAt,
+  kickAt,
+  metronomeAt,
+  microPercAt,
+  snareAt,
+} from "../score/groove";
 
 
 /** A servo motor voice. */
@@ -196,7 +198,7 @@ interface Space {
 
 /** Every distinct acoustic, world and score (its index seeds its room's impulse response). */
 
-export { stepKind, type StepKind } from "./pattern";
+export { stepKind, type StepKind } from "../score/groove";
 
 export const BEAT_SECONDS = 60 / BPM;
 export const EIGHTH_SECONDS = BEAT_SECONDS / 2;

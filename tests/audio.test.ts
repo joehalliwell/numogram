@@ -17,18 +17,10 @@ import {
   droneHz,
   droneMode,
   bassHz,
-  bassNote,
   stabMotif,
   zoneSemitones,
-  closedHatAt,
-  dubChordAt,
-  hatAt,
-  kickAt,
   reeseDuckAt,
   bassEnvelope,
-  metronomeAt,
-  microPercAt,
-  snareAt,
   duckGain,
   impulseResponse,
   musicBusSwarm,
@@ -36,6 +28,16 @@ import {
   worldAcoustic,
   worldZone,
 } from "../src/audio/pattern";
+import {
+  bassNote,
+  closedHatAt,
+  dubChordAt,
+  hatAt,
+  kickAt,
+  metronomeAt,
+  microPercAt,
+  snareAt,
+} from "../src/score/groove";
 import { ROUTE } from "../src/core/droste";
 import { loopClock as C } from "../src/core/clock";
 import {
