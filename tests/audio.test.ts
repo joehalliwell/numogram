@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { W, loreW } from "./support/world";
+import { fixtureScore } from "./support/fixtureScore";
+import { worldOf } from "../src/core/score";
 import { SCORE } from "../src/score";
 import {
   BEAT_SECONDS,
@@ -207,6 +209,18 @@ describe("bass voice contract", () => {
       expect(notes[s]!.vel).toBeLessThanOrEqual(1);
       expect(bassHz(s, notes[s]!.semis)).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("bass modes (groove.bass)", () => {
+  const score = fixtureScore({ 1: { groove: { bass: "dark" } }, 2: { groove: { bass: "mute" } } });
+  it("dark plays full's notes; mute silences the bass", () => {
+    const [full, dark, mute] = [0, 1, 2].map((z) => worldOf(score, z));
+    for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
+      expect(bassNote(s, dark)).toEqual(bassNote(s, full));
+      expect(bassNote(s, mute)).toBeNull();
+    }
+    expect(Array.from({ length: LOOP_SIXTEENTHS }, (_, s) => bassNote(s, full)).some((n) => n !== null)).toBe(true); // not vacuous
   });
 });
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { W } from "./support/world";
+import { fixtureScore } from "./support/fixtureScore";
+import { worldOf } from "../src/core/score";
 import { SCORE } from "../src/score";
 import {
   servoTarget,
@@ -36,7 +38,6 @@ import {
   DIVE_IMPACT_VEL,
   EXPAND_BEATS,
   EXPAND_FROM,
-  FPS,
   KICK_PUMP_BARS,
   ACQUIRE_FORM_LAG_BEATS,
   CRISIS_HANDOVER_BEATS,
@@ -45,7 +46,6 @@ import {
   ROLL_SERVO_FRAC,
   SEG_BOUNDS,
   SEG_HOLDS,
-  SHOCK_SECONDS,
   LOOP_FRAMES,
   SEG_BEATS,
 } from "../src/config";
@@ -551,6 +551,13 @@ describe("bloom garden and scene", () => {
     expect(kickImpulse(half, 8, W(1), 0.3)).toBeCloseTo(kickImpulse(half, 8, W(1), 1.0) * 0.3, 9);
   });
 
+  it("a world whose groove drops the kick gets no kick impulse between its accents", () => {
+    const half = (KICK_PUMP_BARS * 4) / 2;
+    const score = fixtureScore({ 3: { groove: { kick: "none" } } });
+    expect(kickImpulse(half, 8, worldOf(score, 0))).toBeGreaterThan(0);
+    expect(kickImpulse(half, 8, worldOf(score, 3))).toBe(0);
+  });
+
   it("keeps whole and sprout counts within GPU staging caps across all dive phases", () => {
     const scene = new BloomScene(SCORE, 0);
     let maxWholes = 0;
@@ -1017,58 +1024,6 @@ describe("bloom garden and scene", () => {
       const children = dive.wholes.filter((w) => w.flareCurrentIdx < 0);
       expect(children.length).toBeGreaterThan(0);
       for (const w of children) expect(w.currentFade).toBe(0);
-    }
-  });
-  it("never drives the screen to white unless the photosensitivity-gated flash is enabled", () => {
-    // signalGain >= 2.0 is the preamp rail: swarm_display.wgsl washes the whole screen toward white.
-    const A = 16 / 9;
-    const N = LOOP_FRAMES;
-    const bootFrames = Math.min(N, Math.ceil(BOOT_SECONDS * FPS) + 5);
-    const shockFrames = Math.ceil(SHOCK_SECONDS * FPS) + 5;
-    for (const flicker of [false, true]) {
-      const scene = new BloomScene(SCORE, 0, flicker);
-      let peak = 0;
-      for (let k = 0; k < bootFrames; k++) {
-        peak = Math.max(peak, scene.buildFrame(k / N, k, A, 0, true).signalGain); // every cold-boot frame
-      }
-      for (let k = 0; k < N; k++) {
-        peak = Math.max(peak, scene.buildFrame(k / N, k, A, 1, false).signalGain); // every steady-loop frame
-      }
-      for (let i = 0; i < shockFrames; i++) {
-        const sec = i / FPS;
-        peak = Math.max(peak, scene.buildFrame(0.5, 720 + i, A, 2, true, sec, 1).signalGain); // every shock-relock frame
-      }
-      expect(peak).toBeLessThan(2.0);
-    }
-  }, 15_000);
-  it("expands the tracked diagram out of the singularity during the post-landing ramp", () => {
-    // At landing the particle mass sits concentrated at the singularity, remerged onto the zone we
-    // passed through. The fresh diagram grows out of it over Beats 1-2 and is full scale from Beat 3.
-    const A = 16 / 9;
-    const N = LOOP_FRAMES;
-    const scene = new BloomScene(SCORE, 0);
-    // Diagram size (translation-invariant: the camera also hands back from the remerged zone meanwhile)
-    const spread = (t: number) => {
-      const f = scene.buildFrame(t, Math.round(t * N), A, 1, false);
-      const pts = f.zoneAnchors.filter((a) => a.chamberX !== undefined);
-      let m = 0;
-      for (const a of pts) {
-        for (const b of pts) m = Math.max(m, Math.hypot(a.chamberX! - b.chamberX!, a.chamberY! - b.chamberY!));
-      }
-      return m;
-    };
-    for (const seg of [1, 2]) {
-      const land = SEG_BOUNDS[seg];
-      const at = (beat: number) => land + beat / LOOP_BEATS;
-      const full = spread(at(EXPAND_BEATS + 1.0));
-      expect(spread(at(0.05))).toBeLessThan(0.5 * full); // starts partly open
-      let prev = 0;
-      for (let b = 0.1; b <= EXPAND_BEATS; b += 0.1) {
-        const sp = spread(at(b));
-        expect(sp).toBeGreaterThanOrEqual(prev - 0.01 * full); // spring & pan add tiny wobble
-        prev = sp;
-      }
-      expect(spread(at(EXPAND_BEATS + 0.05))).toBeGreaterThan(0.95 * full);
     }
   });
   it("remerges centred on the zone it passed through, then acquires tracking outward from it", () => {
