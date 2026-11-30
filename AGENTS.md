@@ -80,8 +80,8 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   its stage cant (`stage`); the roll servo treats that cant as the world's horizontal
   (`alignTarget` is 0). The segment slot keeps only `beats` and `insight`.
 - **Audio buses (`VOICE_BUS`):** the zone's own (diegetic) voices go through the world's FX chain;
-  the non-diegetic score (drone, kick, hat, snare, bass) goes through its own chain, coloured per
-  zone by `ZoneEnv.score` (the world's acoustic by default), never the world's chain itself;
+  the non-diegetic techno (drone, kick, hat, snare, bass) goes through its own chain, coloured per
+  zone by `ZoneEnv.techno` (the world's acoustic by default), never the world's chain itself;
   machinery is dry plus the low-passed machinery reverb. The lab (the zone motif,
   the servo motors, and the metronome where a world's groove asks for it) is outside the worlds:
   straight to the master gain, no FX at all.

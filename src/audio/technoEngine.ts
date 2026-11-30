@@ -25,9 +25,9 @@ import {
   BASS_SUB,
   STAB_DECAY,
   ECHO_SENDS,
-  SCORE_ECHO_SENDS,
-  SCORE_ROOM_SENDS,
-  SCORE_SWARM_TAU,
+  TECHNO_ECHO_SENDS,
+  TECHNO_ROOM_SENDS,
+  TECHNO_SWARM_TAU,
   VOICE_BUS,
   BIG_VERB_HIGH_CUT_HZ,
   WHINE_LEVEL,
@@ -125,10 +125,10 @@ import {
   droneHz,
   droneMode,
   impulseResponse,
-  musicBusSwarm,
+  technoBusSwarm,
   stepEvent,
   worldAcoustic,
-  scoreAcoustic,
+  technoAcoustic,
   worldZone,
   zoneSemitones,
   bassHz,
@@ -188,15 +188,15 @@ interface Space {
   /** The point immediately after the world chain (where the smash's swell injects dry). */
   worldPost: AudioNode;
   /** The non-diegetic rhythm track: its own chain, coloured per zone. */
-  score: Chain;
-  /** Low-pass filter and gain on the music (score) bus driven by visual swarm gain. */
-  scoreSwarmFilter: BiquadFilterNode;
-  scoreSwarmGain: GainNode;
+  techno: Chain;
+  /** Low-pass filter and gain on the techno bus driven by visual swarm gain. */
+  technoSwarmFilter: BiquadFilterNode;
+  technoSwarmGain: GainNode;
   /** The big reverb send (landing ker-chunk, the smash), independent of the world's room. */
   bigVerb: GainNode;
 }
 
-/** Every distinct acoustic, world and score (its index seeds its room's impulse response). */
+/** Every distinct acoustic, world and techno (its index seeds its room's impulse response). */
 
 export { stepKind, type StepKind } from "../score/groove";
 
@@ -268,14 +268,14 @@ export class TechnoEngine {
   private swarmGain = 1;
   private swarmInBoot = false;
 
-  /** Every acoustic the score's worlds use (world and score chains), in zone order: seeds each room. */
+  /** Every acoustic the score's worlds use (world and techno chains), in zone order: seeds each room. */
   private readonly acoustics: readonly Acoustic[];
 
   constructor(
     private readonly score: Score,
     private readonly voices: Voices = VOICES,
   ) {
-    this.acoustics = [...new Set(ZONES.flatMap((z) => [score.part(z).acoustic, score.part(z).score ?? score.part(z).acoustic]))];
+    this.acoustics = [...new Set(ZONES.flatMap((z) => [score.part(z).acoustic, score.part(z).techno ?? score.part(z).acoustic]))];
   }
 
   /** Where in its world the moment at this loop beat sits (the closed loop's schedule). */
@@ -453,16 +453,16 @@ export class TechnoEngine {
     const instrumentIn = ctx.createGain();
     instrumentIn.connect(out);
     const world = this.buildChain(ctx, out, ROOM_SENDS, ECHO_SENDS);
-    const scoreSwarmFilter = ctx.createBiquadFilter();
-    scoreSwarmFilter.type = "lowpass";
-    scoreSwarmFilter.Q.value = 0.7;
-    const scoreSwarmGain = ctx.createGain();
-    const initialSwarm = musicBusSwarm(this.swarmGain, this.swarmInBoot);
-    scoreSwarmFilter.frequency.value = initialSwarm.cutoffHz;
-    scoreSwarmGain.gain.value = initialSwarm.gain;
-    scoreSwarmFilter.connect(scoreSwarmGain);
-    scoreSwarmGain.connect(out);
-    const score = this.buildChain(ctx, scoreSwarmFilter, SCORE_ROOM_SENDS, SCORE_ECHO_SENDS);
+    const technoSwarmFilter = ctx.createBiquadFilter();
+    technoSwarmFilter.type = "lowpass";
+    technoSwarmFilter.Q.value = 0.7;
+    const technoSwarmGain = ctx.createGain();
+    const initialSwarm = technoBusSwarm(this.swarmGain, this.swarmInBoot);
+    technoSwarmFilter.frequency.value = initialSwarm.cutoffHz;
+    technoSwarmGain.gain.value = initialSwarm.gain;
+    technoSwarmFilter.connect(technoSwarmGain);
+    technoSwarmGain.connect(out);
+    const techno = this.buildChain(ctx, technoSwarmFilter, TECHNO_ROOM_SENDS, TECHNO_ECHO_SENDS);
 
     const bigVerb = ctx.createGain();
     bigVerb.gain.value = BIG_VERB_MIX;
@@ -482,7 +482,7 @@ export class TechnoEngine {
     kconv.connect(kcut);
     kcut.connect(khi);
     khi.connect(instrumentIn); // machinery reverb is not the zone's: no air band, no wobble
-    return { instrumentIn, labIn, world, worldPost: out, score, scoreSwarmFilter, scoreSwarmGain, bigVerb };
+    return { instrumentIn, labIn, world, worldPost: out, techno, technoSwarmFilter, technoSwarmGain, bigVerb };
   }
 
   private buildChain(
@@ -550,15 +550,15 @@ export class TechnoEngine {
   }
 
   /**
-   * Connect a voice's output to its bus (VOICE_BUS): lab straight to the master gain; instrument dry; score through the rhythm
+   * Connect a voice's output to its bus (VOICE_BUS): lab straight to the master gain; instrument dry; techno through the rhythm
    * track's chain; zone through the world's chain; machine dry + machinery reverb.
    */
   private route(node: AudioNode, voice: VoiceName): void {
     if (!this.space) return;
     const sp = this.space;
     const bus = VOICE_BUS[voice];
-    if (bus === "zone" || bus === "score") {
-      const chain = bus === "zone" ? sp.world : sp.score;
+    if (bus === "zone" || bus === "techno") {
+      const chain = bus === "zone" ? sp.world : sp.techno;
       node.connect(chain.in);
       const room = chain.roomSend[voice];
       if (room) node.connect(room);
@@ -622,7 +622,7 @@ export class TechnoEngine {
   private applyAcoustic(time: number, beat: number): void {
     if (!this.space) return;
     this.setChain(this.space.world, worldAcoustic(this.w(beat)), time);
-    this.setChain(this.space.score, scoreAcoustic(this.w(beat)), time);
+    this.setChain(this.space.techno, technoAcoustic(this.w(beat)), time);
   }
 
   /** Re-anchor the drone's phrase automation at the current loop position (after a resync). */
@@ -733,7 +733,7 @@ export class TechnoEngine {
     );
   }
 
-  /** Keeps audio phase locked to visual loop time and pulls up the music bus with swarm gain. */
+  /** Keeps audio phase locked to visual loop time and pulls up the techno bus with swarm gain. */
   updateSync(
     loopSec: number,
     paused: boolean,
@@ -780,9 +780,9 @@ export class TechnoEngine {
     this.masterFilter.frequency.setTargetAtTime(masterHz, now, 0.035);
 
     if (this.space) {
-      const { gain, cutoffHz } = musicBusSwarm(signalGain, inBoot);
-      this.space.scoreSwarmFilter.frequency.setTargetAtTime(cutoffHz, now, SCORE_SWARM_TAU);
-      this.space.scoreSwarmGain.gain.setTargetAtTime(gain, now, SCORE_SWARM_TAU);
+      const { gain, cutoffHz } = technoBusSwarm(signalGain, inBoot);
+      this.space.technoSwarmFilter.frequency.setTargetAtTime(cutoffHz, now, TECHNO_SWARM_TAU);
+      this.space.technoSwarmGain.gain.setTargetAtTime(gain, now, TECHNO_SWARM_TAU);
     }
   }
 
@@ -1079,7 +1079,7 @@ export class TechnoEngine {
       const throwSend = ctx.createGain();
       throwSend.gain.value = MICRO_ECHO_SEND * vel;
       panner.connect(throwSend);
-      throwSend.connect(this.space.score.echoIn);
+      throwSend.connect(this.space.techno.echoIn);
     }
 
     car.start(time);
@@ -1088,7 +1088,7 @@ export class TechnoEngine {
     mod.stop(time + dur + 0.02);
   }
 
-  /** Ghostly cold dark dub chord stab: low-passed minor/fifth cluster routed into the score dub echo. */
+  /** Ghostly cold dark dub chord stab: low-passed minor/fifth cluster routed into the techno dub echo. */
   private triggerDubChord(
     time: number,
     s: number,
@@ -1780,8 +1780,8 @@ export class TechnoEngine {
       this.timerId = null;
     }
     this.running = false;
-    this.space?.scoreSwarmFilter.disconnect();
-    this.space?.scoreSwarmGain.disconnect();
+    this.space?.technoSwarmFilter.disconnect();
+    this.space?.technoSwarmGain.disconnect();
     this.space = null;
     this.driveNode?.disconnect();
     this.masterFilter?.disconnect();

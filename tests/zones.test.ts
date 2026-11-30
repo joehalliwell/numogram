@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { W } from "./support/world";
 import { SCORE } from "../src/score";
-import { ZONES, envOf, scoreAcousticOf } from "../src/config";
+import { ZONES, envOf, technoAcousticOf } from "../src/config";
 import { regimeAt } from "../src/core/regime";
 import { ROUTE } from "../src/core/droste";
 import { SEG_BEATS, LOOP_BEATS, DIVE_BEATS, REGIME_SETTLE_BEATS } from "../src/config";
 import {
-  scoreAcoustic,
+  technoAcoustic,
 } from "../src/audio/pattern";
 
 const starts = SEG_BEATS.reduce<number[]>((a, b) => [...a, a[a.length - 1] + b], [0]);
@@ -40,12 +40,12 @@ describe("zone environments: keyed by the zone a world lands in", () => {
   it("colours the non-diegetic rhythm track per zone: its own acoustic, the world's by default, stable", () => {
     for (let z = 0; z < 10; z++) {
       const env = envOf(z);
-      expect(scoreAcousticOf(z)).toBe(env.score ?? env.acoustic);
-      const a = scoreAcousticOf(z);
+      expect(technoAcousticOf(z)).toBe(env.techno ?? env.acoustic);
+      const a = technoAcousticOf(z);
       expect(a.echoFeedback).toBeLessThan(1);
       expect(a.roomDamp).toBeLessThan(1);
       expect(a.lowCutHz).toBeLessThan(a.highCutHz);
-      expect(scoreAcoustic(W(z))).toBe(a);
+      expect(technoAcoustic(W(z))).toBe(a);
     }
   });
 
