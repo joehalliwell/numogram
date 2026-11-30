@@ -31,6 +31,7 @@ export function fixtureScore(sketches: Readonly<Record<number, PartSketch>> = {}
   for (let z = 0; z < 10; z++) {
     const k = sketches[z] ?? {};
     parts.set(z, {
+      stage: 0,
       acoustic: ACOUSTIC,
       ...k,
       regime: { ...REGIME, ...k.regime },
@@ -43,6 +44,5 @@ export function fixtureScore(sketches: Readonly<Record<number, PartSketch>> = {}
       if (!p) throw new Error(`no part for zone ${zone}`);
       return p;
     },
-    stage: () => 0,
   };
 }
