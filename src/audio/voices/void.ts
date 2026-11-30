@@ -1,9 +1,11 @@
 /** The void: black-snow noise whose band-pass sweeps down across the phrase (VOID_HZ). */
-import { VOID_HZ, VOID_LEVEL } from "../../config";
 import type { WorldClock } from "../../core/clock";
 import type { World } from "../../core/score";
 import { entryVoice, phraseProgress, sweepFade } from "../pattern";
 import { type Sustained, setOrRamp } from "../voice";
+
+const VOID_LEVEL = 0.1; // black-snow hiss at full fade-in
+const VOID_HZ = [2200, 240] as const; // void band-pass centre at landing and at the cut (swept exponentially across the world)
 
 interface Nodes {
   filter: BiquadFilterNode;

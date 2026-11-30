@@ -2,11 +2,17 @@
  * The arp: an electro pluck sequence (square + detuned saw through a resonant low-pass that snaps
  * open on each note, its floor opening across the phrase; short staccato decay).
  */
-import { ARP_CUTOFF_HZ, ARP_DECAY, ARP_ENV_OCTAVES, ARP_LEVEL, ARP_OCTAVES, ARP_RESONANCE } from "../../config";
 import { type WorldClock, onDiveBeat } from "../../core/clock";
 import type { World } from "../../core/score";
 import { entryVoice, phraseProgress } from "../pattern";
 import type { Hits } from "../voice";
+
+const ARP_OCTAVES = 2; // arp root above the drone's world root (octaves)
+const ARP_LEVEL = 0.09; // arp pluck peak gain (accented)
+const ARP_DECAY = 0.12; // arp pluck decay (s): short = staccato
+const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 and at the dive (swept exponentially)
+const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
+const ARP_RESONANCE = 10; // arp filter Q
 
 /**
  * Arp: an electro sequence, one bar of 16ths repeated from Bar 2 to the dive. Root-heavy, a few

@@ -2,11 +2,16 @@
  * The breath: a single held note at the world's root on three detuned saws (soft strings), plus
  * breath noise around it. No melody: it moves only by breathing in and out every four bars.
  */
-import { BREATH_CUTOFF_HZ, BREATH_GLIDE, BREATH_LEVEL, BREATH_NOISE, BREATH_OCTAVES } from "../../config";
 import type { WorldClock } from "../../core/clock";
 import type { World } from "../../core/score";
 import { DRONE_HZ, entryVoice, sweepFade } from "../pattern";
 import type { Sustained } from "../voice";
+
+const BREATH_OCTAVES = 4; // the breath line's root above the drone's world root (octaves)
+const BREATH_LEVEL = 0.06; // breath line at full fade-in
+const BREATH_GLIDE = 0.25; // glide time constant between its notes (s)
+const BREATH_CUTOFF_HZ = 2600; // soft low-pass on its strings
+const BREATH_NOISE = 0.6; // breath noise (band-passed around the note) relative to the strings
 
 interface Nodes {
   oscs: OscillatorNode[];
