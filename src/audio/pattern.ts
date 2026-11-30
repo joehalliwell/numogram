@@ -164,45 +164,9 @@ export function phraseProgress(c: WorldClock): number {
   return ramp(c, PHRASE_BEATS);
 }
 
-/** The buzz's electro bursts: 5 hits spread over a bar of 16ths, off the downbeat. */
-const BUZZ_HITS = 5;
-
-/**
- * The buzz gate on loop sixteenth `s`: 1 on a burst, 0 between (the swarm stays faintly there), or
- * null outside a buzz world.
- */
-export function buzzGate(c: WorldClock, w: World): number | null {
-  if (entryVoice(w) !== "buzz") return null;
-  const i = (Math.round(c.since * 4) + 2) % 16; // rotated two sixteenths off the downbeat
-  return (i * BUZZ_HITS) % 16 < BUZZ_HITS ? 1 : 0;
-}
-
 /** Sweep fade-in after landing, in [0, 1]. */
 export function sweepFade(c: WorldClock): number {
   return ramp(c, SWEEP_FADE_BEATS);
-}
-
-/**
- * Arp: an electro sequence, one bar of 16ths repeated from Bar 2 to the dive. Root-heavy, a few
- * pentatonic pitches, accents off the beat. Semitones above the arp root; null = rest; true = accent.
- */
-// prettier-ignore
-const ARP_BAR: readonly ([number, boolean] | null)[] = [
-  [0, true],  null,        [0, false], [12, false],
-  null,       [0, false],  [10, true], [0, false],
-  null,       [0, false],  [3, true],  null,
-  [0, false], [7, false],  [0, false], [12, true],
-];
-const ARP_FROM_BEATS = 4;
-
-export function arpNote(c: WorldClock, w: World): { semis: number; vel: number } | null {
-  if (entryVoice(w) !== "arp" || onDiveBeat(c) || c.since < ARP_FROM_BEATS) return null;
-  const idx = Math.round((c.since - ARP_FROM_BEATS) * 4);
-  const inBar = idx % ARP_BAR.length;
-  const arpBar = Math.floor(idx / ARP_BAR.length);
-  // Sparing flat-6th inflection once per four-bar arp cycle
-  const step = arpBar % 4 === 3 && inBar === 13 ? ([8, true] as const) : ARP_BAR[inBar];
-  return step ? { semis: step[0], vel: step[1] ? 1 : 0.6 } : null;
 }
 
 // ── Servo whine ──────────────────────────────────────────────────────────────────────────────
