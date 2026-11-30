@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { W } from "./support/world";
 import { SCORE } from "../src/score";
-import { ZONES, envOf, technoAcousticOf } from "../src/config";
 import { regimeAt } from "../src/core/regime";
 import { ROUTE } from "../src/core/droste";
 import { SEG_BEATS, LOOP_BEATS, DIVE_BEATS, REGIME_SETTLE_BEATS } from "../src/config";
@@ -15,18 +14,16 @@ const loreZone = (seg: number) => ROUTE[(seg + SEG_BEATS.length - 1) % SEG_BEATS
 describe("zone environments: keyed by the zone a world lands in", () => {
   it("gives every zone 0-9 its own environment with valid optical material bounds", () => {
     for (let z = 0; z < 10; z++) {
-      expect(ZONES[z]).toBeDefined();
-      expect(envOf(z)).toBe(ZONES[z]);
-      expect(ZONES[z].regime.smear).toBeGreaterThan(0);
-      expect(ZONES[z].regime.shot).toBeGreaterThan(0);
-      expect(ZONES[z].regime.sprouts).toBeGreaterThanOrEqual(0);
-      expect(ZONES[z].regime.pump).toBeGreaterThanOrEqual(0);
+      expect(SCORE.part(z).regime.smear).toBeGreaterThan(0);
+      expect(SCORE.part(z).regime.shot).toBeGreaterThan(0);
+      expect(SCORE.part(z).regime.sprouts).toBeGreaterThanOrEqual(0);
+      expect(SCORE.part(z).regime.pump).toBeGreaterThanOrEqual(0);
     }
   });
 
   it("keeps every environment's echo and room stable and its air band ordered", () => {
     for (let z = 0; z < 10; z++) {
-      const a = envOf(z).acoustic;
+      const a = SCORE.part(z).acoustic;
       expect(a.echoFeedback).toBeGreaterThanOrEqual(0);
       expect(a.echoFeedback).toBeLessThan(1);
       expect(a.roomDamp).toBeGreaterThanOrEqual(0);
@@ -39,22 +36,21 @@ describe("zone environments: keyed by the zone a world lands in", () => {
 
   it("colours the non-diegetic rhythm track per zone: its own acoustic, the world's by default, stable", () => {
     for (let z = 0; z < 10; z++) {
-      const env = envOf(z);
-      expect(technoAcousticOf(z)).toBe(env.techno ?? env.acoustic);
-      const a = technoAcousticOf(z);
+      const env = SCORE.part(z);
+      const a = technoAcoustic(W(z));
+      expect(a).toBe(env.techno ?? env.acoustic);
       expect(a.echoFeedback).toBeLessThan(1);
       expect(a.roomDamp).toBeLessThan(1);
       expect(a.lowCutHz).toBeLessThan(a.highCutHz);
-      expect(technoAcoustic(W(z))).toBe(a);
     }
   });
 
   it("holds the landed zone's material mid-world and only crossfades across the dive", () => {
     for (let s = 0; s < SEG_BEATS.length; s++) {
       const mid = (starts[s] + REGIME_SETTLE_BEATS + 1) / LOOP_BEATS;
-      expect(regimeAt(mid, SCORE)).toEqual(envOf(loreZone(s)).regime);
+      expect(regimeAt(mid, SCORE)).toEqual(SCORE.part(loreZone(s)).regime);
       // A steered world: the material is whatever zone the resolver says it landed in
-      expect(regimeAt(mid, SCORE, () => 8)).toEqual(envOf(8).regime);
+      expect(regimeAt(mid, SCORE, () => 8)).toEqual(SCORE.part(8).regime);
     }
     // Continuous through each landing (the crossfade spans the dive and the settle)
     for (let s = 0; s < SEG_BEATS.length; s++) {
