@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SCORE } from "../src/score";
 import { TechnoEngine } from "../src/audio/technoEngine";
 import { Itinerary } from "../src/core/itinerary";
-import { LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ } from "../src/config";
+import { BPM, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS } from "../src/config";
+import type { Score } from "../src/core/score";
+import { fixtureScore } from "./support/fixtureScore";
 import { FakeContext, installFakeWindow } from "./support/fakeAudio";
 
 let tick: () => void = () => {};
@@ -94,5 +96,54 @@ describe("audio engine against a strict Web Audio stand-in", () => {
     expect(scoreSwarmFilter!.frequency.lastTarget).toBeCloseTo(SCORE_SWARM_CUTOFF_HZ[1], 6);
 
     engine.dispose();
+  });
+
+  // ── Transitions, on a made-up score: world 1 steered into zone 4; it leaves unsteered at world 2's landing
+  const landingBeat = (seg: number) => SEG_BEATS.slice(0, seg).reduce((a, b) => a + b, 0);
+  const EIGHTH = 30 / BPM;
+
+  /** Run one loop with world 1 steered into zone 4 of `score`, spying on one engine trigger. */
+  async function runVia4<A extends unknown[]>(score: Score, trigger: string, spy: (stepIdx: number, ...args: A) => void) {
+    const fake = new FakeContext();
+    ({ tick, uninstall } = installFakeWindow(fake));
+    const engine = new TechnoEngine(score);
+    const itin = new Itinerary();
+    itin.pick(0, 4, 10);
+    engine.setItinerary(itin);
+    engine.setMuted(false);
+    const eng = engine as unknown as Record<string, (...a: A) => void> & { stepIdx: number };
+    const orig = eng[trigger].bind(engine);
+    eng[trigger] = (...a: A) => {
+      spy(eng.stepIdx, ...a);
+      orig(...a);
+    };
+    expect(await engine.start(0)).toBe(true);
+    for (let t = 0; t < LOOP_SECONDS; t += 0.02) {
+      fake.currentTime = t;
+      tick();
+      engine.updateSync(t % LOOP_SECONDS, false, 1, 0.3, null, 0);
+    }
+    engine.dispose();
+  }
+
+  it("a straight exit is silent machinery: no landing ker-chunk drags through its death", async () => {
+    const landings: number[] = [];
+    await runVia4(fixtureScore({ 4: { straight: true } }), "triggerKerchunk", (step) => landings.push((step + KERCHUNK_DRAG_EIGHTHS) / 2));
+    expect(landings).toContain(landingBeat(1)); // an ordinary landing still drags its machinery
+    expect(landings).not.toContain(landingBeat(2)); // the cut out of the straight world does not
+  });
+
+  it("smashes on a landing out of a snow world (its swell SMASH_SWELL_EIGHTHS early), and on no other", async () => {
+    const score = fixtureScore({ 4: { regime: { snow: 1 } } });
+    const smashes: number[] = [];
+    await runVia4<[number, number, number]>(score, "triggerSmash", (step, t, land) => {
+      expect(land - t).toBeCloseTo(SMASH_SWELL_EIGHTHS * EIGHTH, 9);
+      smashes.push((step + SMASH_SWELL_EIGHTHS) / 2);
+    });
+    expect(smashes).toEqual([landingBeat(2)]);
+    const dips: [number, number][] = [];
+    await runVia4<[number, number]>(score, "triggerDip", (_, start, land) => dips.push([start, land]));
+    expect(dips).toHaveLength(1); // one dip per smash, SMASH_DIP_EIGHTHS long, ending on the landing
+    expect(dips[0][1] - dips[0][0]).toBeCloseTo(SMASH_DIP_EIGHTHS * EIGHTH, 9);
   });
 });
