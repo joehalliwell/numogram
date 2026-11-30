@@ -65,11 +65,6 @@ import {
   BUZZ_WING_HZ,
   EYE_SUB_LEVEL,
   EYE_TCH_LEVEL,
-  BREATH_CUTOFF_HZ,
-  BREATH_GLIDE,
-  BREATH_LEVEL,
-  BREATH_NOISE,
-  BREATH_OCTAVES,
   DEEP_HUM_Q,
   DEEP_SONAR_VIBRATO,
   WOBBLE_CYCLES,
@@ -134,6 +129,7 @@ import { type Score, type World, worldOf } from "../core/score";
 import { type WorldClock, loopClock } from "../core/clock";
 import { type Hits, type Kit, type Live, type Moment, type Sustained, type VoiceName, makeDriveCurve } from "./voice";
 import { reese, type ReeseNodes } from "./voices/reese";
+import { breath } from "./voices/breath";
 import { sweep } from "./voices/sweep";
 import { whale } from "./voices/whale";
 
@@ -143,7 +139,7 @@ export interface Voices {
   readonly hits: readonly Hits<unknown>[];
 }
 
-export const VOICES: Voices = { sustained: [sweep, reese].map((v) => v as Sustained<never>), hits: [whale] };
+export const VOICES: Voices = { sustained: [sweep, reese, breath].map((v) => v as Sustained<never>), hits: [whale] };
 import {
   DRONE_HZ,
   droneDrive,
@@ -173,8 +169,6 @@ import {
   sonarAt,
   eyeFall,
   tchAt,
-  breathLine,
-  breathSwell,
   servoWhine,
   panWhine,
   entryVoice,
@@ -286,7 +280,6 @@ export class TechnoEngine {
   /** The live held voices (by voice) and the plumbing they build with. */
   private readonly held = new Map<Sustained<Live>, Live>();
   private kit: Kit | null = null;
-  private breath: { oscs: OscillatorNode[]; breathBp: BiquadFilterNode; strings: BiquadFilterNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private motors: Partial<Record<keyof typeof MOTOR_STEREO, Motor>> = {};
   private lastActiveZone: number | null = null;
   /** The last zone whose motif played (a pick or the handover): never announce the same one twice running. */
@@ -689,7 +682,6 @@ export class TechnoEngine {
       const beat = v.grid === "eighth" ? loopSec / BEAT_SECONDS : Math.floor(loopSec / (EIGHTH_SECONDS / 2)) / 4;
       this.tend(v, this.moment(now, beat), true);
     }
-    this.driveBreath(now, loopSec / BEAT_SECONDS, true);
     this.driveEye(now, loopSec / BEAT_SECONDS, true);
     this.driveTextures(now, loopSec / BEAT_SECONDS, true);
     this.gateBuzz(now, Math.floor(loopSec / (EIGHTH_SECONDS / 2)), true);
@@ -866,7 +858,6 @@ export class TechnoEngine {
       this.driveHum(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveEye(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveTextures(this.nextStepTime, this.stepIdx / 2, ev.land);
-      this.driveBreath(this.nextStepTime, this.stepIdx / 2, ev.land);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
         const t16 = this.nextStepTime + (j * EIGHTH_SECONDS) / 2;
@@ -1026,73 +1017,6 @@ export class TechnoEngine {
     this.driveMotor(this.motors.roll, servoWhine(roll), WHINE_LEVEL, now);
     this.driveMotor(this.motors.panX, panWhine(panErr.x, panErr.tracking), PAN_WHINE_LEVEL, now);
     this.driveMotor(this.motors.panY, panWhine(panErr.y, panErr.tracking), PAN_WHINE_LEVEL, now);
-  }
-
-  /** The breath line: three detuned saws (soft strings) plus breath noise around the note (0 outside breath worlds). */
-  private buildBreath(ctx: AudioContext): NonNullable<TechnoEngine["breath"]> {
-    const level = ctx.createGain();
-    level.gain.value = 0;
-    const strings = ctx.createBiquadFilter();
-    strings.type = "lowpass";
-    strings.frequency.value = BREATH_CUTOFF_HZ;
-    strings.Q.value = 0.7;
-    strings.connect(level);
-    const oscs = [-12, 0, 12].map((cents) => {
-      const o = ctx.createOscillator();
-      o.type = "sawtooth";
-      o.detune.value = cents;
-      o.frequency.value = DRONE_HZ * 8;
-      const g = ctx.createGain();
-      g.gain.value = 1 / 3;
-      o.connect(g);
-      g.connect(strings);
-      o.start();
-      return o;
-    });
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseLoop(5.3, 0xb4ea7);
-    src.loop = true;
-    const breathBp = ctx.createBiquadFilter();
-    breathBp.type = "bandpass";
-    breathBp.Q.value = 2;
-    breathBp.frequency.value = DRONE_HZ * 16;
-    const ng = ctx.createGain();
-    ng.gain.value = BREATH_NOISE;
-    src.connect(breathBp);
-    breathBp.connect(ng);
-    ng.connect(level);
-    src.start();
-    this.route(level, "breath");
-    return { oscs, breathBp, strings, level, sources: [...oscs, src] };
-  }
-
-  /** Ramp the breath line's fade to this eighth and glide to its note; on a landing (or resync) jump. */
-  private driveBreath(time: number, beat: number, jump: boolean): void {
-    const semis = breathLine(this.w(beat));
-    if (!(this.breath ??= this.summon(semis !== null, () => this.buildBreath(this.ctx!)))) return;
-    const swell = breathSwell(this.c(beat));
-    const level = semis === null ? 0 : BREATH_LEVEL * sweepFade(this.c(beat)) * (0.35 + 0.65 * swell);
-    const g = this.breath.level.gain;
-    const cut = BREATH_CUTOFF_HZ * (0.45 + 0.75 * swell); // the air opens as it breathes in
-    if (jump) this.breath.strings.frequency.setValueAtTime(cut, time);
-    else this.breath.strings.frequency.linearRampToValueAtTime(cut, time);
-    if (jump) {
-      g.cancelScheduledValues(time);
-      g.setValueAtTime(level, time);
-    } else {
-      g.linearRampToValueAtTime(level, time);
-    }
-    if (semis === null) {
-      if (jump) this.breath = this.dismiss(this.breath, time);
-      return;
-    }
-    const hz = droneHz(beat, this.stepZone) * 2 ** (BREATH_OCTAVES + semis / 12);
-    for (const o of this.breath.oscs) {
-      if (jump) o.frequency.setValueAtTime(hz, time);
-      else o.frequency.setTargetAtTime(hz, time, BREATH_GLIDE);
-    }
-    if (jump) this.breath.breathBp.frequency.setValueAtTime(hz * 2, time);
-    else this.breath.breathBp.frequency.setTargetAtTime(hz * 2, time, BREATH_GLIDE);
   }
 
   /** Drexciyan hydrophone sonar ping (Zone 8): pure FM bell ping with vibrato into the underwater room/echo. */
@@ -2302,7 +2226,7 @@ export class TechnoEngine {
     this.openHatEnv = null;
     this.held.clear();
     this.kit = null;
-    this.hum = this.buzz = this.eye = this.core = this.voidVoice = this.breath = null;
+    this.hum = this.buzz = this.eye = this.core = this.voidVoice = null;
     this.ctx?.close().catch(() => {});
     this.ctx = null;
   }
