@@ -46,23 +46,8 @@ import {
   CORE_SWELL_CYCLES,
   VOID_HZ,
   VOID_LEVEL,
-  REESE_CUTOFF_HZ,
-  REESE_DETUNE_CENTS,
-  REESE_DRIVE,
-  WHALE_BIG_VERB,
-  WHALE_FORMANT_HZ,
-  WHALE_GLIDE_SEMIS,
-  WHALE_LEVEL,
-  WHALE_OCTAVES,
-  WHALE_SECONDS,
-  WHALE_VIBRATO,
   REESE_BASS_DUCK,
   REESE_DUCK_RELEASE,
-  REESE_GLIDE,
-  REESE_LEVEL,
-  REESE_LFO_CYCLES,
-  REESE_OCTAVES,
-  REESE_RESONANCE,
   CHH_DECAY_RANGE,
   CHH_HP_HZ,
   CHH_LEVEL,
@@ -150,6 +135,17 @@ import type { Acoustic } from "../core/types";
 import { ZONES } from "../core/model";
 import { type Score, type World, worldOf } from "../core/score";
 import { type WorldClock, loopClock } from "../core/clock";
+import { type Hits, type Kit, type Live, type Moment, type Sustained, type VoiceName, makeDriveCurve } from "./voice";
+import { reese, type ReeseNodes } from "./voices/reese";
+import { whale } from "./voices/whale";
+
+/** The voices an engine plays: held ones and one-shots, each sounding only where a world wants it. */
+export interface Voices {
+  readonly sustained: readonly Sustained<Live>[];
+  readonly hits: readonly Hits<unknown>[];
+}
+
+export const VOICES: Voices = { sustained: [reese as Sustained<never>], hits: [whale] };
 import {
   DRONE_HZ,
   droneDrive,
@@ -176,8 +172,6 @@ import {
   dubChordAt,
   kickAt,
   microPercAt,
-  reeseLevel,
-  reeseSemis,
   sonarAt,
   eyeFall,
   tchAt,
@@ -189,14 +183,12 @@ import {
   hatAt,
   snareAt,
   metronomeAt,
-  whaleAt,
   sweepFade,
   sweepPos,
   voidHz,
   stabMotif,
 } from "./pattern";
 
-type Voice = keyof typeof VOICE_BUS;
 
 /** A servo motor voice. */
 interface Motor {
@@ -260,16 +252,6 @@ function droneVoicing(drive: number): { level: number; cutoff: number } {
 // Classic 808/909-inspired metallic inharmonic ratios for sizzling open hi-hat
 const HAT_FREQS = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0] as const;
 
-function makeDriveCurve(amount = 14): Float32Array<ArrayBuffer> {
-  const n = 512;
-  const curve = new Float32Array(new ArrayBuffer(n * 4));
-  for (let i = 0; i < n; i++) {
-    const x = (i * 2) / n - 1;
-    curve[i] = ((Math.PI + amount) * x) / (Math.PI + amount * Math.abs(x));
-  }
-  return curve;
-}
-
 export class TechnoEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -292,28 +274,22 @@ export class TechnoEngine {
   private kerchunks = 0; // seeds each landing's drag (deterministic, never the same twice running)
   private groanCurve: Float32Array<ArrayBuffer> | null = null;
   private snareCurve: Float32Array<ArrayBuffer> | null = null;
-  private reeseCurve: Float32Array<ArrayBuffer> | null = null;
   private irCache = new Map<Acoustic, AudioBuffer>();
   private openHatEnv: GainNode | null = null; // ringing open hat, choked by closed hi-hat hits
   private smashCurve: Float32Array<ArrayBuffer> | null = null;
   private smashBlastCurve: Float32Array<ArrayBuffer> | null = null;
   // Zone voices: built when their world starts, stopped and dropped on the landing out of it
   private sweep: { filter: BiquadFilterNode; duck: GainNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
-  private reese: {
-    oscs: OscillatorNode[];
-    filter: BiquadFilterNode;
-    duck: GainNode;
-    /** Sidechain to the bass: dips under each bass note. */
-    bassDuck: GainNode;
-    level: GainNode;
-    sources: AudioScheduledSourceNode[];
-  } | null = null;
   private hum: { oscs: OscillatorNode[]; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private buzz: { oscs: OscillatorNode[]; gate: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private eye: { sub: OscillatorNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private core: { oscs: OscillatorNode[]; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private voidVoice: { filter: BiquadFilterNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private noiseLoops = new Map<number, AudioBuffer>();
+  private readonly curves = new Map<number, Float32Array<ArrayBuffer>>();
+  /** The live held voices (by voice) and the plumbing they build with. */
+  private readonly held = new Map<Sustained<Live>, Live>();
+  private kit: Kit | null = null;
   private breath: { oscs: OscillatorNode[]; breathBp: BiquadFilterNode; strings: BiquadFilterNode; level: GainNode; sources: AudioScheduledSourceNode[] } | null = null;
   private motors: Partial<Record<keyof typeof MOTOR_STEREO, Motor>> = {};
   private lastActiveZone: number | null = null;
@@ -341,18 +317,58 @@ export class TechnoEngine {
   /** Every acoustic the score's worlds use (world and score chains), in zone order: seeds each room. */
   private readonly acoustics: readonly Acoustic[];
 
-  constructor(private readonly score: Score) {
+  constructor(
+    private readonly score: Score,
+    private readonly voices: Voices = VOICES,
+  ) {
     this.acoustics = [...new Set(ZONES.flatMap((z) => [score.part(z).acoustic, score.part(z).score ?? score.part(z).acoustic]))];
   }
 
-  /** The world playing at `beat`: the steered zone of this step, or the lore's at that beat. */
   /** Where in its world the moment at this loop beat sits (the closed loop's schedule). */
   private c(beat: number): WorldClock {
     return loopClock(beat);
   }
 
+  /** The world playing at `beat`: the steered zone of this step, or the lore's at that beat. */
   private w(beat: number): World {
     return worldOf(this.score, this.stepZone ?? worldZone(beat));
+  }
+
+  /** The moment at loop beat `beat`, played at audio time `time`. */
+  private moment(time: number, beat: number): Moment {
+    const world = this.w(beat);
+    return { time, clock: this.c(beat), world, root: droneHz(beat, world.zone) };
+  }
+
+  /** Summon a held voice if the world wants it and it is not built, drive it, and dismiss it on the landing that leaves its world. */
+  private tend(v: Sustained<Live>, m: Moment, jump: boolean): void {
+    const on = v.wants(m.world);
+    let n = this.held.get(v);
+    const fresh = !n && on && this.kit !== null;
+    if (fresh) this.held.set(v, (n = v.build(this.kit!)));
+    if (!n) return;
+    v.drive(n, { ...m, jump: jump || fresh, on });
+    if (!on && jump) {
+      this.dismiss(n, m.time);
+      this.held.delete(v);
+    }
+  }
+
+  /** Play each one-shot voice on `grid` that hits at loop index `s` (beat `s / per beat`). */
+  private strike(grid: Hits<unknown>["grid"], s: number, m: Moment): void {
+    if (!this.kit) return;
+    for (const v of this.voices.hits) {
+      if (v.grid !== grid) continue;
+      const hit = v.at(s, m.clock, m.world);
+      if (hit !== null) v.play(this.kit, hit, m);
+    }
+  }
+
+  /** A soft-clip curve per amount, built once. */
+  private curve(amount: number): Float32Array<ArrayBuffer> {
+    let c = this.curves.get(amount);
+    if (!c) this.curves.set(amount, (c = makeDriveCurve(amount)));
+    return c;
   }
 
   get isMuted(): boolean {
@@ -404,6 +420,13 @@ export class TechnoEngine {
     this.dipGain = dip;
     this.noiseBuf = nBuf;
     this.space = this.buildSpace(ctx, filter, master);
+    this.kit = {
+      ctx,
+      route: (node, name) => this.route(node, name),
+      noiseLoop: (seconds, seed) => this.noiseLoop(seconds, seed),
+      driveCurve: (amount) => this.curve(amount),
+      bigVerb: this.space.bigVerb,
+    };
     this.buildDrone(ctx);
     this.buildBass(ctx);
     for (const k of Object.keys(MOTOR_STEREO) as (keyof typeof MOTOR_STEREO)[]) {
@@ -575,7 +598,7 @@ export class TechnoEngine {
    * Connect a voice's output to its bus (VOICE_BUS): lab straight to the master gain; instrument dry; score through the rhythm
    * track's chain; zone through the world's chain; machine dry + machinery reverb.
    */
-  private route(node: AudioNode, voice: Voice): void {
+  private route(node: AudioNode, voice: VoiceName): void {
     if (!this.space) return;
     const sp = this.space;
     const bus = VOICE_BUS[voice];
@@ -667,15 +690,21 @@ export class TechnoEngine {
     }
     this.applyAcoustic(now, loopSec / BEAT_SECONDS);
     this.driveSweep(now, loopSec / BEAT_SECONDS, true);
-    this.driveReese(now, loopSec / BEAT_SECONDS, true);
+    for (const v of this.voices.sustained) {
+      const beat = v.grid === "eighth" ? loopSec / BEAT_SECONDS : Math.floor(loopSec / (EIGHTH_SECONDS / 2)) / 4;
+      this.tend(v, this.moment(now, beat), true);
+    }
     this.driveBreath(now, loopSec / BEAT_SECONDS, true);
     this.driveEye(now, loopSec / BEAT_SECONDS, true);
     this.driveTextures(now, loopSec / BEAT_SECONDS, true);
     this.gateBuzz(now, Math.floor(loopSec / (EIGHTH_SECONDS / 2)), true);
     this.sweep?.duck.gain.cancelScheduledValues(now);
     this.sweep?.duck.gain.setValueAtTime(1, now);
-    this.reese?.duck.gain.cancelScheduledValues(now);
-    this.reese?.duck.gain.setValueAtTime(1, now);
+    for (const [v, n] of this.held) {
+      const duck = v.duck?.(n);
+      duck?.gain.cancelScheduledValues(now);
+      duck?.gain.setValueAtTime(1, now);
+    }
     if (this.bass) {
       this.bass.env.gain.cancelScheduledValues(now);
       this.bass.env.gain.setValueAtTime(0, now);
@@ -839,12 +868,13 @@ export class TechnoEngine {
         this.triggerKerchunk(this.nextStepTime, this.nextStepTime + KERCHUNK_DRAG_EIGHTHS * EIGHTH_SECONDS);
       }
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
-      this.driveReese(this.nextStepTime, this.stepIdx / 2, ev.land);
+      const m8 = this.moment(this.nextStepTime, this.stepIdx / 2);
+      for (const v of this.voices.sustained) if (v.grid === "eighth") this.tend(v, m8, ev.land);
+      this.strike("eighth", this.stepIdx, m8);
       this.driveHum(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveEye(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveTextures(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveBreath(this.nextStepTime, this.stepIdx / 2, ev.land);
-      if (whaleAt(this.c(this.stepIdx / 2), this.w(this.stepIdx / 2))) this.triggerWhale(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
         const t16 = this.nextStepTime + (j * EIGHTH_SECONDS) / 2;
@@ -854,6 +884,9 @@ export class TechnoEngine {
           this.duckDrone(t16);
         }
         this.playBass(t16, s);
+        const m16 = this.moment(t16, s / 4);
+        for (const v of this.voices.sustained) if (v.grid === "sixteenth") this.tend(v, m16, ev.land && j === 0);
+        this.strike("sixteenth", s, m16);
         const chh = closedHatAt(played, s, this.c(s / 4), this.w(s / 4));
         if (chh) {
           this.triggerClosedHat(
@@ -905,7 +938,8 @@ export class TechnoEngine {
 
   /** Sidechain: the drone, sweep and reese drop under each kick and release (mirrors `duckGain`). */
   private duckDrone(time: number): void {
-    for (const duck of [this.droneDuck, this.sweep?.duck, this.reese?.duck]) {
+    const held = [...this.held].map(([v, n]) => v.duck?.(n));
+    for (const duck of [this.droneDuck, this.sweep?.duck, ...held]) {
       if (!duck) continue;
       duck.gain.setValueAtTime(1 - DUCK_DEPTH, time);
       duck.gain.setTargetAtTime(1, time, DUCK_RELEASE);
@@ -918,7 +952,7 @@ export class TechnoEngine {
   }
 
   /** Stop a zone voice's sources just after `time` (its world is over) and drop it. */
-  private dismiss(v: { sources: AudioScheduledSourceNode[] }, time: number): null {
+  private dismiss(v: Live, time: number): null {
     for (const src of v.sources) src.stop(time + 0.05);
     return null;
   }
@@ -1106,85 +1140,6 @@ export class TechnoEngine {
     }
     if (jump) this.breath.breathBp.frequency.setValueAtTime(hz * 2, time);
     else this.breath.breathBp.frequency.setTargetAtTime(hz * 2, time, BREATH_GLIDE);
-  }
-
-  /**
-   * Single-note beating Reese pulse (Zone 4): wide detuned sawtooth stack -> soft drive ->
-   * heat-haze resonant low-pass (slow LFO creep + phrase rise) -> kick sidechain -> level.
-   * Summoned on entering Zone 4, dismissed on leaving.
-   */
-  private buildReese(ctx: AudioContext): NonNullable<TechnoEngine["reese"]> {
-    const stack = ctx.createGain();
-    stack.gain.value = 1 / REESE_DETUNE_CENTS.length;
-    const oscs = REESE_DETUNE_CENTS.map((cents) => {
-      const o = ctx.createOscillator();
-      o.type = "sawtooth";
-      o.frequency.value = DRONE_HZ * 2 ** REESE_OCTAVES;
-      o.detune.value = cents;
-      o.connect(stack);
-      o.start();
-      return o;
-    });
-    const shaper = ctx.createWaveShaper();
-    shaper.curve = (this.reeseCurve ??= makeDriveCurve(REESE_DRIVE));
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.Q.value = REESE_RESONANCE;
-    filter.frequency.value = REESE_CUTOFF_HZ[0];
-    // Heat-haze filter creep LFO (whole cycles per loop)
-    const lfo = ctx.createOscillator();
-    lfo.type = "sine";
-    lfo.frequency.value = REESE_LFO_CYCLES / LOOP_SECONDS;
-    const lfoDepth = ctx.createGain();
-    lfoDepth.gain.value = (REESE_CUTOFF_HZ[1] - REESE_CUTOFF_HZ[0]) * 0.25;
-    lfo.connect(lfoDepth);
-    lfoDepth.connect(filter.frequency);
-    lfo.start();
-    const duck = ctx.createGain();
-    // Sidechained to the bass: dips under every bass note, swells back in the gaps
-    const bassDuck = ctx.createGain();
-    const level = ctx.createGain();
-    level.gain.value = 0;
-    stack.connect(shaper);
-    shaper.connect(filter);
-    filter.connect(duck);
-    duck.connect(bassDuck);
-    bassDuck.connect(level);
-    this.route(level, "reese");
-    return { oscs, filter, duck, bassDuck, level, sources: [...oscs, lfo] };
-  }
-
-  /** Ramp the Reese's level, filter creep and halfway pitch drop each eighth; jump/dismiss on landing. */
-  private driveReese(time: number, beat: number, jump: boolean): void {
-    const fade = reeseLevel(this.c(beat), this.w(beat));
-    const fresh = !this.reese && fade !== null;
-    if (!(this.reese ??= this.summon(fade !== null, () => this.buildReese(this.ctx!)))) return;
-    jump ||= fresh;
-    const lvl = fade === null ? 0 : REESE_LEVEL * fade;
-    const [c0, c1] = REESE_CUTOFF_HZ;
-    const cut = c0 * (c1 / c0) ** (0.2 + 0.8 * phraseProgress(this.c(beat)));
-    const { oscs, filter, level } = this.reese;
-    const semis = reeseSemis(this.c(beat), this.w(beat));
-    const hz = semis === null ? null : droneHz(beat, this.stepZone) * 2 ** (REESE_OCTAVES + semis / 12);
-    if (jump) {
-      level.gain.cancelScheduledValues(time);
-      filter.frequency.cancelScheduledValues(time);
-      level.gain.setValueAtTime(lvl, time);
-      filter.frequency.setValueAtTime(cut, time);
-      if (hz !== null) {
-        for (const o of oscs) {
-          o.frequency.cancelScheduledValues(time);
-          o.frequency.setValueAtTime(hz, time);
-        }
-      }
-    } else {
-      level.gain.linearRampToValueAtTime(lvl, time);
-      filter.frequency.exponentialRampToValueAtTime(cut, time);
-      if (hz !== null) {
-        for (const o of oscs) o.frequency.setTargetAtTime(hz, time, REESE_GLIDE);
-      }
-    }
-    if (fade === null && jump) this.reese = this.dismiss(this.reese, time);
   }
 
   /** Drexciyan hydrophone sonar ping (Zone 8): pure FM bell ping with vibrato into the underwater room/echo. */
@@ -1695,65 +1650,6 @@ export class TechnoEngine {
   }
 
   /**
-   * A whale call: a chorused sawtooth + octave-sine voice that swells in, moans up WHALE_GLIDE_SEMIS
-   * and sags half that below over WHALE_SECONDS, with a slow vibrato, through a vowel band opening and
-   * closing, in the world's own room.
-   */
-  private triggerWhale(time: number, beat: number): void {
-    if (!this.ctx || !this.space) return;
-    const ctx = this.ctx;
-    const T = WHALE_SECONDS;
-    const hz = droneHz(beat, this.stepZone) * 2 ** WHALE_OCTAVES;
-    const g = WHALE_GLIDE_SEMIS;
-    const bend = (semis: number) => hz * 2 ** (semis / 12);
-    const vib = ctx.createOscillator();
-    vib.frequency.value = WHALE_VIBRATO[0];
-    const vibDepth = ctx.createGain();
-    vibDepth.gain.setValueAtTime(0, time);
-    vibDepth.gain.linearRampToValueAtTime(WHALE_VIBRATO[1], time + 0.35 * T); // the vibrato blooms
-    vib.connect(vibDepth);
-    const formant = ctx.createBiquadFilter();
-    formant.type = "bandpass";
-    formant.Q.value = 1.6;
-    formant.frequency.setValueAtTime(WHALE_FORMANT_HZ[0], time);
-    formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[1], time + 0.24 * T);
-    formant.frequency.exponentialRampToValueAtTime(WHALE_FORMANT_HZ[0], time + T);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(WHALE_LEVEL, time + 0.14 * T);
-    env.gain.exponentialRampToValueAtTime(WHALE_LEVEL * 0.25, time + 0.34 * T); // tuck into the mix early
-    env.gain.exponentialRampToValueAtTime(0.0001, time + T); // then tail out slowly
-    for (const [type, mult, cents, lvl] of [
-      ["sawtooth", 1, -7, 1.0],
-      ["sawtooth", 1, 7, 1.0],
-      ["sine", 2, 0, 0.7],
-    ] as [OscillatorType, number, number, number][]) {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.detune.value = cents;
-      o.frequency.setValueAtTime(bend(-2) * mult, time);
-      o.frequency.exponentialRampToValueAtTime(bend(g) * mult, time + 0.24 * T);
-      o.frequency.exponentialRampToValueAtTime(bend(-g / 2) * mult, time + T);
-      vibDepth.connect(o.detune);
-      const og = ctx.createGain();
-      og.gain.value = lvl;
-      o.connect(og);
-      og.connect(formant);
-      o.start(time);
-      o.stop(time + T + 0.05);
-    }
-    formant.connect(env);
-    this.route(env, "whale");
-    // Feed the big cavern reverb too so the whale blooms beyond Zone 7's tight box
-    const big = ctx.createGain();
-    big.gain.value = WHALE_BIG_VERB;
-    env.connect(big);
-    big.connect(this.space.bigVerb);
-    vib.start(time);
-    vib.stop(time + T + 0.05);
-  }
-
-  /**
    * Electro arp pluck: square + detuned saw through a resonant low-pass that snaps open on each
    * note (the squelch) and whose floor opens slowly across the phrase; short staccato decay.
    */
@@ -1896,8 +1792,9 @@ export class TechnoEngine {
     const adsr = bassEnvelope(w);
     filter.frequency.setTargetAtTime(floor, time, adsr.decay);
     env.gain.setTargetAtTime(0, time + adsr.gate, adsr.release);
-    if (this.reese && reeseDuckAt(s, this.c(s / 4), this.w(s / 4))) {
-      const g = this.reese.bassDuck.gain;
+    const r = this.held.get(reese as Sustained<never>) as ReeseNodes | undefined;
+    if (r && reeseDuckAt(s, this.c(s / 4), this.w(s / 4))) {
+      const g = r.bassDuck.gain;
       g.setTargetAtTime(REESE_BASS_DUCK, time, 0.003);
       g.setTargetAtTime(1, time + adsr.gate, REESE_DUCK_RELEASE);
     }
@@ -2450,7 +2347,9 @@ export class TechnoEngine {
     this.irCache.clear();
     this.noiseLoops.clear();
     this.openHatEnv = null;
-    this.sweep = this.reese = this.hum = this.buzz = this.eye = this.core = this.voidVoice = this.breath = null;
+    this.held.clear();
+    this.kit = null;
+    this.sweep = this.hum = this.buzz = this.eye = this.core = this.voidVoice = this.breath = null;
     this.ctx?.close().catch(() => {});
     this.ctx = null;
   }

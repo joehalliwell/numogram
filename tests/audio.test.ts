@@ -14,12 +14,10 @@ import {
   droneMode,
   bassHz,
   bassNote,
-  reeseLevel,
   stabMotif,
   zoneSemitones,
   entryVoice,
   arpNote,
-  whaleAt,
   closedHatAt,
   dubChordAt,
   hatAt,
@@ -39,6 +37,8 @@ import {
 } from "../src/audio/pattern";
 import { ROUTE } from "../src/core/droste";
 import { loopClock as C } from "../src/core/clock";
+import { reeseLevel } from "../src/audio/voices/reese";
+import { whale } from "../src/audio/voices/whale";
 import {
   BPM,
   LOOP_BEATS,
@@ -262,7 +262,7 @@ describe("zone entry voices: dispatch", () => {
         expect(entryVoice(loreW(beat))).toBe("arp");
         expect(inDive(beat)).toBe(false);
       }
-      if (s % 2 === 0 && whaleAt(C(beat), loreW(beat))) expect(entryVoice(loreW(beat))).toBe("whale");
+      if (s % 2 === 0 && whale.at(s / 2, C(beat), loreW(beat))) expect(entryVoice(loreW(beat))).toBe("whale");
       const p = sweepPos(C(beat), loreW(beat));
       if (p !== null) {
         expect(entryVoice(loreW(beat))).toBe("sweep");
