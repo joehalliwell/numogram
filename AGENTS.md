@@ -71,7 +71,9 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
   (`BloomScene`, `TechnoEngine`, `regimeAt`, the pattern functions) are handed it as a `Score` or a
   `World` (`src/core/score.ts`) and ask it by zone. Only `src/score` reads the zone tables in
   `config.ts` (`score.test.ts`). A world's character is content: add it to its part, never as a
-  `zone === n` branch in a mechanism.
+  `zone === n` branch in a mechanism. The groove (`src/score/groove.ts`) is the score's rhythm layer:
+  what the kit and bass play at each moment of a world. Mechanisms (`src/core`) and the score never
+  import a renderer (`audio`, `gpu`); `layers.test.ts` enforces it.
 - **Steering:** a pick (`Itinerary`, keys/clicks) only sets the next dive target; the crisis then
   grows there and the swarm, camera and reticle follow as usual. Offline tables, export and tests
   follow the lore's `ROUTE`; only live frames read the itinerary.
@@ -98,7 +100,7 @@ any visual change, and §2 before touching zoom, bloom, swarm, camera, or overla
     particles are drawn in `swarm_step.wgsl` (`sp`), never `drawPos`, telemetry or the camera, so the
     swarm still drives the camera.
   - *The kick shakes the chamber:* the non-diegetic kick pumps visual gain and the swarm
-    (`kickPump`, `kickImpulse` read the groove's kick).
+    (`kickPump`, `kickImpulse` read the same `kickAt` the techno bus plays).
   - *The lab leaks into a world:* a groove can ask for the lab metronome (`groove.metronome`).
   - *A world blinds the analysis* (`ZoneEnv.blind`).
 - The diagram (sprouting, timeloop activation, crisis) drives the particle swarm; the swarm drives (or
