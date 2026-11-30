@@ -19,6 +19,8 @@ export interface Kit {
   noiseLoop(seconds: number, seed: number): AudioBuffer;
   /** A soft-clip waveshaper curve (higher amount = harder), cached per amount. */
   driveCurve(amount: number): Float32Array<ArrayBuffer>;
+  /** A short white-noise buffer for hit transients. */
+  readonly noise: AudioBuffer;
   /** The big cavern reverb's input (the machinery reverb). */
   readonly bigVerb: AudioNode;
 }
