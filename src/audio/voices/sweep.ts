@@ -1,7 +1,10 @@
 /** The sweep: looped white noise through a resonant band-pass rising across the phrase, under the kick. */
-import { SWEEP_HZ, SWEEP_LEVEL, SWEEP_Q } from "../../config";
 import { entryVoice, sweepFade, sweepPos } from "../pattern";
 import type { Sustained } from "../voice";
+
+const SWEEP_HZ = [180, 7000] as const; // noise band-pass centre at landing and at the dive (swept exponentially)
+const SWEEP_Q = 4; // noise band-pass resonance: higher = more whistling
+const SWEEP_LEVEL = 0.22; // noise level at full fade-in
 
 interface Nodes {
   filter: BiquadFilterNode;

@@ -6,8 +6,10 @@ deliberately short and cryptic, so keep it that way. Read §1 before
 any visual change, and §2 before touching zoom, bloom, swarm, camera, or overlay code.
 
 ## Where things stand
-- **Every tuning knob lives in `src/config.ts`** (grouped by subsystem). Add new knobs there, not
-  in the module that uses them. WGSL cannot import it: mirror and test (see `CHAMBER_OVERSCAN`).
+- **Knobs live in three places:** mechanism knobs in `src/config.ts` (grouped by subsystem); an entry
+  voice's own knobs at the head of its file in `src/audio/voices/`; a zone's content in its part
+  (`src/score/zones/zN.ts`). Add a knob there, never inline in a function body. WGSL cannot import
+  config: mirror and test (see `CHAMBER_OVERSCAN`).
 - **Per-segment settings live in `SEGMENTS`** (beats, insight): never add a parallel per-segment
   array. Loop timing (`LOOP_BEATS`, `LOOP_SECONDS`, `SEG_BOUNDS`, `SEG_HOLDS`) is
   derived from it; don't hand-edit derived values. Names: subsystem prefix + unit suffix

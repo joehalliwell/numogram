@@ -1,10 +1,15 @@
 /** The eye: a deep sine sub at the world's root, sinking over the world, and sparse 'tch' ticks like a signal dropping out. */
-import { EYE_FALL_SEMIS, EYE_SUB_LEVEL, EYE_TCH_LEVEL, EYE_TCH_RATE, LOOP_BEATS } from "../../config";
+import { LOOP_BEATS } from "../../config";
 import { hnoise } from "../../core/anim";
 import { type WorldClock, onDiveBeat } from "../../core/clock";
 import type { World } from "../../core/score";
 import { DRONE_HZ, entryVoice, phraseProgress, sweepFade } from "../pattern";
 import { type Hits, type Sustained, setOrRamp } from "../voice";
+
+const EYE_SUB_LEVEL = 0.22; // the eye's sub pressure at full fade-in
+const EYE_FALL_SEMIS = 3; // how far the sub sinks over the world (semitones)
+const EYE_TCH_RATE = 0.06; // chance of a 'tch' on each sixteenth
+const EYE_TCH_LEVEL = 0.07; // 'tch' tick peak gain
 
 interface Nodes {
   sub: OscillatorNode;

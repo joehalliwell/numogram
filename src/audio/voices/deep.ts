@@ -2,20 +2,19 @@
  * The deep: a nasal 'mnm' hum on the world's root (saw + triangle through formants), hydrophone
  * sonar pings, and bubbles. Hits never sound through the dive beat.
  */
-import {
-  DEEP_BUBBLE_LEVEL,
-  DEEP_BUBBLE_RATE,
-  DEEP_HUM_FORMANTS_HZ,
-  DEEP_HUM_LEVEL,
-  DEEP_HUM_Q,
-  DEEP_SONAR_LEVEL,
-  DEEP_SONAR_VIBRATO,
-  LOOP_BEATS,
-} from "../../config";
+import { LOOP_BEATS } from "../../config";
 import { hnoise } from "../../core/anim";
 import { onDiveBeat } from "../../core/clock";
 import { DRONE_HZ, entryVoice, sweepFade } from "../pattern";
 import { type Hits, type Sustained, setOrRamp } from "../voice";
+
+const DEEP_HUM_LEVEL = 0.12; // the 'mnm' hum at full fade-in
+const DEEP_HUM_FORMANTS_HZ = [260, 2500] as const; // nasal 'm' formants: the murmur and its ring
+const DEEP_HUM_Q = 5; // formant resonance: higher = more vocal
+const DEEP_BUBBLE_RATE = 0.1; // chance of a bubble on each sixteenth
+const DEEP_BUBBLE_LEVEL = 0.05; // bubble blip peak gain
+const DEEP_SONAR_LEVEL = 0.095; // Drexciyan hydrophone sonar ping peak gain
+const DEEP_SONAR_VIBRATO = [3.2, 62] as const; // underwater vibrato on the hydrophone ping: rate (Hz) and depth (cents)
 
 interface Nodes {
   oscs: OscillatorNode[];

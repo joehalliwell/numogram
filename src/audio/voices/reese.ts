@@ -3,24 +3,23 @@
  * resonant low-pass (slow LFO creep plus a rise across the phrase) -> kick sidechain -> bass
  * sidechain (it hears every bass note) -> level. Holds the world's root, then drops REESE_DROP_SEMIS halfway through the phrase.
  */
-import {
-  LOOP_SECONDS,
-  REESE_BASS_DUCK,
-  REESE_CUTOFF_HZ,
-  REESE_DETUNE_CENTS,
-  REESE_DRIVE,
-  REESE_DUCK_RELEASE,
-  REESE_DROP_SEMIS,
-  REESE_GLIDE,
-  REESE_LEVEL,
-  REESE_LFO_CYCLES,
-  REESE_OCTAVES,
-  REESE_RESONANCE,
-} from "../../config";
+import { LOOP_SECONDS } from "../../config";
 import type { WorldClock } from "../../core/clock";
 import type { World } from "../../core/score";
 import { DRONE_HZ, entryVoice, phraseProgress, sweepFade } from "../pattern";
 import type { Sustained } from "../voice";
+
+const REESE_OCTAVES = 1; // Reese root above the drone's world root (octaves)
+const REESE_DROP_SEMIS = 1; // semitones the Reese drops at the halfway mark (even when discordant against the bass)
+const REESE_GLIDE = 0.035; // pitch-bend time constant on the Reese drop (s)
+const REESE_LEVEL = 0.2; // Reese peak gain at full fade-in (ducked by kick)
+const REESE_DETUNE_CENTS = [-26, -9, 9, 26] as const; // detuned sawtooth spread for slow phase-beating
+const REESE_CUTOFF_HZ = [240, 1250] as const; // low-pass floor at rest and peak heat-haze creep (Hz)
+const REESE_RESONANCE = 3.2; // Reese low-pass Q: higher = more nasal growl
+const REESE_LFO_CYCLES = 11; // heat-haze filter creep rate (whole cycles per loop)
+const REESE_DRIVE = 5; // soft saturation drive on the Reese stack
+const REESE_BASS_DUCK = 0.2; // Reese gain under each bass note (sidechained to the bass): lower = more rhythm
+const REESE_DUCK_RELEASE = 0.05; // how fast the Reese swells back after a bass note (s, time constant)
 
 export interface ReeseNodes {
   oscs: OscillatorNode[];

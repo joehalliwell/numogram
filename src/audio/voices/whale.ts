@@ -3,17 +3,16 @@
  * and sags half that below over WHALE_SECONDS, with a slow vibrato, through a vowel band opening and
  * closing, in the world's own room and the big cavern reverb.
  */
-import {
-  WHALE_BIG_VERB,
-  WHALE_FORMANT_HZ,
-  WHALE_GLIDE_SEMIS,
-  WHALE_LEVEL,
-  WHALE_OCTAVES,
-  WHALE_SECONDS,
-  WHALE_VIBRATO,
-} from "../../config";
 import { entryVoice } from "../pattern";
 import type { Hits } from "../voice";
+
+const WHALE_SECONDS = 8.0; // one whale call, swell to fade (s)
+const WHALE_OCTAVES = 0; // its pitch above the drone's world root (octaves)
+const WHALE_LEVEL = 0.42; // its peak gain into the vowel formant (higher = cuts further through the groove)
+const WHALE_GLIDE_SEMIS = 5; // how far the moan rises above its pitch, and half that it sags below at the end
+const WHALE_VIBRATO = [2.2, 18] as const; // its slow vibrato: rate (Hz) and depth (cents)
+const WHALE_FORMANT_HZ = [180, 560] as const; // the dark submarine vowel band it opens through
+const WHALE_BIG_VERB = 0.95; // the whale's send into the big reverb (BIG_VERB_SECONDS): higher = more cavernous
 
 /** Calls, in beats after landing (Bar 3 Beat 1). */
 const CALLS = [8];

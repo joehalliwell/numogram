@@ -3,11 +3,19 @@
  * resonant band-pass swirling in whole cycles per loop; gated per sixteenth into electro bursts over
  * a faint swarm (BUZZ_FLOOR).
  */
-import { BUZZ_FLOOR, BUZZ_LEVEL, BUZZ_OCTAVES, BUZZ_Q, BUZZ_SWIRL_CYCLES, BUZZ_SWIRL_HZ, BUZZ_WING_HZ, LOOP_SECONDS } from "../../config";
+import { LOOP_SECONDS } from "../../config";
 import type { WorldClock } from "../../core/clock";
 import type { World } from "../../core/score";
 import { DRONE_HZ, entryVoice } from "../pattern";
 import type { Sustained } from "../voice";
+
+const BUZZ_OCTAVES = 2; // the buzz cluster above the drone's world root (octaves)
+const BUZZ_LEVEL = 0.06; // buzz burst peak gain
+const BUZZ_FLOOR = 0.15; // the swarm's level between bursts, relative to a burst
+const BUZZ_WING_HZ = 27; // wingbeat tremolo rate
+const BUZZ_SWIRL_HZ = [450, 1900] as const; // the swirling band-pass's range
+const BUZZ_SWIRL_CYCLES = 11; // swirl rate (whole cycles per loop)
+const BUZZ_Q = 7; // swirl band-pass resonance
 
 interface Nodes {
   oscs: OscillatorNode[];

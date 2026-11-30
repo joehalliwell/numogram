@@ -1,8 +1,14 @@
 /** The core: an inharmonic metal tone (plate / bell partials) at the world's root, slowly swelling, struck like an iron plate. */
-import { CORE_LEVEL, CORE_OCTAVES, CORE_PARTIALS, CORE_STRIKE_LEVEL, CORE_SWELL_CYCLES, LOOP_SECONDS } from "../../config";
+import { LOOP_SECONDS } from "../../config";
 import { onDiveBeat } from "../../core/clock";
 import { DRONE_HZ, entryVoice, sweepFade } from "../pattern";
 import { type Hits, type Sustained, setOrRamp } from "../voice";
+
+const CORE_OCTAVES = 1; // the metal tone's root above the drone's world root (octaves)
+const CORE_PARTIALS = [1, 2.76, 5.4, 8.93] as const; // its inharmonic (plate / bell) partials
+const CORE_LEVEL = 0.07; // metal tone at full fade-in
+const CORE_STRIKE_LEVEL = 0.14; // clangorous iron-plate strike peak gain
+const CORE_SWELL_CYCLES = 9; // its slow swell (whole cycles per loop)
 
 interface Nodes {
   oscs: OscillatorNode[];

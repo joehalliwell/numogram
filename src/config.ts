@@ -290,18 +290,8 @@ export const BASS_ENV_OCTAVES = 1.6; // filter envelope sweep above the floor on
 export const BASS_ENV_DECAY = 0.07; // filter envelope time constant (s): lower = snappier pluck
 export const BASS_RESONANCE = 5; // filter Q: higher = more squelch
 
-// ── Audio entry voices (what entering a zone's world sounds like; the voices are in audio/voices/) ─
-export const SWEEP_HZ = [180, 7000] as const; // noise band-pass centre at landing and at the dive (swept exponentially)
-export const SWEEP_Q = 4; // noise band-pass resonance: higher = more whistling
-export const SWEEP_LEVEL = 0.22; // noise level at full fade-in
+// ── Audio entry voices (shared; each voice's own knobs head its file in audio/voices/) ─────────
 export const SWEEP_FADE_BEATS = 4; // fade-in after landing
-export const WHALE_SECONDS = 8.0; // one whale call, swell to fade (s)
-export const WHALE_OCTAVES = 0; // its pitch above the drone's world root (octaves)
-export const WHALE_LEVEL = 0.42; // its peak gain into the vowel formant (higher = cuts further through the groove)
-export const WHALE_GLIDE_SEMIS = 5; // how far the moan rises above its pitch, and half that it sags below at the end
-export const WHALE_VIBRATO = [2.2, 18] as const; // its slow vibrato: rate (Hz) and depth (cents)
-export const WHALE_FORMANT_HZ = [180, 560] as const; // the dark submarine vowel band it opens through
-export const WHALE_BIG_VERB = 0.95; // the whale's send into the big reverb (BIG_VERB_SECONDS): higher = more cavernous
 export const BIG_VERB_SECONDS = 7; // the big reverb (landing ker-chunk, the smash; whatever the world's room): decay to -60 dB (s)...
 export const BIG_VERB_DAMP = 0.04; // ...tail damping (low = hissy, noisy)...
 export const BIG_VERB_MIX = 0.9; // ...send level...
@@ -338,54 +328,7 @@ export const KERCHUNK_THUD_HZ = [58, 24] as const; // the seat's sub thud: at th
 export const KERCHUNK_CLANG_HZ = [58, 91, 134, 208, 305, 440] as const; // inharmonic metal partials of the seat
 export const KERCHUNK_CLANG_DECAY = 1.1; // clang decay (s)
 export const KERCHUNK_RATTLE = 0.45; // debris settling after the seat (s)
-export const ARP_OCTAVES = 2; // arp root above the drone's world root (octaves)
-export const ARP_LEVEL = 0.09; // arp pluck peak gain (accented)
-export const ARP_DECAY = 0.12; // arp pluck decay (s): short = staccato
-export const ARP_CUTOFF_HZ = [320, 2200] as const; // arp filter floor at Bar 2 and at the dive (swept exponentially)
-export const ARP_ENV_OCTAVES = 2.2; // per-note filter snap above the floor (octaves): the squelch
-export const ARP_RESONANCE = 10; // arp filter Q
 
-export const REESE_OCTAVES = 1; // Reese root above the drone's world root (octaves)
-export const REESE_DROP_SEMIS = 1; // semitones the Reese drops at the halfway mark (even when discordant against the bass)
-export const REESE_GLIDE = 0.035; // pitch-bend time constant on the Reese drop (s)
-export const REESE_LEVEL = 0.2; // Reese peak gain at full fade-in (ducked by kick)
-export const REESE_DETUNE_CENTS = [-26, -9, 9, 26] as const; // detuned sawtooth spread for slow phase-beating
-export const REESE_CUTOFF_HZ = [240, 1250] as const; // low-pass floor at rest and peak heat-haze creep (Hz)
-export const REESE_RESONANCE = 3.2; // Reese low-pass Q: higher = more nasal growl
-export const REESE_LFO_CYCLES = 11; // heat-haze filter creep rate (whole cycles per loop)
-export const REESE_DRIVE = 5; // soft saturation drive on the Reese stack
-export const REESE_BASS_DUCK = 0.2; // Reese gain under each bass note (sidechained to the bass): lower = more rhythm
-export const REESE_DUCK_RELEASE = 0.05; // how fast the Reese swells back after a bass note (s, time constant)
-export const CORE_OCTAVES = 1; // the metal tone's root above the drone's world root (octaves)
-export const CORE_PARTIALS = [1, 2.76, 5.4, 8.93] as const; // its inharmonic (plate / bell) partials
-export const CORE_LEVEL = 0.07; // metal tone at full fade-in
-export const CORE_STRIKE_LEVEL = 0.14; // clangorous iron-plate strike peak gain
-export const CORE_SWELL_CYCLES = 9; // its slow swell (whole cycles per loop)
-export const VOID_LEVEL = 0.1; // black-snow hiss at full fade-in
-export const VOID_HZ = [2200, 240] as const; // void band-pass centre at landing and at the cut (swept exponentially across the world)
-export const BUZZ_OCTAVES = 2; // the buzz cluster above the drone's world root (octaves)
-export const BUZZ_LEVEL = 0.06; // buzz burst peak gain
-export const BUZZ_FLOOR = 0.15; // the swarm's level between bursts, relative to a burst
-export const BUZZ_WING_HZ = 27; // wingbeat tremolo rate
-export const BUZZ_SWIRL_HZ = [450, 1900] as const; // the swirling band-pass's range
-export const BUZZ_SWIRL_CYCLES = 11; // swirl rate (whole cycles per loop)
-export const BUZZ_Q = 7; // swirl band-pass resonance
-export const EYE_SUB_LEVEL = 0.22; // the eye's sub pressure at full fade-in
-export const EYE_FALL_SEMIS = 3; // how far the sub sinks over the world (semitones)
-export const EYE_TCH_RATE = 0.06; // chance of a 'tch' on each sixteenth
-export const EYE_TCH_LEVEL = 0.07; // 'tch' tick peak gain
-export const BREATH_OCTAVES = 4; // the breath line's root above the drone's world root (octaves)
-export const BREATH_LEVEL = 0.06; // breath line at full fade-in
-export const BREATH_GLIDE = 0.25; // glide time constant between its notes (s)
-export const BREATH_CUTOFF_HZ = 2600; // soft low-pass on its strings
-export const BREATH_NOISE = 0.6; // breath noise (band-passed around the note) relative to the strings
-export const DEEP_HUM_LEVEL = 0.12; // the 'mnm' hum at full fade-in
-export const DEEP_HUM_FORMANTS_HZ = [260, 2500] as const; // nasal 'm' formants: the murmur and its ring
-export const DEEP_HUM_Q = 5; // formant resonance: higher = more vocal
-export const DEEP_BUBBLE_RATE = 0.1; // chance of a bubble on each sixteenth
-export const DEEP_BUBBLE_LEVEL = 0.05; // bubble blip peak gain
-export const DEEP_SONAR_LEVEL = 0.095; // Drexciyan hydrophone sonar ping peak gain
-export const DEEP_SONAR_VIBRATO = [3.2, 62] as const; // underwater vibrato on the hydrophone ping: rate (Hz) and depth (cents)
 export const WOBBLE_DEPTH = 0.004; // pitch-wobble delay swing at full wobble (s)
 export const WOBBLE_CYCLES = 23; // wobble LFO rate (whole cycles per loop)
 

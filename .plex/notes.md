@@ -9,7 +9,8 @@ recursive branching, a heavy 2D Kalman gimbal tracking the live intensity-weight
 mass, a smooth pre-dive coil into a short wormhole dive caught by a stiff damped harmonic spring
 detent, all resolved by a fixed GPU particle swarm and read by a crisp, glitching analysis overlay.
 
-Values live in code, not here: every tuning knob is in `src/config.ts`. This document names knobs and
+Values live in code, not here: mechanism knobs are in `src/config.ts`, a voice's at the head of its
+file in `src/audio/voices/`, a zone's content in its part (`src/score/zones/`). This document names knobs and
 says what they do.
 
 ```sh
@@ -182,7 +183,7 @@ digitally reduced triangular numbers. Tests tie every drawn arrow to the arithme
 - Paths are polylines sampled by arc length, trimmed to zone discs.
 
 ### Seamless looping (`src/core/anim.ts`)
-- Every tuning knob lives in `src/config.ts`, grouped by subsystem.
+- Mechanism knobs live in `src/config.ts`, grouped by subsystem (voices and parts keep their own).
 - Every frame is a function of loop phase `t ∈ [0, 1)` over `LOOP_SECONDS` (`LOOP_BEATS` at `BPM`,
   an exact number of frames at `FPS`; `config.test.ts` checks they agree).
 - All motion uses whole numbers of cycles per loop (`wave`, `osc`, `travel` reject non-integers).
