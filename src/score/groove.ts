@@ -3,19 +3,18 @@
  * dub chord) and the bass play at each moment of a world, by its `WorldClock` and its part's
  * `groove`. Pure; the techno engine plays it and the swarm shakes to its kick (a conceit).
  */
-import {
-  CHH_ENTRY_BARS,
-  CHH_PAN_SPREAD,
-  CHH_RATCHET_RATE,
-  DIVE_BEATS,
-  HAT_ENTRY_BARS,
-  LOOP_BEATS,
-  MICRO_ENTRY_BARS,
-  SNARE_ENTRY_BARS,
-} from "../config";
+import { DIVE_BEATS, LOOP_BEATS } from "../config";
 import { hnoise } from "../core/anim";
 import { type WorldClock, onDiveBeat } from "../core/clock";
 import type { World } from "../core/score";
+
+// Entries: bars of music played since audio started (whatever the scene) before a layer comes in
+export const HAT_ENTRY_BARS = 8; // bars of music played (since audio started) before the open hat comes in
+export const SNARE_ENTRY_BARS = 16; // bars of music played (since audio started) before the snare comes in
+export const CHH_ENTRY_BARS = 4; // bars of music played before the sparse skittering closed hat enters
+export const MICRO_ENTRY_BARS = 4; // bars of music played before polymetric micro-percussion enters
+export const CHH_PAN_SPREAD = 0.35; // deterministic stereo pan drift half-width
+export const CHH_RATCHET_RATE = 0.24; // chance an active closed hat fires a quiet 32nd-note skitter ghost
 
 const LOOP_SIXTEENTHS = LOOP_BEATS * 4;
 
