@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { W, loreW } from "./support/world";
-import { fixtureScore } from "./support/fixtureScore";
+import { everythingScore, fixtureScore } from "./support/fixtureScore";
+import { VOICES } from "../src/audio/technoEngine";
+import { onDiveBeat } from "../src/core/clock";
+
+const ZONES_0_9 = Array.from({ length: 10 }, (_, z) => z);
 import { worldOf } from "../src/core/score";
 import { SCORE } from "../src/score";
 import {
@@ -16,7 +20,6 @@ import {
   bassNote,
   stabMotif,
   zoneSemitones,
-  entryVoice,
   closedHatAt,
   dubChordAt,
   hatAt,
@@ -25,7 +28,6 @@ import {
   bassEnvelope,
   metronomeAt,
   microPercAt,
-  sweepPos,
   snareAt,
   duckGain,
   impulseResponse,
@@ -36,9 +38,6 @@ import {
 } from "../src/audio/pattern";
 import { ROUTE } from "../src/core/droste";
 import { loopClock as C } from "../src/core/clock";
-import { reeseLevel } from "../src/audio/voices/reese";
-import { whale } from "../src/audio/voices/whale";
-import { arpNote } from "../src/audio/voices/arp";
 import {
   BPM,
   LOOP_BEATS,
@@ -244,30 +243,33 @@ describe("stab motif contract", () => {
   });
 });
 
-describe("zone entry voices: dispatch", () => {
-  it("picks each world's entry voice from its zone's environment", () => {
-    for (let i = 0; i < SEG_BEATS.length; i++) {
-      for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.5) {
-        expect(entryVoice(loreW(b))).toBe(envOf(worldZone(b)).voice ?? null);
-      }
+describe("voices: each sounds only in worlds whose part names it", () => {
+  const grid = (v: { grid: "eighth" | "sixteenth" }) => (v.grid === "eighth" ? 2 : 4);
+
+  it("no voice is wanted, or hits, in a world without an entry voice, and each is wanted by some voice", () => {
+    const plain = worldOf(fixtureScore(), 0);
+    for (const v of VOICES.sustained) expect(v.wants(plain)).toBe(false);
+    for (const v of VOICES.hits) {
+      const n = grid(v);
+      for (let s = 0; s < LOOP_BEATS * n; s++) expect(v.at(s, C(s / n), plain)).toBeNull();
+    }
+    const every = everythingScore();
+    for (const v of VOICES.sustained) expect(ZONES_0_9.some((z) => v.wants(worldOf(every, z)))).toBe(true);
+    for (const v of VOICES.hits) {
+      const n = grid(v);
+      const sounds = ZONES_0_9.some((z) => Array.from({ length: LOOP_BEATS * n }, (_, s) => v.at(s, C(s / n), worldOf(every, z))).some((h) => h !== null));
+      expect(sounds).toBe(true);
     }
   });
 
-  it("sounds each voice only in its own world and never through the dive", () => {
-    const inDive = (beat: number) =>
-      segStarts.some((s, i) => i > 0 && beat >= s - DIVE_BEATS && beat < s);
-    for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
-      const beat = s / 4;
-      if (arpNote(C(beat), loreW(beat))) {
-        expect(entryVoice(loreW(beat))).toBe("arp");
-        expect(inDive(beat)).toBe(false);
-      }
-      if (s % 2 === 0 && whale.at(s / 2, C(beat), loreW(beat))) expect(entryVoice(loreW(beat))).toBe("whale");
-      const p = sweepPos(C(beat), loreW(beat));
-      if (p !== null) {
-        expect(entryVoice(loreW(beat))).toBe("sweep");
-        expect(p).toBeGreaterThanOrEqual(0);
-        expect(p).toBeLessThanOrEqual(1);
+  it("no one-shot voice hits on the dive beat, in any world", () => {
+    const every = everythingScore();
+    for (const v of VOICES.hits) {
+      const n = grid(v);
+      for (const z of ZONES_0_9) {
+        for (let s = 0; s < LOOP_BEATS * n; s++) {
+          if (onDiveBeat(C(s / n))) expect(v.at(s, C(s / n), worldOf(every, z))).toBeNull();
+        }
       }
     }
   });
@@ -396,19 +398,6 @@ describe("per-zone kick, skittering closed HH, micro-percussion and dub chords",
   });
 });
 
-describe("steering: zone-dependent score functions honour an explicit zone", () => {
-  it("plays the given zone's world instead of the lore's, wherever in the loop", () => {
-    for (let z = 0; z < 10; z++) {
-      for (const beat of [1, 40, 70]) {
-        expect(entryVoice(W(z))).toBe(envOf(z).voice ?? null);
-        // Same zone, same key, wherever it is played
-        expect(droneHz(beat, z)).toBe(droneHz(beat + 32, z));
-        expect(sweepPos(C(beat), W(z)) !== null).toBe(entryVoice(W(z)) === "sweep");
-      }
-    }
-  });
-});
-
 describe("metronome: the instrument's clock, in worlds whose groove asks for it", () => {
   for (let zone = 0; zone < 10; zone++) {
     it(`zone ${zone}: no clicks unless its groove asks for the metronome; periodic`, () => {
@@ -435,15 +424,16 @@ describe("bass envelope: a world's groove can tighten (or loosen) the whole bass
 });
 
 describe("Reese rhythm: ducked against the bass", () => {
-  for (let zone = 0; zone < 10; zone++) {
-    it(`zone ${zone}: the Reese ducks exactly on the bass notes of a Reese world, and loops`, () => {
-      const reese = envOf(zone).voice === "reese";
-      for (let s = 0; s < LOOP_BEATS * 4; s++) {
-        const live = reeseLevel(C(s / 4), W(zone)) !== null;
-        expect(reeseDuckAt(s, C(s / 4), W(zone))).toBe(reese && live && bassNote(s, C(s / 4), W(zone)) !== null);
-      }
-      expect(reeseDuckAt(LOOP_BEATS * 4 + 6, C(LOOP_BEATS + 1.5), W(zone))).toBe(reeseDuckAt(6, C(1.5), W(zone)));
-    });
-  }
-
+  it("ducks exactly on the bass notes of a Reese world, and never outside one", () => {
+    const score = fixtureScore({ 4: { voice: "reese" } });
+    const [reese, plain] = [worldOf(score, 4), worldOf(score, 5)];
+    let ducks = 0;
+    for (let s = 0; s < LOOP_BEATS * 4; s++) {
+      const duck = reeseDuckAt(s, C(s / 4), reese);
+      expect(duck).toBe(bassNote(s, C(s / 4), reese) !== null);
+      expect(reeseDuckAt(s, C(s / 4), plain)).toBe(false);
+      if (duck) ducks++;
+    }
+    expect(ducks).toBeGreaterThan(0); // not vacuous
+  });
 });

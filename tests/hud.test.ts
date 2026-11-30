@@ -1,14 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { SCORE } from "../src/score";
 import { BloomScene } from "../src/core/bloom";
 import type { SceneFrame } from "../src/core/types";
 import { overlayLocked } from "../src/overlay/glitch";
 import { isHud, renderOverlay } from "../src/overlay/overlayRenderer";
 import { trackerGeometry } from "../src/overlay/tracker";
 import { ACCENT, LOOP_FRAMES } from "../src/config";
+import { fixtureScore, type PartSketch } from "./support/fixtureScore";
+
+/** Worlds that take away all they can from the analysis: blind to everything, snowed in or cut straight. */
+const sketches: Record<number, PartSketch> = {};
+for (let z = 0; z < 10; z++) {
+  sketches[z] = { blind: ["gates", "rites", "analysis"], ...(z % 2 === 0 ? { regime: { snow: 1 } } : { straight: true }) };
+}
 
 const FRAMES = LOOP_FRAMES;
-const scene = new BloomScene(SCORE, 0);
+const scene = new BloomScene(fixtureScore(sketches), 0);
 const frames: SceneFrame[] = [];
 for (let k = 0; k < FRAMES; k += 2) frames.push(scene.buildFrame(k / FRAMES, k, 16 / 9, 2, false));
 const hud = (f: SceneFrame, role: string) => f.texts.filter((op) => op.role === role);

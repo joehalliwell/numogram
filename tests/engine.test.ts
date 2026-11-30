@@ -4,7 +4,7 @@ import { TechnoEngine } from "../src/audio/technoEngine";
 import { Itinerary } from "../src/core/itinerary";
 import { BPM, KERCHUNK_DRAG_EIGHTHS, LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ, SEG_BEATS, SMASH_DIP_EIGHTHS, SMASH_SWELL_EIGHTHS } from "../src/config";
 import type { Score } from "../src/core/score";
-import { fixtureScore } from "./support/fixtureScore";
+import { everythingScore, fixtureScore } from "./support/fixtureScore";
 import { FakeContext, installFakeWindow } from "./support/fakeAudio";
 
 let tick: () => void = () => {};
@@ -15,7 +15,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
   it("builds its graph and schedules a whole loop in every zone without an illegal call", async () => {
     const fake = new FakeContext();
     ({ tick, uninstall } = installFakeWindow(fake));
-    const engine = new TechnoEngine(SCORE);
+    const engine = new TechnoEngine(everythingScore());
     for (let zone = 0; zone < 10; zone++) {
       const it0 = new Itinerary();
       engine.setItinerary(it0);
@@ -37,7 +37,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
   it("builds, plays and dismisses every zone voice as the itinerary hops through all ten zones", async () => {
     const fake = new FakeContext();
     ({ tick, uninstall } = installFakeWindow(fake));
-    const engine = new TechnoEngine(SCORE);
+    const engine = new TechnoEngine(everythingScore());
     const itin = new Itinerary();
     for (let w = 0; w < 12; w++) itin.pick(w, (w * 3 + 1) % 10, 10);
     engine.setItinerary(itin);
