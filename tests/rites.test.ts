@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { BloomScene } from "../src/core/bloom";
 import { Layout } from "../src/core/layout";
 import { DEMONS, GATES, current, syzygy } from "../src/core/model";
@@ -51,7 +52,7 @@ describe("rites: the Pandemonium Matrix's rite paths", () => {
 });
 
 describe("rites on screen", () => {
-  const scene = new BloomScene(0); // full insight by default in the app; staged here to check gating
+  const scene = new BloomScene(SCORE, 0); // full insight by default in the app; staged here to check gating
   const frames: SceneFrame[] = [];
   for (let k = 0; k < 1440; k += 3) frames.push(scene.buildFrame(k / 1440, k, 16 / 9, 2, false));
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { BloomScene } from "../src/core/bloom";
 import { TelemetryLink, telemetryDropouts, telemetryLost } from "../src/core/dropout";
 import type { Vec2 } from "../src/core/types";
@@ -74,7 +75,7 @@ describe("TelemetryLink", () => {
 describe("offline camera track through a stall", () => {
   it("coasts on prediction alone: a straight, decelerating line, no measurement steering", () => {
     const seed = 0;
-    const scene = new BloomScene(seed);
+    const scene = new BloomScene(SCORE, seed);
     const track = scene["kalmanTrack"] as Vec2[];
     const N = track.length;
     const lost = (i: number) => telemetryLost(i / N, seed);

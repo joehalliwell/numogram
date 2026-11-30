@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { BloomScene } from "../src/core/bloom";
 import { defocusAt, focusHunts } from "../src/core/focus";
 import { regimeAt } from "../src/core/regime";
@@ -61,7 +62,7 @@ describe("focus hunting: the optics lose focus and hunt back", () => {
   });
 
   it("rides the scene frame, so live and export blur alike", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const [h] = focusHunts(0);
     const t = 0.5 * (h.start + h.end);
     expect(scene.buildFrame(t, Math.round(t * LOOP_FRAMES), 16 / 9, 0, false).defocus).toBe(defocusAt(t, 0));
@@ -73,7 +74,7 @@ describe("focus hunting: the optics lose focus and hunt back", () => {
 
 describe("black snow: a world can absorb light instead of emitting it", () => {
   it("snow is a regime field, crossfaded with the rest", () => {
-    for (let f = 0; f < 200; f++) expect(typeof regimeAt(f / 200).snow).toBe("number");
+    for (let f = 0; f < 200; f++) expect(typeof regimeAt(f / 200, SCORE).snow).toBe("number");
     expect(engine).toMatch(/options\?\.regime\?\.snow/);
     expect(display).toMatch(/mix\(\s*lvl \* g\s*,/);
   });

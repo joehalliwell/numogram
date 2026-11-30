@@ -17,8 +17,6 @@ import {
   SNARE_ENTRY_BARS,
   STAB_MOTIF_STEP,
   SWEEP_FADE_BEATS,
-  envOf,
-  scoreAcousticOf,
   DEEP_BUBBLE_RATE,
   EYE_FALL_SEMIS,
   EYE_TCH_RATE,
@@ -36,6 +34,7 @@ import {
 import { hnoise } from "../core/anim";
 import { ROUTE } from "../core/droste";
 import type { Acoustic, EntryVoice } from "../core/types";
+import type { World } from "../core/score";
 
 export const DRONE_HZ = 440 * 2 ** (DRONE_SEMITONES / 12);
 
@@ -96,8 +95,8 @@ export function beatsToCut(beat: number): number {
  * The bass envelope (s): note length (BASS_GATE of a sixteenth), release after it, and the filter
  * pluck's time constant (BASS_ENV_DECAY), all scaled by the world's `groove.bassGate` (lower = tighter).
  */
-export function bassEnvelope(zone?: number): { gate: number; release: number; decay: number } {
-  const k = zone === undefined ? 1 : (envOf(zone).groove.bassGate ?? 1);
+export function bassEnvelope(w?: World): { gate: number; release: number; decay: number } {
+  const k = w === undefined ? 1 : (w.part.groove.bassGate ?? 1);
   return { gate: BASS_GATE * (15 / BPM) * k, release: 0.012 * k, decay: BASS_ENV_DECAY * k };
 }
 
@@ -136,14 +135,14 @@ export function droneHz(beat: number, zone = worldZone(beat)): number {
  */
 export function kickAt(
   s: number,
-  zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
+  w: World,
 ): { accent: boolean; vel: number } | null {
   const i = wrap(s, LOOP_SIXTEENTHS);
   if (i % 4 !== 0) return null;
   const { seg, x } = segAt(i / 4);
   const launch = SEG_BEATS[seg] - DIVE_BEATS;
   if (x === 0 || x === launch) return { accent: true, vel: 1 };
-  switch (envOf(zone).groove.kick) {
+  switch (w.part.groove.kick) {
     case "four":
       return { accent: false, vel: 1 };
     case "none":
@@ -155,8 +154,8 @@ export function kickAt(
 
 // ── Zone entry voices ────────────────────────────────────────────────────────────────────────
 /** The entry voice of the world playing at this beat (by the zone it remerged on), if any. */
-export function entryVoice(beat: number, zone = worldZone(beat)): EntryVoice | null {
-  return envOf(zone).voice ?? null;
+export function entryVoice(w: World): EntryVoice | null {
+  return w.part.voice ?? null;
 }
 
 /** Beats since landing, and whether this beat is in the world's playable span (not the dive). */
@@ -166,15 +165,15 @@ function inWorld(beat: number): { x: number; live: boolean } {
 }
 
 /** Sweep position in [0, 1] across the world (landing -> dive), or null outside a sweep world. */
-export function sweepPos(beat: number, zone = worldZone(beat)): number | null {
-  if (entryVoice(beat, zone) !== "sweep") return null;
+export function sweepPos(beat: number, w: World): number | null {
+  if (entryVoice(w) !== "sweep") return null;
   const { seg, x } = segAt(beat);
   return Math.min(1, x / SEG_BEATS[seg]);
 }
 
 /** Void low-pass cutoff (Hz), swept exponentially down over the whole section, or null outside a void world. */
-export function voidHz(beat: number, zone = worldZone(beat)): number | null {
-  if (entryVoice(beat, zone) !== "void") return null;
+export function voidHz(beat: number, w: World): number | null {
+  if (entryVoice(w) !== "void") return null;
   const [hi, lo] = VOID_HZ;
   return hi * (lo / hi) ** phraseProgress(beat);
 }
@@ -189,8 +188,8 @@ export function phraseProgress(beat: number): number {
  * The breath line at this beat: a single held note, the world's root (semitones above it), or null
  * outside a breath world. No melody: it moves only by breathing (see breathSwell).
  */
-export function breathLine(beat: number, zone = worldZone(beat)): number | null {
-  return entryVoice(beat, zone) === "breath" ? 0 : null;
+export function breathLine(w: World): number | null {
+  return entryVoice(w) === "breath" ? 0 : null;
 }
 
 /** The breath's in-and-out over every 4 bars from landing, in [0, 1] (0 at landing, 1 mid-breath). */
@@ -199,26 +198,26 @@ export function breathSwell(beat: number): number {
 }
 
 /** Beating Reese fade-in in [0, 1] across a reese world, or null outside one. */
-export function reeseLevel(beat: number, zone = worldZone(beat)): number | null {
-  if (entryVoice(beat, zone) !== "reese") return null;
+export function reeseLevel(beat: number, w: World): number | null {
+  if (entryVoice(w) !== "reese") return null;
   return sweepFade(beat);
 }
 
 /** Reese pitch offset (semitones from its world root): holds root through the first half, drops by REESE_DROP_SEMIS at the halfway mark. */
-export function reeseSemis(beat: number, zone = worldZone(beat)): number | null {
-  if (entryVoice(beat, zone) !== "reese") return null;
+export function reeseSemis(beat: number, w: World): number | null {
+  if (entryVoice(w) !== "reese") return null;
   return phraseProgress(beat) >= 0.5 ? -REESE_DROP_SEMIS : 0;
 }
 
 /** Hydrophone sonar ping on loop sixteenth `s` in a deep world: steady single-note pitch ratio, or null (never on dive). */
 export function sonarAt(
   s: number,
-  zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
+  w: World,
 ): number | null {
   const i = wrap(s, LOOP_SIXTEENTHS);
   const beat = i / 4;
   const { x, live } = inWorld(beat);
-  if (entryVoice(beat, zone) !== "deep" || !live) return null;
+  if (entryVoice(w) !== "deep" || !live) return null;
   if (Math.round(x * 4) % 32 !== 10) return null;
   return 1.0;
 }
@@ -226,12 +225,12 @@ export function sonarAt(
 /** Heavy clangorous iron-plate strike on loop sixteenth `s` in a core world: velocity, or null (never on dive). */
 export function coreStrikeAt(
   s: number,
-  zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
+  w: World,
 ): number | null {
   const i = wrap(s, LOOP_SIXTEENTHS);
   const beat = i / 4;
   const { x, live } = inWorld(beat);
-  if (entryVoice(beat, zone) !== "core" || !live) return null;
+  if (entryVoice(w) !== "core" || !live) return null;
   const step = Math.round(x * 4) % 32;
   if (step === 6) return 0.95;
   if (step === 22) return 0.8;
@@ -246,25 +245,25 @@ const BUZZ_HITS = 5;
  * The buzz gate on loop sixteenth `s`: 1 on a burst, 0 between (the swarm stays faintly there), or
  * null outside a buzz world.
  */
-export function buzzGate(s: number, zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4)): number | null {
+export function buzzGate(s: number, w: World): number | null {
   const beat = wrap(s, LOOP_BEATS * 4) / 4;
-  if (entryVoice(beat, zone) !== "buzz") return null;
+  if (entryVoice(w) !== "buzz") return null;
   const i = (Math.round(segAt(beat).x * 4) + 2) % 16; // rotated two sixteenths off the downbeat
   return (i * BUZZ_HITS) % 16 < BUZZ_HITS ? 1 : 0;
 }
 
 /** The eye's sub, sinking over the world: semitones (<= 0) below the world's root, or null outside an eye world. */
-export function eyeFall(beat: number, zone = worldZone(beat)): number | null {
-  if (entryVoice(beat, zone) !== "eye") return null;
+export function eyeFall(beat: number, w: World): number | null {
+  if (entryVoice(w) !== "eye") return null;
   const { seg, x } = segAt(beat);
   return -EYE_FALL_SEMIS * (x / SEG_BEATS[seg]);
 }
 
 /** A 'tch' tick on loop sixteenth `s` in an eye world: sparse, irregular (hnoise), never through the dive. */
-export function tchAt(s: number, zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4)): boolean {
+export function tchAt(s: number, w: World): boolean {
   const i = wrap(s, LOOP_BEATS * 4);
   const beat = i / 4;
-  return entryVoice(beat, zone) === "eye" && inWorld(beat).live && hnoise(0x7c4, i) < EYE_TCH_RATE;
+  return entryVoice(w) === "eye" && inWorld(beat).live && hnoise(0x7c4, i) < EYE_TCH_RATE;
 }
 
 /** Sweep fade-in after landing, in [0, 1]. */
@@ -276,9 +275,9 @@ export function sweepFade(beat: number): number {
 const WHALE_CALLS = [8];
 
 /** Whether a whale call starts on loop eighth `e`. */
-export function whaleAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): boolean {
+export function whaleAt(e: number, w: World): boolean {
   const beat = wrap(e, LOOP_BEATS * 2) / 2;
-  return entryVoice(beat, zone) === "whale" && WHALE_CALLS.includes(segAt(beat).x);
+  return entryVoice(w) === "whale" && WHALE_CALLS.includes(segAt(beat).x);
 }
 
 /**
@@ -296,11 +295,11 @@ const ARP_FROM_BEATS = 4;
 
 export function arpNote(
   s: number,
-  zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4),
+  w: World,
 ): { semis: number; vel: number } | null {
   const beat = wrap(s, LOOP_BEATS * 4) / 4;
   const { x, live } = inWorld(beat);
-  if (entryVoice(beat, zone) !== "arp" || !live || x < ARP_FROM_BEATS) return null;
+  if (entryVoice(w) !== "arp" || !live || x < ARP_FROM_BEATS) return null;
   const idx = Math.round((x - ARP_FROM_BEATS) * 4);
   const inBar = idx % ARP_BAR.length;
   const arpBar = Math.floor(idx / ARP_BAR.length);
@@ -350,8 +349,8 @@ export function hatAt(played: number, e: number): boolean {
  * Metronome: the instrument's clock, one click per beat ("tick" on each bar's downbeat, else "tock"),
  * in worlds whose groove asks for it.
  */
-export function metronomeAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) / 2)): "tick" | "tock" | null {
-  if (!envOf(zone).groove.metronome) return null;
+export function metronomeAt(e: number, w: World): "tick" | "tock" | null {
+  if (!w.part.groove.metronome) return null;
   const i = wrap(e, LOOP_BEATS * 2);
   if (i % 2 !== 0) return null;
   return (i / 2) % 4 === 0 ? "tick" : "tock";
@@ -360,10 +359,10 @@ export function metronomeAt(e: number, zone = worldZone(wrap(e, LOOP_BEATS * 2) 
 export function snareAt(
   played: number,
   e: number,
-  zone = worldZone(wrap(e, LOOP_EIGHTHS) / 2),
+  w: World,
 ): boolean {
   if (played < SNARE_ENTRY_BARS * 8) return false;
-  if (!envOf(zone).groove.snare) return false;
+  if (!w.part.groove.snare) return false;
   const inBar = wrap(e, 8);
   return inBar === 2 || inBar === 6; // backbeat: Beats 2 and 4
 }
@@ -382,13 +381,13 @@ const CHH_PATTERN: readonly (number | null)[] = [
 export function closedHatAt(
   played: number,
   s: number,
-  zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
+  w: World,
 ): { vel: number; decayScale: number; pan: number; ratchet: boolean } | null {
   if (played < CHH_ENTRY_BARS * 8) return null;
   const i = wrap(s, LOOP_SIXTEENTHS);
   const beat = i / 4;
   const { x, live } = inWorld(beat);
-  if (!live || !envOf(zone).groove.chh) return null;
+  if (!live || !w.part.groove.chh) return null;
   const step = Math.round(x * 4);
   const inBar = step % 16;
   const bar = Math.floor(step / 16);
@@ -397,10 +396,10 @@ export function closedHatAt(
   if (inBar === 13 && bar % 2 === 1) baseVel = null;
   if (inBar === 0 && bar % 2 === 1) baseVel = 0.36;
   if (baseVel === null) return null;
-  const vel = Math.min(1, baseVel * (0.76 + 0.24 * hnoise(0xc441, zone, i)));
+  const vel = Math.min(1, baseVel * (0.76 + 0.24 * hnoise(0xc441, w.zone, i)));
   const decayScale = 0.45 + 0.85 * vel;
-  const pan = (hnoise(0xc442, zone, i) * 2 - 1) * CHH_PAN_SPREAD;
-  const ratchet = (inBar === 7 || inBar === 15) && hnoise(0xc443, zone, i) < CHH_RATCHET_RATE;
+  const pan = (hnoise(0xc442, w.zone, i) * 2 - 1) * CHH_PAN_SPREAD;
+  const ratchet = (inBar === 7 || inBar === 15) && hnoise(0xc443, w.zone, i) < CHH_RATCHET_RATE;
   return { vel, decayScale, pan, ratchet };
 }
 
@@ -411,26 +410,26 @@ export function closedHatAt(
 export function microPercAt(
   played: number,
   s: number,
-  zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
+  w: World,
 ): { kind: "rim" | "clave" | "tom"; semis: number; vel: number; pan: number; echoThrow: boolean } | null {
   if (played < MICRO_ENTRY_BARS * 8) return null;
   const i = wrap(s, LOOP_SIXTEENTHS);
   const beat = i / 4;
   const { x, live } = inWorld(beat);
-  const spec = envOf(zone).groove.micro;
+  const spec = w.part.groove.micro;
   if (!live || !spec) return null;
   const step = Math.round(x * 4);
   const pos = step % spec.cycle;
   const primary = pos === 0;
-  const ghost = pos === 2 && step % 4 !== 0 && hnoise(0x51a0, zone, i) < 0.45;
+  const ghost = pos === 2 && step % 4 !== 0 && hnoise(0x51a0, w.zone, i) < 0.45;
   if (!primary && !ghost) return null;
   const scale = spec.kind === "tom" ? [0, 3, 7, 10] : [0, 5, 7];
-  const semis = scale[Math.floor(hnoise(0x51a1, zone, i) * scale.length) % scale.length];
+  const semis = scale[Math.floor(hnoise(0x51a1, w.zone, i) * scale.length) % scale.length];
   const vel = primary
-    ? 0.65 + 0.3 * hnoise(0x51a2, zone, i)
-    : 0.34 + 0.2 * hnoise(0x51a2, zone, i);
-  const pan = (hnoise(0x51a3, zone, i) * 2 - 1) * 0.55;
-  const echoThrow = primary && hnoise(0x51a4, zone, i) < 0.28;
+    ? 0.65 + 0.3 * hnoise(0x51a2, w.zone, i)
+    : 0.34 + 0.2 * hnoise(0x51a2, w.zone, i);
+  const pan = (hnoise(0x51a3, w.zone, i) * 2 - 1) * 0.55;
+  const echoThrow = primary && hnoise(0x51a4, w.zone, i) < 0.28;
   return { kind: spec.kind, semis, vel, pan, echoThrow };
 }
 
@@ -441,18 +440,18 @@ export function microPercAt(
 export function dubChordAt(
   played: number,
   s: number,
-  zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
+  w: World,
 ): { vel: number; semis: readonly [number, number, number] } | null {
   if (played < CHH_ENTRY_BARS * 8) return null;
   const i = wrap(s, LOOP_SIXTEENTHS);
   const beat = i / 4;
   const { x, live } = inWorld(beat);
-  if (!live || !envOf(zone).groove.chord) return null;
+  if (!live || !w.part.groove.chord) return null;
   const step = Math.round(x * 4);
   if (step % 64 !== 22) return null;
   // First stab: minor triad; second half of the phrase bends the fifth up to the flat-6th
   const semis: readonly [number, number, number] = Math.floor(step / 64) % 2 === 1 ? [0, 3, 8] : [0, 3, 7];
-  return { vel: 0.72 + 0.25 * hnoise(0xd0b0, zone, i), semis };
+  return { vel: 0.72 + 0.25 * hnoise(0xd0b0, w.zone, i), semis };
 }
 
 // ── Stab motif ───────────────────────────────────────────────────────────────────────────────
@@ -502,13 +501,13 @@ const BAR: Bar = [
 /** The bass note on loop sixteenth `s`: one canonical pattern across zones (full/dark/dropout) or muted, always stripped on the dive beat. */
 export function bassNote(
   s: number,
-  zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4),
+  w: World,
 ): BassNote | null {
   const i = wrap(s, LOOP_SIXTEENTHS);
   const beat = i / 4;
   const { seg, x } = segAt(beat);
   if (!inWorld(beat).live) return null;
-  const mode = envOf(zone).groove.bass;
+  const mode = w.part.groove.bass;
   if (mode === "mute") return null;
   const p = x - (SEG_BEATS[seg] - PHRASE_BEATS);
   if (p < 0) return null;
@@ -525,8 +524,8 @@ export function bassNote(
 }
 
 /** Whether the Reese ducks under the bass on loop sixteenth `s`: on every bass note of a Reese world. */
-export function reeseDuckAt(s: number, zone = worldZone(wrap(s, LOOP_SIXTEENTHS) / 4)): boolean {
-  return reeseLevel(wrap(s, LOOP_SIXTEENTHS) / 4, zone) !== null && bassNote(s, zone) !== null;
+export function reeseDuckAt(s: number, w: World): boolean {
+  return reeseLevel(wrap(s, LOOP_SIXTEENTHS) / 4, w) !== null && bassNote(s, w) !== null;
 }
 
 /** Bass pitch: the world's root an octave above the drone, `semis` up from it. */
@@ -535,23 +534,23 @@ export function bassHz(s: number, semis: number, zone = worldZone(wrap(s, LOOP_B
 }
 
 /** How the zone of the world playing at this beat colours the non-diegetic rhythm track. */
-export function scoreAcoustic(beat: number, zone = worldZone(beat)): Acoustic {
-  return scoreAcousticOf(zone);
+export function scoreAcoustic(w: World): Acoustic {
+  return (w.part.score ?? w.part.acoustic);
 }
 
 /** The acoustic of the world playing at this beat (its zone's environment). */
-export function worldAcoustic(beat: number, zone = worldZone(beat)): Acoustic {
-  return envOf(zone).acoustic;
+export function worldAcoustic(w: World): Acoustic {
+  return w.part.acoustic;
 }
 
 /**
  * A bubble on loop sixteenth `s` in a deep world: its pitch ratio (scaling the blip's rise), or
  * null. Sparse and deterministic (hnoise), never through the dive.
  */
-export function bubbleAt(s: number, zone = worldZone(wrap(s, LOOP_BEATS * 4) / 4)): number | null {
+export function bubbleAt(s: number, w: World): number | null {
   const i = wrap(s, LOOP_BEATS * 4);
   const beat = i / 4;
-  if (entryVoice(beat, zone) !== "deep" || !inWorld(beat).live) return null;
+  if (entryVoice(w) !== "deep" || !inWorld(beat).live) return null;
   if (hnoise(0xb0bb1e, i) >= DEEP_BUBBLE_RATE) return null;
   return 0.7 + 0.9 * hnoise(0xb0bb1f, i);
 }
@@ -581,8 +580,8 @@ export function impulseResponse(
 }
 
 /** Drone behaviour in the world playing at `beat`: builds over the phrase, holds at the low floor growl, or off. */
-export function droneMode(beat: number, zone = worldZone(beat)): "build" | "floor" | "off" {
-  return envOf(zone).groove.drone;
+export function droneMode(w: World): "build" | "floor" | "off" {
+  return w.part.groove.drone;
 }
 
 /**

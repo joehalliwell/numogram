@@ -1,7 +1,8 @@
 /** World materials (from the zone each world lands in), crossfaded across each dive so the loop stays continuous. */
 import { frac } from "./anim";
 
-import { LOOP_BEATS, REGIME_SETTLE_BEATS, SEG_BEATS, SEG_BOUNDS, DIVE_BEATS, SNOW_RELEASE_BEATS, envOf } from "../config";
+import { LOOP_BEATS, REGIME_SETTLE_BEATS, SEG_BEATS, SEG_BOUNDS, DIVE_BEATS, SNOW_RELEASE_BEATS } from "../config";
+import type { Score } from "./score";
 import { ROUTE } from "./droste";
 import type { Regime } from "./types";
 
@@ -34,16 +35,16 @@ function mix(a: Regime, b: Regime, w: number): Regime {
  * dive (DIVE_BEATS before landing) to REGIME_SETTLE_BEATS after it. The window across the seam
  * wraps, so t = 0 and t = 1 agree.
  */
-export function regimeAt(t: number, zoneOf: (seg: number) => number = loreZone): Regime {
+export function regimeAt(t: number, score: Score, zoneOf: (seg: number) => number = loreZone): Regime {
   const n = SEG_BEATS.length;
-  const R = (seg: number): Regime => envOf(zoneOf((seg + n) % n)).regime;
+  const R = (seg: number): Regime => score.part(zoneOf((seg + n) % n)).regime;
   const b = frac(t) * LOOP_BEATS;
   let s = 0;
   while (s < n - 1 && b >= SEG_BOUNDS[s + 1] * LOOP_BEATS) s++;
   const start = SEG_BOUNDS[s] * LOOP_BEATS;
   const end = SEG_BOUNDS[s + 1] * LOOP_BEATS;
   const win = DIVE_BEATS + REGIME_SETTLE_BEATS;
-  const straight = (seg: number) => envOf(zoneOf((seg + n) % n)).straight === true;
+  const straight = (seg: number) => score.part(zoneOf((seg + n) % n)).straight === true;
   // Snow keeps its own window: it holds through the dive and changes just after landing, so no light
   // leaks in during a dive; out of a straight exit it is gone on the cut, so the next world lands lit
   const snow =

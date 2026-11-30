@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { BloomScene } from "../src/core/bloom";
 import { DEMONS, GATES, ZONE_LORE, ZONES, region } from "../src/core/model";
 import { activeZoneLore } from "../src/overlay/overlayRenderer";
@@ -66,7 +67,7 @@ describe("Pandemonium: all 45 demons are named", () => {
 });
 
 describe("lore on screen (lore stage)", () => {
-  const scene = new BloomScene(0);
+  const scene = new BloomScene(SCORE, 0);
   scene.insightStages = [2, 2, 2];
   const frames = sweep(scene);
 
@@ -121,7 +122,7 @@ describe("lore on screen (lore stage)", () => {
   });
 
   it("keeps region names to the lore stage", () => {
-    const staged = new BloomScene(0); // detect -> topology -> lore
+    const staged = new BloomScene(SCORE, 0); // detect -> topology -> lore
     for (const f of sweep(staged, 7)) {
       if (f.insight < 2) expect(f.texts.some((op) => op.role === "region")).toBe(false);
     }
@@ -148,7 +149,7 @@ describe("zone lore (CCRU zone texts, shown on the active double-bordered reticl
 
 describe("beat counter in Tic Xenotation", () => {
   it("counts loop beats from 1 in TX, bottom-left, in every insight stage", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     let seen = 0;
     for (const f of sweep(scene, 5)) {
       const op = f.texts.find((o) => o.role === "counter");

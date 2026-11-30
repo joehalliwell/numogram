@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { W, loreW } from "./support/world";
+import { SCORE } from "../src/score";
 import {
   BEAT_SECONDS,
   EIGHTH_SECONDS,
@@ -80,13 +82,13 @@ describe("144 BPM 32-beat macro cycle engine & visual beat lock", () => {
   });
 
   it("starts muted and inactive by default", () => {
-    const engine = new TechnoEngine();
+    const engine = new TechnoEngine(SCORE);
     expect(engine.isMuted).toBe(true);
     expect(engine.isActive).toBe(false);
   });
 
   it("stays silent until a user gesture starts it, even when unmuted", () => {
-    const engine = new TechnoEngine();
+    const engine = new TechnoEngine(SCORE);
     engine.setMuted(false);
     expect(engine.isMuted).toBe(false);
     expect(engine.isActive).toBe(false); // no AudioContext until start() on a gesture
@@ -109,13 +111,13 @@ describe("score: derived from the segment table, wrapped onto the loop", () => {
   it("wraps every score function onto the loop", () => {
     for (const k of [0, 5, 37]) {
       expect(stepEvent(LOOP_EIGHTHS + k)).toEqual(stepEvent(k));
-      expect(bassNote(LOOP_SIXTEENTHS + k)).toEqual(bassNote(k));
+      expect(bassNote(LOOP_SIXTEENTHS + k, loreW((LOOP_SIXTEENTHS + k) / 4))).toEqual(bassNote(k, loreW(k / 4)));
       expect(droneDrive(LOOP_BEATS + k + 0.3)).toBeCloseTo(droneDrive(k + 0.3), 12);
       expect(droneHz(LOOP_BEATS + k)).toBe(droneHz(k));
-      expect(worldAcoustic(LOOP_BEATS + k)).toBe(worldAcoustic(k));
+      expect(worldAcoustic(loreW(LOOP_BEATS + k))).toBe(worldAcoustic(loreW(k)));
     }
     expect(stepEvent(-1)).toEqual(stepEvent(LOOP_EIGHTHS - 1));
-    expect(bassNote(-1)).toEqual(bassNote(LOOP_SIXTEENTHS - 1));
+    expect(bassNote(-1, loreW(-1 / 4))).toEqual(bassNote(LOOP_SIXTEENTHS - 1, loreW((LOOP_SIXTEENTHS - 1) / 4)));
   });
 
   it("gives each world the zone the scene remerges on (the previous dive's target)", () => {
@@ -130,7 +132,7 @@ describe("score: derived from the segment table, wrapped onto the loop", () => {
     for (let i = 0; i < SEG_BEATS.length; i++) {
       for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.25) {
         expect(droneHz(b)).toBe(droneHz(segStarts[i]));
-        expect(worldAcoustic(b)).toBe(worldAcoustic(segStarts[i]));
+        expect(worldAcoustic(loreW(b))).toBe(worldAcoustic(loreW(segStarts[i])));
       }
     }
   });
@@ -158,7 +160,7 @@ describe("drone automation", () => {
   });
 
   it("selects each zone's drone mode (build, floor, or off) via groove.drone", () => {
-    for (let z = 0; z < 10; z++) expect(droneMode(4, z)).toBe(envOf(z).groove.drone);
+    for (let z = 0; z < 10; z++) expect(droneMode(W(z))).toBe(envOf(z).groove.drone);
   });
 });
 
@@ -196,7 +198,7 @@ describe("acoustics: stable and well-formed", () => {
 });
 
 describe("bass voice contract", () => {
-  const notes = Array.from({ length: LOOP_SIXTEENTHS }, (_, s) => bassNote(s));
+  const notes = Array.from({ length: LOOP_SIXTEENTHS }, (_, s) => bassNote(s, loreW(s / 4)));
   const played = notes.flatMap((n, s) => (n ? [s] : []));
 
   it("keeps velocities in (0, 1] and pitches finite and positive", () => {
@@ -231,7 +233,7 @@ describe("zone entry voices: dispatch", () => {
   it("picks each world's entry voice from its zone's environment", () => {
     for (let i = 0; i < SEG_BEATS.length; i++) {
       for (let b = segStarts[i]; b < segStarts[i + 1]; b += 0.5) {
-        expect(entryVoice(b)).toBe(envOf(worldZone(b)).voice ?? null);
+        expect(entryVoice(loreW(b))).toBe(envOf(worldZone(b)).voice ?? null);
       }
     }
   });
@@ -241,14 +243,14 @@ describe("zone entry voices: dispatch", () => {
       segStarts.some((s, i) => i > 0 && beat >= s - DIVE_BEATS && beat < s);
     for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
       const beat = s / 4;
-      if (arpNote(s)) {
-        expect(entryVoice(beat)).toBe("arp");
+      if (arpNote(s, loreW(beat))) {
+        expect(entryVoice(loreW(beat))).toBe("arp");
         expect(inDive(beat)).toBe(false);
       }
-      if (s % 2 === 0 && whaleAt(s / 2)) expect(entryVoice(beat)).toBe("whale");
-      const p = sweepPos(beat);
+      if (s % 2 === 0 && whaleAt(s / 2, loreW(beat))) expect(entryVoice(loreW(beat))).toBe("whale");
+      const p = sweepPos(beat, loreW(beat));
       if (p !== null) {
-        expect(entryVoice(beat)).toBe("sweep");
+        expect(entryVoice(loreW(beat))).toBe("sweep");
         expect(p).toBeGreaterThanOrEqual(0);
         expect(p).toBeLessThanOrEqual(1);
       }
@@ -274,13 +276,13 @@ describe("snare: gated by the engine's running bar count, not the scene", () => 
   it("never plays before the entry bar count, then depends only on the position in the bar", () => {
     const entry = SNARE_ENTRY_BARS * 8; // eighths of music played since the engine started
     for (let played = 0; played < entry; played += 3) {
-      for (let e = 0; e < LOOP_EIGHTHS; e += 5) expect(snareAt(played, e)).toBe(false);
+      for (let e = 0; e < LOOP_EIGHTHS; e += 5) expect(snareAt(played, e, loreW(e / 2))).toBe(false);
     }
     // Once in, it sits on the loop's bar grid wherever playback started
-    const bar = Array.from({ length: 8 }, (_, i) => snareAt(entry, i));
+    const bar = Array.from({ length: 8 }, (_, i) => snareAt(entry, i, loreW(i / 2)));
     expect(bar.some(Boolean)).toBe(true);
     for (const played of [entry, entry + 3, entry + 1001]) {
-      for (let e = 0; e < LOOP_EIGHTHS; e++) expect(snareAt(played, e)).toBe(bar[e % 8]);
+      for (let e = 0; e < LOOP_EIGHTHS; e++) expect(snareAt(played, e, loreW(e / 2))).toBe(bar[e % 8]);
     }
   });
 });
@@ -318,7 +320,7 @@ describe("per-zone kick, skittering closed HH, micro-percussion and dub chords",
   it("kickAt wraps cleanly onto the loop", () => {
     for (let z = 0; z < 10; z++) {
       for (const s of [0, 7, 33, 95]) {
-        expect(kickAt(LOOP_SIXTEENTHS + s, z)).toEqual(kickAt(s, z));
+        expect(kickAt(LOOP_SIXTEENTHS + s, W(z))).toEqual(kickAt(s, W(z)));
       }
     }
   });
@@ -327,12 +329,12 @@ describe("per-zone kick, skittering closed HH, micro-percussion and dub chords",
     const entry = CHH_ENTRY_BARS * 8;
     for (let played = 0; played < entry; played += 3) {
       for (let s = 0; s < LOOP_SIXTEENTHS; s += 7) {
-        for (let z = 0; z < 10; z++) expect(closedHatAt(played, s, z)).toBeNull();
+        for (let z = 0; z < 10; z++) expect(closedHatAt(played, s, W(z))).toBeNull();
       }
     }
     for (let z = 0; z < 10; z++) {
       for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
-        const h = closedHatAt(entry, s, z);
+        const h = closedHatAt(entry, s, W(z));
         if (!h) continue;
         expect(inDive(s / 4)).toBe(false);
         expect(h.vel).toBeGreaterThan(0);
@@ -348,12 +350,12 @@ describe("per-zone kick, skittering closed HH, micro-percussion and dub chords",
     const entry = MICRO_ENTRY_BARS * 8;
     for (let played = 0; played < entry; played += 3) {
       for (let s = 0; s < LOOP_SIXTEENTHS; s += 7) {
-        for (let z = 0; z < 10; z++) expect(microPercAt(played, s, z)).toBeNull();
+        for (let z = 0; z < 10; z++) expect(microPercAt(played, s, W(z))).toBeNull();
       }
     }
     for (let z = 0; z < 10; z++) {
       for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
-        const m = microPercAt(entry, s, z);
+        const m = microPercAt(entry, s, W(z));
         if (!m) continue;
         expect(inDive(s / 4)).toBe(false);
         expect(["rim", "clave", "tom"]).toContain(m.kind);
@@ -369,7 +371,7 @@ describe("per-zone kick, skittering closed HH, micro-percussion and dub chords",
   it("dubChordAt stays silent during dive beats, with valid velocity", () => {
     for (let z = 0; z < 10; z++) {
       for (let s = 0; s < LOOP_SIXTEENTHS; s++) {
-        const c = dubChordAt(200, s, z);
+        const c = dubChordAt(200, s, W(z));
         if (!c) continue;
         expect(inDive(s / 4)).toBe(false);
         expect(c.vel).toBeGreaterThan(0);
@@ -383,10 +385,10 @@ describe("steering: zone-dependent score functions honour an explicit zone", () 
   it("plays the given zone's world instead of the lore's, wherever in the loop", () => {
     for (let z = 0; z < 10; z++) {
       for (const beat of [1, 40, 70]) {
-        expect(entryVoice(beat, z)).toBe(envOf(z).voice ?? null);
+        expect(entryVoice(W(z))).toBe(envOf(z).voice ?? null);
         // Same zone, same key, wherever it is played
         expect(droneHz(beat, z)).toBe(droneHz(beat + 32, z));
-        expect(sweepPos(beat, z) !== null).toBe(entryVoice(beat, z) === "sweep");
+        expect(sweepPos(beat, W(z)) !== null).toBe(entryVoice(W(z)) === "sweep");
       }
     }
   });
@@ -396,9 +398,9 @@ describe("metronome: the instrument's clock, in worlds whose groove asks for it"
   for (let zone = 0; zone < 10; zone++) {
     it(`zone ${zone}: no clicks unless its groove asks for the metronome; periodic`, () => {
       if (envOf(zone).groove.metronome !== true) {
-        for (let e = 0; e < LOOP_BEATS * 2; e++) expect(metronomeAt(e, zone)).toBeNull();
+        for (let e = 0; e < LOOP_BEATS * 2; e++) expect(metronomeAt(e, W(zone))).toBeNull();
       }
-      expect(metronomeAt(LOOP_BEATS * 2, zone)).toEqual(metronomeAt(0, zone)); // periodic across the seam
+      expect(metronomeAt(LOOP_BEATS * 2, W(zone))).toEqual(metronomeAt(0, W(zone))); // periodic across the seam
     });
   }
 });
@@ -407,7 +409,7 @@ describe("bass envelope: a world's groove can tighten (or loosen) the whole bass
   for (let zone = 0; zone < 10; zone++) {
     it(`zone ${zone}: gate, release and filter pluck all scale by its groove.bassGate (1 if unset)`, () => {
       const k = envOf(zone).groove.bassGate ?? 1;
-      const e = bassEnvelope(zone);
+      const e = bassEnvelope(W(zone));
       const base = bassEnvelope();
       expect(e.gate).toBeCloseTo(base.gate * k, 12);
       expect(e.release).toBeCloseTo(base.release * k, 12);
@@ -422,10 +424,10 @@ describe("Reese rhythm: ducked against the bass", () => {
     it(`zone ${zone}: the Reese ducks exactly on the bass notes of a Reese world, and loops`, () => {
       const reese = envOf(zone).voice === "reese";
       for (let s = 0; s < LOOP_BEATS * 4; s++) {
-        const live = reeseLevel(s / 4, zone) !== null;
-        expect(reeseDuckAt(s, zone)).toBe(reese && live && bassNote(s, zone) !== null);
+        const live = reeseLevel(s / 4, W(zone)) !== null;
+        expect(reeseDuckAt(s, W(zone))).toBe(reese && live && bassNote(s, W(zone)) !== null);
       }
-      expect(reeseDuckAt(LOOP_BEATS * 4 + 6, zone)).toBe(reeseDuckAt(6, zone));
+      expect(reeseDuckAt(LOOP_BEATS * 4 + 6, W(zone))).toBe(reeseDuckAt(6, W(zone)));
     });
   }
 

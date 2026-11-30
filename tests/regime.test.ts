@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { BloomScene } from "../src/core/bloom";
 import step from "../src/gpu/shaders/swarm_step.wgsl?raw";
 import engine from "../src/gpu/swarmEngine.ts?raw";
@@ -26,7 +27,7 @@ describe("per-segment regimes: each world is made of a different material", () =
     SEG_BEATS.forEach((len, s) => {
       const start = SEG_BOUNDS[s] * LOOP_BEATS;
       for (const b of [REGIME_SETTLE_BEATS + 0.01, len / 2, len - DIVE_BEATS - 0.01]) {
-        expect(regimeAt(beatT(start + b))).toEqual(REGIMES[s]);
+        expect(regimeAt(beatT(start + b), SCORE)).toEqual(REGIMES[s]);
       }
     });
   });
@@ -38,11 +39,11 @@ describe("per-segment regimes: each world is made of a different material", () =
       const frameBeats = LOOP_BEATS / FRAMES;
       const maxStep = (1.5 * span * frameBeats) / (DIVE_BEATS + REGIME_SETTLE_BEATS) + 1e-9;
       for (let f = 0; f < FRAMES; f++) {
-        const a = regimeAt(f / FRAMES)[k];
-        const b = regimeAt(((f + 1) % FRAMES) / FRAMES)[k];
+        const a = regimeAt(f / FRAMES, SCORE)[k];
+        const b = regimeAt(((f + 1) % FRAMES) / FRAMES, SCORE)[k];
         expect(Math.abs(b - a)).toBeLessThanOrEqual(maxStep);
       }
-      expect(regimeAt(1)[k]).toBeCloseTo(regimeAt(0)[k], 12);
+      expect(regimeAt(1, SCORE)[k]).toBeCloseTo(regimeAt(0, SCORE)[k], 12);
     }
   });
 
@@ -51,12 +52,12 @@ describe("per-segment regimes: each world is made of a different material", () =
   });
 
   it("travels with every scene frame, and scales the crisis suction", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const ends = SEG_BOUNDS.slice(1).map((x) => x * LOOP_BEATS);
     for (let f = 0; f < FRAMES; f += 7) {
       const t = f / FRAMES;
       const frame = scene.buildFrame(t, f, 16 / 9, 1, false);
-      expect(frame.regime).toEqual(regimeAt(t));
+      expect(frame.regime).toEqual(regimeAt(t, SCORE));
       // Bars 2-7 only: the Bar 8 coil (last 3.5 beats + the dive) always restores full suction
       const toEnd = Math.min(...ends.map((e) => e - t * LOOP_BEATS).filter((d) => d >= 0));
       if (frame.targetPull && frame.wormhole === null && toEnd > DIVE_BEATS + 3.5) {

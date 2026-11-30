@@ -23,6 +23,7 @@ import {
 } from "./droste";
 import { Layout, type Path } from "./layout";
 import { regimeAt } from "./regime";
+import { type Score, type World, worldOf } from "./score";
 import { ritePolyline } from "./rites";
 import { segment } from "./text";
 import { DEMONS, type Region, SYZYGIES, ZONES, current, region, syzygy, syzygyKey } from "./model";
@@ -94,7 +95,6 @@ import {
   SPROUT_SLOT_CYCLES,
   LANDING_SPRING_OMEGA,
   LANDING_SPRING_ZETA,
-  ZONE_STAGE_ANGLES,
   DIVE_BEATS,
   TEXT_MEDIUM,
   ACQUIRE_FLOOR,
@@ -106,7 +106,6 @@ import {
   KICK_PUMP_BOOST,
   KICK_PUMP_DECAY,
   KICK_PUMP_DIP,
-  envOf,
   SNOW_CRISIS_DARK,
   HUD_BASELINE_Y,
   SNOW_GROUND,
@@ -428,16 +427,16 @@ export function shockGain(
 }
 
 /**
- * Elapsed beats and velocity of the most recent kick hit at `loopBeat` in `zone`, looking back up
+ * Elapsed beats and velocity of the most recent kick hit at `loopBeat` in world `w`, looking back up
  * to one bar on the 16th grid (null if no kick fired in the last bar).
  */
-function recentKick(loopBeat: number, zone: number): { dtBeats: number; vel: number } | null {
+function recentKick(loopBeat: number, w: World): { dtBeats: number; vel: number } | null {
   const loopSixteenths = LOOP_BEATS * 4;
   const pos16 = (((loopBeat * 4) % loopSixteenths) + loopSixteenths) % loopSixteenths;
   const curStep = Math.floor(pos16);
   const fracStep = pos16 - curStep;
   for (let back = 0; back < 16; back++) {
-    const hit = kickAt(curStep - back, zone);
+    const hit = kickAt(curStep - back, w);
     if (hit) {
       return { dtBeats: (back + fracStep) / 4, vel: hit.vel };
     }
@@ -459,12 +458,12 @@ function kickPumpLfo(globalBeats: number): number {
 export function kickPump(
   globalBeats: number,
   loopBeat: number,
-  zone: number,
+  w: World,
   intensity = 1.0,
 ): number {
   const depth = kickPumpLfo(globalBeats) * Math.max(0, intensity);
   if (depth <= 1e-9) return 1.0;
-  const hit = recentKick(loopBeat, zone);
+  const hit = recentKick(loopBeat, w);
   const env = hit ? Math.exp((-hit.dtBeats * (60 / BPM)) / KICK_PUMP_DECAY) * hit.vel : 0;
   return 1 + depth * (KICK_PUMP_BOOST * env - KICK_PUMP_DIP * (1 - env));
 }
@@ -476,12 +475,12 @@ export function kickPump(
 export function kickImpulse(
   globalBeats: number,
   loopBeat: number,
-  zone: number,
+  w: World,
   intensity = 1.0,
 ): number {
   const depth = kickPumpLfo(globalBeats) * Math.max(0, intensity);
   if (depth <= 1e-9) return 0;
-  const hit = recentKick(loopBeat, zone);
+  const hit = recentKick(loopBeat, w);
   if (!hit) return 0;
   const frameBeats = (BPM / 60) / FPS;
   return hit.dtBeats < frameBeats ? depth * hit.vel : 0;
@@ -774,7 +773,12 @@ export class BloomScene implements Scene {
   private servoTrack: number[] = []; // per-frame servo engagement (0..1) of that spring
   private calmAlign: Map<number, number>[] = []; // per segment: the roll if its dive pumps no spin
 
-  constructor(seed = 0, gainFlicker = false, whiteFlash = false) {
+  constructor(
+    private readonly score: Score,
+    seed = 0,
+    gainFlicker = false,
+    whiteFlash = false,
+  ) {
     this.seed = seed;
     this.gainFlicker = gainFlicker;
     this.whiteFlash = whiteFlash;
@@ -1171,13 +1175,13 @@ export class BloomScene implements Scene {
   /** Stage cant of segment `seg`: its world's zone's (steered live, the lore's otherwise). */
   private stageOf(seg: number): number {
     const n = SEG_BEATS.length;
-    return ZONE_STAGE_ANGLES[this.worldZoneOfSeg(((seg % n) + n) % n)];
+    return this.score.stage(this.worldZoneOfSeg(((seg % n) + n) % n));
   }
 
   /** Whether segment `seg`'s exit is straight: the world dies to black, dives unseen without spin, then cuts. */
   private straightExit(seg: number): boolean {
     const n = SEG_BEATS.length;
-    return envOf(this.worldZoneOfSeg(((seg % n) + n) % n)).straight === true;
+    return this.score.part(this.worldZoneOfSeg(((seg % n) + n) % n)).straight === true;
   }
 
   /** Net view rotation across segment `seg`'s dive: stage cant change less the Droste child's cant. */
@@ -1504,7 +1508,7 @@ export class BloomScene implements Scene {
 
   /** The world's camera closeness (regime.close) at phase t, steered zones included. */
   protected closeAt(t: number): number {
-    return regimeAt(t, (s) => this.worldZoneOfSeg(s)).close;
+    return regimeAt(t, this.score, (s) => this.worldZoneOfSeg(s)).close;
   }
 
   /** Chamber-space geometry transform (stage + pre-swarm scene zoom) at phase t, as buildFrame forms it. */
@@ -1577,7 +1581,7 @@ export class BloomScene implements Scene {
       this.live.set(seg0, { from: it.from(w), to: it.to(w), hand: it.handover(w) });
       this.live.set((seg0 + nSeg - 1) % nSeg, { from: it.from(w - 1), to: it.to(w - 1) });
     }
-    const regime = regimeAt(t, (s) => this.worldZoneOfSeg(s)); // the steered zones live
+    const regime = regimeAt(t, this.score, (s) => this.worldZoneOfSeg(s)); // the steered zones live
     const elapsedSec = t * LOOP_SECONDS;
     const inColdBoot = coldBoot && loopCount === 0 && elapsedSec < BOOT_SECONDS - 1e-9;
     const inRelock = relockSec !== undefined && relockSec < SHOCK_SECONDS;
@@ -1610,7 +1614,7 @@ export class BloomScene implements Scene {
 
     const { seg, target, u, g, pre, lock } = this.descent(t);
     const worldZone = this.worldZoneOfSeg(seg);
-    const blind = envOf(worldZone).blind ?? [];
+    const blind = this.score.part(worldZone).blind ?? [];
     const blindAll = blind.includes("analysis");
     const domKey = syzygyKey(this.schedule.dominant);
     const domIdx = SYZYGIES.findIndex((s) => syzygyKey(s) === domKey);
@@ -2348,13 +2352,13 @@ export class BloomScene implements Scene {
     const crisis = g > 0.0 ? 1.0 + 0.35 * g : pre;
     const turbulence = crisis * crisis * (1.45 + 0.15 * (seg % ROUTE.length));
     const globalBeats = Math.max(0, loopCount) * LOOP_BEATS + t * LOOP_BEATS;
-    const worldZ = this.worldZoneOfSeg(seg);
+    const worldW = worldOf(this.score, this.worldZoneOfSeg(seg));
     const pump = this.gainFlicker
-      ? kickPump(globalBeats, t * LOOP_BEATS, worldZ, regime.pump)
+      ? kickPump(globalBeats, t * LOOP_BEATS, worldW, regime.pump)
       : 1.0;
     const kickImp =
       this.gainFlicker && !inBoot && g <= 0.0
-        ? kickImpulse(globalBeats, t * LOOP_BEATS, worldZ, regime.pump)
+        ? kickImpulse(globalBeats, t * LOOP_BEATS, worldW, regime.pump)
         : 0.0;
     // A straight exit fades to black over DEATH_FADE_BEATS, then holds pure black for DEATH_DARK_BEATS
     // (never less than the dive, which runs unseen in the black) up to the cut; overdrive capped at 1

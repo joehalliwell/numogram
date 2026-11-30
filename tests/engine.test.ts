@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { TechnoEngine } from "../src/audio/technoEngine";
 import { Itinerary } from "../src/core/itinerary";
 import { LOOP_SECONDS, SCORE_SWARM_CUTOFF_HZ } from "../src/config";
@@ -12,7 +13,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
   it("builds its graph and schedules a whole loop in every zone without an illegal call", async () => {
     const fake = new FakeContext();
     ({ tick, uninstall } = installFakeWindow(fake));
-    const engine = new TechnoEngine();
+    const engine = new TechnoEngine(SCORE);
     for (let zone = 0; zone < 10; zone++) {
       const it0 = new Itinerary();
       engine.setItinerary(it0);
@@ -34,7 +35,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
   it("builds, plays and dismisses every zone voice as the itinerary hops through all ten zones", async () => {
     const fake = new FakeContext();
     ({ tick, uninstall } = installFakeWindow(fake));
-    const engine = new TechnoEngine();
+    const engine = new TechnoEngine(SCORE);
     const itin = new Itinerary();
     for (let w = 0; w < 12; w++) itin.pick(w, (w * 3 + 1) % 10, 10);
     engine.setItinerary(itin);
@@ -51,7 +52,7 @@ describe("audio engine against a strict Web Audio stand-in", () => {
   it("pulls up the music (score) bus gain & LPF with swarm gain without ducking masterFilter", async () => {
     const fake = new FakeContext();
     ({ tick, uninstall } = installFakeWindow(fake));
-    const engine = new TechnoEngine();
+    const engine = new TechnoEngine(SCORE);
     engine.setMuted(false);
     expect(await engine.start(0, 0)).toBe(true);
 
