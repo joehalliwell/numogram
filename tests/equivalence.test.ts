@@ -101,10 +101,10 @@ function steered(): Itinerary {
   return it;
 }
 
-/** A steered route through the zones `steered` misses in two loops (2, 8, 9), in both orders. */
+/** A steered route through the zones `steered` misses in two loops (2, 8, 9, 6). */
 function steeredRest(): Itinerary {
   const it = new Itinerary();
-  [2, 8, 9, 2, 9, 8, 2].forEach((z, w) => it.pick(w, z, 10));
+  [2, 8, 9, 6, 9, 8, 2].forEach((z, w) => it.pick(w, z, 10));
   return it;
 }
 
@@ -117,7 +117,7 @@ describe("refactor equivalence (temporary: new == old)", { timeout: 60_000 }, ()
     await check("audio-steered", await runEngine(steered(), 2, () => null));
   });
 
-  it("audio: a steered route through the rest (2, 8, 9), two loops", async () => {
+  it("audio: a steered route through the rest (2, 8, 9, 6), two loops", async () => {
     await check("audio-steered-rest", await runEngine(steeredRest(), 2, () => null));
   });
 
