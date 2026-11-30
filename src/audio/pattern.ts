@@ -28,7 +28,6 @@ import {
   BASS_ENV_DECAY,
   BASS_GATE,
   BPM,
-  REESE_DROP_SEMIS,
   VOID_HZ,
 } from "../config";
 import { hnoise } from "../core/anim";
@@ -189,18 +188,6 @@ export function breathSwell(c: WorldClock): number {
   return Math.sin((Math.PI * c.since) / 16) ** 2;
 }
 
-/** Beating Reese fade-in in [0, 1] across a reese world, or null outside one. */
-export function reeseLevel(c: WorldClock, w: World): number | null {
-  if (entryVoice(w) !== "reese") return null;
-  return sweepFade(c);
-}
-
-/** Reese pitch offset (semitones from its world root): holds root through the first half, drops by REESE_DROP_SEMIS at the halfway mark. */
-export function reeseSemis(c: WorldClock, w: World): number | null {
-  if (entryVoice(w) !== "reese") return null;
-  return phraseProgress(c) >= 0.5 ? -REESE_DROP_SEMIS : 0;
-}
-
 /** Hydrophone sonar ping on loop sixteenth `s` in a deep world: steady single-note pitch ratio, or null (never on dive). */
 export function sonarAt(c: WorldClock, w: World): number | null {
   if (entryVoice(w) !== "deep" || onDiveBeat(c)) return null;
@@ -245,14 +232,6 @@ export function tchAt(s: number, c: WorldClock, w: World): boolean {
 /** Sweep fade-in after landing, in [0, 1]. */
 export function sweepFade(c: WorldClock): number {
   return ramp(c, SWEEP_FADE_BEATS);
-}
-
-/** Whale calls, in beats after landing (Bar 3 Beat 1). */
-const WHALE_CALLS = [8];
-
-/** Whether a whale call starts at this moment of its world. */
-export function whaleAt(c: WorldClock, w: World): boolean {
-  return entryVoice(w) === "whale" && WHALE_CALLS.includes(c.since);
 }
 
 /**
@@ -485,7 +464,7 @@ export function bassNote(s: number, c: WorldClock, w: World): BassNote | null {
 
 /** Whether the Reese ducks under the bass on loop sixteenth `s`: on every bass note of a Reese world. */
 export function reeseDuckAt(s: number, c: WorldClock, w: World): boolean {
-  return reeseLevel(c, w) !== null && bassNote(s, c, w) !== null;
+  return entryVoice(w) === "reese" && bassNote(s, c, w) !== null;
 }
 
 /** Bass pitch: the world's root an octave above the drone, `semis` up from it. */
