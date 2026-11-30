@@ -34,6 +34,7 @@ import {
 } from "./config";
 import { TelemetryLink, telemetryLost } from "./core/dropout";
 import { Itinerary, Steering, journeyNext, loreNext } from "./core/itinerary";
+import { SCORE } from "./score";
 
 const STEP_MS = 1000 / FPS;
 const TOTAL_LOOP_FRAMES = FPS * LOOP_SECONDS;
@@ -145,7 +146,7 @@ async function main(): Promise<void> {
   let quantum = initialQuantum;
   const effectiveFlicker = (): boolean => whiteFlash && gainFlicker;
   const makeScene = (seed: number): BloomScene => {
-    const sc = new BloomScene(seed, effectiveFlicker(), whiteFlash);
+    const sc = new BloomScene(SCORE, seed, effectiveFlicker(), whiteFlash);
     if (insightFull) sc.insightStages = [2, 2, 2];
     return sc;
   };
@@ -226,7 +227,7 @@ async function main(): Promise<void> {
   const currentLoopSec = () =>
     ((frameIdx % TOTAL_LOOP_FRAMES) / TOTAL_LOOP_FRAMES) * LOOP_SECONDS;
 
-  const audio = new TechnoEngine();
+  const audio = new TechnoEngine(SCORE);
 
   // The itinerary: journeys to the least-visited zone with gates open, primary currents only when closed; user picks always override.
   // Shared by the scene and the audio so both play the same world. A fresh one on seek / reseed.

@@ -1,4 +1,5 @@
 import { LOOP_FRAMES } from "../src/config";
+import { SCORE } from "../src/score";
 import { describe, expect, it } from "vitest";
 import { BloomScene } from "../src/core/bloom";
 import type { SceneFrame, ZoneAnchor } from "../src/core/types";
@@ -39,7 +40,7 @@ describe("observation: the detector's attention collapses the swarm", () => {
       set: (t, k, v) => ((t[k as string] = v), true),
     }) as unknown as CanvasRenderingContext2D;
   };
-  const scene = new BloomScene(0);
+  const scene = new BloomScene(SCORE, 0);
   const frames: SceneFrame[] = [];
   for (let k = 0; k < LOOP_FRAMES; k += 4) frames.push(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 2, false));
   const telem = (f: SceneFrame) =>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { Itinerary, journeyNext, linkedZones, loreNext, pickWindow } from "../src/core/itinerary";
 import { ROUTE } from "../src/core/droste";
 import { SYZYGIES, current } from "../src/core/model";
@@ -43,8 +44,8 @@ describe("itinerary: which zone each world lands in and dives to", () => {
       scene
         .buildFrame(at(beat), Math.round(at(beat) * LOOP_FRAMES), 16 / 9, loop, false)
         .zoneAnchors.find((a) => a.active)?.zone;
-    const plain = new BloomScene(0);
-    const steered = new BloomScene(0);
+    const plain = new BloomScene(SCORE, 0);
+    const steered = new BloomScene(SCORE, 0);
     const it = new Itinerary();
     const loop = 1;
     const w = loop * SEG_BEATS.length + 1; // segment 1 of loop 1
@@ -86,7 +87,7 @@ describe("itinerary: which zone each world lands in and dives to", () => {
     const seg = 1;
     const w = loop * SEG_BEATS.length + seg;
     const pickAt = 22; // beats into the world: after the regular handover, before the dive
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const it = new Itinerary();
     const oldTarget = it.to(w);
     const frameAt = (x: number) => {
@@ -157,7 +158,7 @@ describe("itinerary: which zone each world lands in and dives to", () => {
   });
 
   it("puts the planner's destination and the next hop for the current world on the frame", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const itin = new Itinerary(undefined, journeyNext(3));
     scene.setItinerary(itin);
     for (const k of [0.2, 0.5, 0.85].map((x) => Math.round(x * LOOP_FRAMES))) {

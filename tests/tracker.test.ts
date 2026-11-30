@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { BloomScene, KalmanTracker2D, servoTarget } from "../src/core/bloom";
 import type { AffineOp, SceneFrame } from "../src/core/types";
 import { TrackerScope, TrackerTrail, trackerGeometry } from "../src/overlay/tracker";
@@ -73,7 +74,7 @@ describe("tracker trail", () => {
 });
 
 describe("tracker overlay geometry", () => {
-  const scene = new BloomScene(0);
+  const scene = new BloomScene(SCORE, 0);
   const k = 900; // settled, overlay locked
   const base = scene.buildFrame(k / 1440, k, 16 / 9, 2, false);
   const frame: SceneFrame = { ...base, cameraOp: affine(2, 0.1, -0.05) };
@@ -129,7 +130,7 @@ describe("tracker overlay geometry", () => {
 
 describe("free-standing tracker scope (export)", () => {
   it("follows the measured centroid, grows its trail, and clears it on a landing re-seed", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const frame = scene.buildFrame(900 / 1440, 900, 16 / 9, 2, false);
     const scope = new TrackerScope();
     let g = null;
@@ -142,7 +143,7 @@ describe("free-standing tracker scope (export)", () => {
 });
 
 describe("the roll servo is exposed on every frame", () => {
-  const scene = new BloomScene(0);
+  const scene = new BloomScene(SCORE, 0);
   it("frame.roll.angle is the physical camera roll; the target is the servo's square-up goal", () => {
     for (let k = 0; k < 1440; k += 11) {
       const t = k / 1440;

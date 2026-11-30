@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { BloomScene } from "../src/core/bloom";
 import type { SceneFrame, WormholeFlow } from "../src/core/types";
 import { InstrumentLog, frameEvents, logLine } from "../src/overlay/log";
@@ -7,7 +8,7 @@ import { aq } from "../src/core/aq";
 import { telemetryDropouts } from "../src/core/dropout";
 import { LOOP_BEATS, OVERLAY_MIN_GAIN, SEG_BOUNDS, LOG_INTERCEPTS, LOG_INTERCEPT_BEATS, LOG_LINES, LOG_PREFIX, LOG_SUBSYSTEM, LOG_TEXT } from "../src/config";
 
-const scene = new BloomScene(0);
+const scene = new BloomScene(SCORE, 0);
 const k = 900;
 const base: SceneFrame = { ...scene.buildFrame(k / 1440, k, 16 / 9, 2, false), seek: null, next: 0, world: 5, signalGain: 1, wormhole: null, defocus: 0, kalmanReset: null, texts: [] };
 const dive: WormholeFlow = { kind: "dive", x: 0, y: 0, prevX: 0, prevY: 0, zoomRatio: 0.9, rotDelta: 0 };

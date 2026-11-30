@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { HERSHEY_CAP, SIMPLEX } from "../src/overlay/hershey";
 import { HERSHEY_CAP_EM, layoutHershey } from "../src/overlay/hersheyText";
 import { HERSHEY_MONO_ADVANCE } from "../src/config";
@@ -90,7 +91,7 @@ describe("Hershey Simplex labels", () => {
       { conf: 0.95, dropped: false, label: 7, dx: 0, dy: 0, ds: 0, jit: 0 },
     );
     expect(ret!.zoneLabelSize).toBe(TEXT_LARGE);
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const sizes = new Set<number>();
     for (let k = 0; k < 1440; k += 7) {
       for (const op of scene.buildFrame(k / 1440, k, 16 / 9, 1, false).texts) sizes.add(op.size);

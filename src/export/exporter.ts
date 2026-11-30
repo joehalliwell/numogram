@@ -11,6 +11,7 @@ import { WebGpuSwarmEngine } from "../gpu/swarmEngine";
 import { renderOverlay } from "../overlay/overlayRenderer";
 import { TrackerScope } from "../overlay/tracker";
 import { LOOP_SECONDS } from "../config";
+import { SCORE } from "../score";
 
 export interface ExportStillOptions {
   width: number;
@@ -94,7 +95,7 @@ function createExportPipeline(
   const compCtx = compCanvas.getContext("2d");
   if (!compCtx) throw new Error("Failed to acquire 2D composite context");
 
-  const scene = new BloomScene(config.seed);
+  const scene = new BloomScene(SCORE, config.seed);
   const sceneRenderer = new WebGpuSceneRenderer(device, gw, gh);
   const swarm = new WebGpuSwarmEngine(
     device,

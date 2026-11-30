@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { BloomScene } from "../src/core/bloom";
 import type { SceneFrame } from "../src/core/types";
 import { overlayLocked } from "../src/overlay/glitch";
@@ -7,7 +8,7 @@ import { trackerGeometry } from "../src/overlay/tracker";
 import { ACCENT, LOOP_FRAMES } from "../src/config";
 
 const FRAMES = LOOP_FRAMES;
-const scene = new BloomScene(0);
+const scene = new BloomScene(SCORE, 0);
 const frames: SceneFrame[] = [];
 for (let k = 0; k < FRAMES; k += 2) frames.push(scene.buildFrame(k / FRAMES, k, 16 / 9, 2, false));
 const hud = (f: SceneFrame, role: string) => f.texts.filter((op) => op.role === role);

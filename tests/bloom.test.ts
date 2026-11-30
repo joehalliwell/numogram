@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { W } from "./support/world";
+import { SCORE } from "../src/score";
 import {
   servoTarget,
   wrapPi,
@@ -87,7 +89,7 @@ describe("bloom garden and scene", () => {
   });
 
   it("keeps the stage upright during holds and applies transient plunge torque only during dives", () => {
-    const scene = new BloomScene(1);
+    const scene = new BloomScene(SCORE, 1);
     // Exact loop closure: the roll at t = 0 and t = 1 match (it carries the square-up across the seam)
     expect(Math.abs(wrapPi(scene.cameraAngle(0.0) - scene.cameraAngle(1.0)))).toBeLessThan(1e-4);
     // Slow continuous twist & zoom drift even during resting hold (on top of the square-up roll)
@@ -141,7 +143,7 @@ describe("bloom garden and scene", () => {
   });
 
   it("follows the 32-beat (8-bar) macro cycle: elastic settle -> whole-section crisis & Kalman tracking -> Bar 8 lock & 1-beat dive", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const totalFrames = LOOP_SECONDS * 30;
     expect(precursorEnv(0.0, SEG_HOLDS[1], 0.0, 32)).toBe(0);
     expect(precursorEnv(SEG_HOLDS[1], SEG_HOLDS[1], 0.0, 32)).toBeCloseTo(1.0, 5);
@@ -201,7 +203,7 @@ describe("bloom garden and scene", () => {
     // Bar 1 (beats 0..2): 1 perfect white frame on Beat 1 -> black quench -> gain stabilization ramp -> full 1.0 on Beat 3
     const fLand0 = scene.buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     expect(fLand0.signalGain).toBeGreaterThanOrEqual(1.0); // no dip across the landing
-    const fLand0Flash = new BloomScene(0, false, true).buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
+    const fLand0Flash = new BloomScene(SCORE, 0, false, true).buildFrame(baseBeat / LOOP_BEATS, Math.round((baseBeat / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     expect(fLand0Flash.signalGain).toBeGreaterThanOrEqual(3.0); // opt-in: 1 perfect white frame on Beat 1
     const fLandQuench = scene.buildFrame((baseBeat + 0.25) / LOOP_BEATS, Math.round(((baseBeat + 0.25) / LOOP_BEATS) * totalFrames), 16 / 9, 1, false);
     expect(fLandQuench.signalGain).toBeGreaterThan(0); // picture already returning after one frame
@@ -315,7 +317,7 @@ describe("bloom garden and scene", () => {
       expect(calmFeverGains[i]).toBeGreaterThanOrEqual(calmFeverGains[i - 1] - 1e-9);
     }
 
-    const flickerScene = new BloomScene(0, true);
+    const flickerScene = new BloomScene(SCORE, 0, true);
     const feverRatios: number[] = [];
     for (let i = 0; i < 40; i++) {
       const t = (baseBeat + 28.5 + (i / 40) * 2.4) / LOOP_BEATS;
@@ -401,12 +403,12 @@ describe("bloom garden and scene", () => {
 
   it("ramps cold boot over BOOT_SECONDS (with optional frame-0 flash), and adds AGC stutters when gainFlicker is enabled", () => {
     // Default (gainFlicker = false, whiteFlash = false): smooth monotonic ramp 0 -> 1 over BOOT_SECONDS
-    const cleanScene = new BloomScene(0);
+    const cleanScene = new BloomScene(SCORE, 0);
     expect(cleanScene.gainFlicker).toBe(false);
     expect(cleanScene.whiteFlash).toBe(false);
     expect(cleanScene.buildFrame(0.0, 0, 16 / 9, 0, true).signalGain).toBe(0);
     // Opt-in (whiteFlash = true): crisp 1-frame startup rail flash on Beat 1 / frame 0
-    const flashScene = new BloomScene(0, false, true);
+    const flashScene = new BloomScene(SCORE, 0, false, true);
     expect(flashScene.buildFrame(0.0, 0, 16 / 9, 0, true).signalGain).toBeGreaterThan(2.5);
     expect(flashScene.buildFrame((1 / 30) / LOOP_SECONDS, 1, 16 / 9, 0, true).signalGain).toBeLessThan(1.0);
     const barFrames = Math.round(BOOT_SECONDS * 30);
@@ -420,7 +422,7 @@ describe("bloom garden and scene", () => {
       expect(cleanRampGains[i]).toBeGreaterThanOrEqual(cleanRampGains[i - 1] - 1e-9);
     }
 
-    const scene = new BloomScene(0, true);
+    const scene = new BloomScene(SCORE, 0, true);
     scene.insightStages = [2, 2, 2]; // topology & lore gating by boot (staging: insight.test.ts)
     // Pure black display at frame 0 during cold boot (signalGain=0, bootReveal=0, no overlay),
     // while underlying scene priority stays alive so pre-settled particles stay structured.
@@ -485,7 +487,7 @@ describe("bloom garden and scene", () => {
     const fFlash = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 0.0, 1);
     expect(fFlash.inBoot).toBe(true);
     expect(fFlash.signalGain).toBe(0);
-    const fFlashOn = new BloomScene(0, true, true).buildFrame(0.5, 1350, 16 / 9, 2, true, 0.0, 1);
+    const fFlashOn = new BloomScene(SCORE, 0, true, true).buildFrame(0.5, 1350, 16 / 9, 2, true, 0.0, 1);
     expect(fFlashOn.signalGain).toBeGreaterThanOrEqual(3.0);
 
     const fQuench = scene.buildFrame(0.5, 1350, 16 / 9, 2, true, 0.04, 1);
@@ -513,13 +515,13 @@ describe("bloom garden and scene", () => {
   it("kickPump starts at zero (1.0), peaks at half its LFO period, returns to 1.0 at full period, and decays after each kick", () => {
     const periodBeats = KICK_PUMP_BARS * 4;
     // Initially zero modulation -> exact unity gain
-    expect(kickPump(0, 0, 1)).toBeCloseTo(1.0, 9);
-    expect(kickPump(periodBeats, 0, 1)).toBeCloseTo(1.0, 9);
+    expect(kickPump(0, 0, W(1))).toBeCloseTo(1.0, 9);
+    expect(kickPump(periodBeats, 0, W(1))).toBeCloseTo(1.0, 9);
     // At half-period (peak LFO): lifts on kick beat and decays monotonically between kicks
     const half = periodBeats / 2;
-    const onKick = kickPump(half, 8, 1);
-    const midBeat = kickPump(half + 0.35, 8.35, 1);
-    const lateBeat = kickPump(half + 0.85, 8.85, 1);
+    const onKick = kickPump(half, 8, W(1));
+    const midBeat = kickPump(half + 0.35, 8.35, W(1));
+    const lateBeat = kickPump(half + 0.85, 8.85, W(1));
     expect(onKick).toBeGreaterThan(1.0);
     expect(midBeat).toBeLessThan(onKick);
     expect(lateBeat).toBeLessThan(midBeat);
@@ -528,14 +530,14 @@ describe("bloom garden and scene", () => {
 
   it("kickImpulse fires only on kick onset frames, tracks the 32-bar LFO, and is gated by gainFlicker", () => {
     const periodBeats = KICK_PUMP_BARS * 4;
-    expect(kickImpulse(0, 0, 1)).toBe(0);
-    expect(kickImpulse(periodBeats, 0, 1)).toBe(0);
+    expect(kickImpulse(0, 0, W(1))).toBe(0);
+    expect(kickImpulse(periodBeats, 0, W(1))).toBe(0);
     const half = periodBeats / 2;
-    expect(kickImpulse(half, 8, 1)).toBeGreaterThan(0.9);
-    expect(kickImpulse(half + 0.5, 8.5, 1)).toBe(0);
+    expect(kickImpulse(half, 8, W(1))).toBeGreaterThan(0.9);
+    expect(kickImpulse(half + 0.5, 8.5, W(1))).toBe(0);
 
-    const calm = new BloomScene(0, false);
-    const flk = new BloomScene(0, true);
+    const calm = new BloomScene(SCORE, 0, false);
+    const flk = new BloomScene(SCORE, 0, true);
     const tKick = half / LOOP_BEATS;
     const fCalm = calm.buildFrame(tKick, Math.round(tKick * LOOP_FRAMES), 16 / 9, 0, false);
     const fFlk = flk.buildFrame(tKick, Math.round(tKick * LOOP_FRAMES), 16 / 9, 0, false);
@@ -543,14 +545,14 @@ describe("bloom garden and scene", () => {
     expect(fFlk.kickImpulse).toBeGreaterThan(0.5);
 
     // Scene intensity multiplier scales both visual gain pump and swarm kick impulse
-    expect(kickPump(half, 8, 1, 0)).toBe(1.0);
-    expect(kickImpulse(half, 8, 1, 0)).toBe(0);
-    expect(kickPump(half, 8, 1, 0.3) - 1).toBeLessThan(kickPump(half, 8, 1, 1.0) - 1);
-    expect(kickImpulse(half, 8, 1, 0.3)).toBeCloseTo(kickImpulse(half, 8, 1, 1.0) * 0.3, 9);
+    expect(kickPump(half, 8, W(1), 0)).toBe(1.0);
+    expect(kickImpulse(half, 8, W(1), 0)).toBe(0);
+    expect(kickPump(half, 8, W(1), 0.3) - 1).toBeLessThan(kickPump(half, 8, W(1), 1.0) - 1);
+    expect(kickImpulse(half, 8, W(1), 0.3)).toBeCloseTo(kickImpulse(half, 8, W(1), 1.0) * 0.3, 9);
   });
 
   it("keeps whole and sprout counts within GPU staging caps across all dive phases", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     let maxWholes = 0;
     let maxSprouts = 0;
     for (let i = 0; i < 60; i++) {
@@ -565,7 +567,7 @@ describe("bloom garden and scene", () => {
   });
 
   it("keeps the dive-target reticle and numeral visible with zero gap until the inset takes over", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (const aspect of [16 / 9, 9 / 16]) {
       for (let seg = 0; seg < ROUTE.length; seg++) {
         const target = ROUTE[seg];
@@ -673,7 +675,7 @@ describe("bloom garden and scene", () => {
   });
 
   it("emits complete demon and MESH labels immediately without typing-out prefixes", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     scene.insightStages = [2, 2, 2];
     let checkedDemon = false;
     let checkedMesh = false;
@@ -714,7 +716,7 @@ describe("bloom garden and scene", () => {
   });
 
   it("keeps every zone inside the viewport at rest and the loop seam seamless", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const totalFrames = LOOP_SECONDS * 30;
     const angles: number[] = [];
 
@@ -774,7 +776,7 @@ describe("bloom garden and scene", () => {
   });
 
   it("keeps Droste echoes subordinate to primary forms, with only rare ghostly larger echoes", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const totalFrames = LOOP_SECONDS * 30;
     const tStable = 10.0 / LOOP_SECONDS; // stable hold after sprout boot
     const f = scene.buildFrame(tStable, Math.round(tStable * totalFrames), 16 / 9, 1, false);
@@ -815,7 +817,7 @@ describe("bloom garden and scene", () => {
   });
 
   it("flourishes cleanly on the active node while others die away, ramping tracking loss and inward suction into the capsule", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const totalFrames = LOOP_SECONDS * 30;
     const baseBeat = SEG_BEATS[0]; // Dive 1 -> target zone 5
     const tCalm = (baseBeat + 2.5) / LOOP_BEATS;
@@ -911,7 +913,7 @@ describe("bloom garden and scene", () => {
     // p' = w + zoomRatio * R * (p - wPrev), so a mass sitting on it rides it to screen centre.
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (let seg = 0; seg < 3; seg++) {
       const target = ROUTE[seg % ROUTE.length];
       const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
@@ -952,7 +954,7 @@ describe("bloom garden and scene", () => {
     // entirely until the post-landing gain ramp brings the overlay back.
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (let seg = 0; seg < 3; seg++) {
       const target = ROUTE[seg % ROUTE.length];
       const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
@@ -987,7 +989,7 @@ describe("bloom garden and scene", () => {
   it("fades the thick current arrows up over each segment, starting every new world at zero", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (let seg = 0; seg < 3; seg++) {
       const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
       const launchBeat = SEG_HOLDS[seg] * segBeats;
@@ -1024,7 +1026,7 @@ describe("bloom garden and scene", () => {
     const bootFrames = Math.min(N, Math.ceil(BOOT_SECONDS * FPS) + 5);
     const shockFrames = Math.ceil(SHOCK_SECONDS * FPS) + 5;
     for (const flicker of [false, true]) {
-      const scene = new BloomScene(0, flicker);
+      const scene = new BloomScene(SCORE, 0, flicker);
       let peak = 0;
       for (let k = 0; k < bootFrames; k++) {
         peak = Math.max(peak, scene.buildFrame(k / N, k, A, 0, true).signalGain); // every cold-boot frame
@@ -1044,7 +1046,7 @@ describe("bloom garden and scene", () => {
     // passed through. The fresh diagram grows out of it over Beats 1-2 and is full scale from Beat 3.
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     // Diagram size (translation-invariant: the camera also hands back from the remerged zone meanwhile)
     const spread = (t: number) => {
       const f = scene.buildFrame(t, Math.round(t * N), A, 1, false);
@@ -1080,7 +1082,7 @@ describe("bloom garden and scene", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
     const lay = new Layout(A);
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const toScreen = (f: ReturnType<BloomScene["buildFrame"]>, p: readonly [number, number]) => {
       const ci = f.cameraInv;
       const det = ci.m00 * ci.m11 - ci.m01 * ci.m10;
@@ -1155,7 +1157,7 @@ describe("bloom garden and scene", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
     const lay = new Layout(A);
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (const seg of [1, 2]) {
       const zone = ROUTE[seg - 1];
       const k0 = Math.ceil(SEG_BOUNDS[seg] * N - 1e-9);
@@ -1191,7 +1193,7 @@ describe("bloom garden and scene", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
     const lay = new Layout(A);
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
       ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
     for (const seg of [1, 2]) {
@@ -1235,7 +1237,7 @@ describe("bloom garden and scene", () => {
   it("forms the unfurled diagram quickly after the sparse emergence", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (const seg of [1, 2]) {
       const at = (beat: number) => {
         const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
@@ -1249,7 +1251,7 @@ describe("bloom garden and scene", () => {
   it("fountains particles from the singularity so the whole diagram is seen in every segment", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (let seg = 0; seg < 3; seg++) {
       const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
       const at = (beat: number) => {
@@ -1279,7 +1281,7 @@ describe("bloom garden and scene", () => {
   it("ramps tracking up gently on emergence, even for the structures nearest the singularity", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (const seg of [1, 2]) {
       const at = (beat: number) => {
         const tt = SEG_BOUNDS[seg] + beat / LOOP_BEATS;
@@ -1305,7 +1307,7 @@ describe("bloom garden and scene", () => {
     // final frames (reads as a freeze). The punch-through must own at least half the dive and accelerate.
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (let seg = 0; seg < 3; seg++) {
       const span = SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg];
       const kLaunch = Math.floor((SEG_BOUNDS[seg] + SEG_HOLDS[seg] * span) * N);
@@ -1324,7 +1326,7 @@ describe("bloom garden and scene", () => {
   it("always has an active zone whose reticle is visible, except at startup", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const segOf = (t: number) => (t < SEG_BOUNDS[1] ? 0 : t < SEG_BOUNDS[2] ? 1 : 2);
     for (let k = 0; k < N; k++) {
       const t = k / N;
@@ -1358,7 +1360,7 @@ describe("bloom garden and scene", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
     const lay = new Layout(A);
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
       ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
     for (const seg of [1, 2]) {
@@ -1379,7 +1381,7 @@ describe("bloom garden and scene", () => {
     // swarm's VISIBLE (0.02) threshold, so nothing is drawn.
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (const seg of [0, 1, 2]) {
       const kLand = Math.ceil(SEG_BOUNDS[seg] * N - 1e-9);
       let black = 0;
@@ -1393,7 +1395,7 @@ describe("bloom garden and scene", () => {
   });
   it("marks the active zone with a double box, every other reticle single", () => {
     const A = 16 / 9;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (const t of [0.05, 0.3, 0.6, 0.9]) {
       const k = Math.round(t * LOOP_FRAMES);
       const f = scene.buildFrame(t, k, A, 1, false);
@@ -1407,7 +1409,7 @@ describe("bloom garden and scene", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
     const lay = new Layout(A);
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const mapWhole = (ops: readonly XfOp[], p: readonly [number, number]) =>
       ops.reduce<[number, number]>((q, op) => applyXfOp(op, q[0], q[1]), [p[0], p[1]]);
     const curInto = (z: number) => SYZYGIES.findIndex((s) => current(s) === z);
@@ -1453,7 +1455,7 @@ describe("bloom garden and scene", () => {
   it("drives the camera purely from the swarm tracker after landing (no forced pans)", () => {
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const seg = 1;
     const segBeats = (SEG_BOUNDS[seg + 1] - SEG_BOUNDS[seg]) * LOOP_BEATS;
     // Near the layout centre, so the chamber-wall guard (a legitimate physical limit under roll) stays out of it
@@ -1483,7 +1485,7 @@ describe("bloom garden and scene", () => {
     expect(t50).toBeGreaterThanOrEqual(1.5);
     expect(peak).toBeLessThanOrEqual(1.01);
     // Drift: the slow whole-loop twist reaches beyond 6.3 degrees, and is exactly 0 at the seam
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     let maxTwist = 0;
     for (let k = 0; k < LOOP_FRAMES; k += 3) maxTwist = Math.max(maxTwist, Math.abs(scene.cameraAngle(k / LOOP_FRAMES)));
     expect(maxTwist).toBeGreaterThan((6.3 * Math.PI) / 180);
@@ -1505,7 +1507,7 @@ describe("bloom garden and scene", () => {
     expect(a1[0] - a0[0]).toBeGreaterThan(0); // and it was moving
     const A = 16 / 9;
     const N = LOOP_FRAMES;
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     for (const seg of [1, 2]) {
       // Emergence starts from a partly open diagram, not a point
       const land = SEG_BOUNDS[seg] + 0.05 / LOOP_BEATS;
@@ -1522,7 +1524,7 @@ describe("bloom garden and scene", () => {
     }
   });
   it("rolls physically: the dive pumps in spin that coasts past landing, then a late servo squares up", () => {
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     const N = LOOP_FRAMES;
     const bpf = LOOP_BEATS / N;
     for (let seg = 0; seg < 3; seg++) {

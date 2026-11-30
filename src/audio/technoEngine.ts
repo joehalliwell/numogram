@@ -89,8 +89,6 @@ import {
   DEEP_SONAR_VIBRATO,
   WOBBLE_CYCLES,
   WOBBLE_DEPTH,
-  ZONES,
-  envOf,
   SNARE_BODY,
   SNARE_BODY_HZ,
   SNARE_CRACK_HZ,
@@ -149,6 +147,8 @@ import {
 import { hnoise } from "../core/anim";
 import type { Itinerary } from "../core/itinerary";
 import type { Acoustic } from "../core/types";
+import { ZONES } from "../core/model";
+import { type Score, type World, worldOf } from "../core/score";
 import {
   DRONE_HZ,
   droneDrive,
@@ -243,7 +243,6 @@ interface Space {
 }
 
 /** Every distinct acoustic, world and score (its index seeds its room's impulse response). */
-const ACOUSTICS = [...new Set(Object.values(ZONES).flatMap((e) => [e.acoustic, e.score ?? e.acoustic]))];
 
 export { stepKind, type StepKind } from "./pattern";
 
@@ -337,6 +336,18 @@ export class TechnoEngine {
   private currentTurbulence = 0;
   private swarmGain = 1;
   private swarmInBoot = false;
+
+  /** Every acoustic the score's worlds use (world and score chains), in zone order: seeds each room. */
+  private readonly acoustics: readonly Acoustic[];
+
+  constructor(private readonly score: Score) {
+    this.acoustics = [...new Set(ZONES.flatMap((z) => [score.part(z).acoustic, score.part(z).score ?? score.part(z).acoustic]))];
+  }
+
+  /** The world playing at `beat`: the steered zone of this step, or the lore's at that beat. */
+  private w(beat: number): World {
+    return worldOf(this.score, this.stepZone ?? worldZone(beat));
+  }
 
   get isMuted(): boolean {
     return this.muted;
@@ -614,7 +625,7 @@ export class TechnoEngine {
     const ctx = this.ctx!;
     let buf = this.irCache.get(a);
     if (!buf) {
-      const ir = impulseResponse(a.roomSeconds, a.roomDamp, ctx.sampleRate, 0x900d + ACOUSTICS.indexOf(a));
+      const ir = impulseResponse(a.roomSeconds, a.roomDamp, ctx.sampleRate, 0x900d + this.acoustics.indexOf(a));
       buf = ctx.createBuffer(2, ir[0].length, ctx.sampleRate);
       buf.copyToChannel(ir[0], 0);
       buf.copyToChannel(ir[1], 1);
@@ -626,8 +637,8 @@ export class TechnoEngine {
   /** Switch both chains to the zone of the world playing at `beat`, at `time` (a cut, like the drone's). */
   private applyAcoustic(time: number, beat: number): void {
     if (!this.space) return;
-    this.setChain(this.space.world, worldAcoustic(beat, this.stepZone), time);
-    this.setChain(this.space.score, scoreAcoustic(beat, this.stepZone), time);
+    this.setChain(this.space.world, worldAcoustic(this.w(beat)), time);
+    this.setChain(this.space.score, scoreAcoustic(this.w(beat)), time);
   }
 
   /** Re-anchor the drone's phrase automation at the current loop position (after a resync). */
@@ -636,7 +647,7 @@ export class TechnoEngine {
     const now = this.ctx.currentTime;
     const beat = loopSec / BEAT_SECONDS;
     const z = this.zoneAt(Math.floor(loopSec / EIGHTH_SECONDS));
-    const mode = droneMode(beat, z);
+    const mode = droneMode(worldOf(this.score, z ?? worldZone(beat)));
     const v = mode === "build" ? droneVoicing(droneDrive(beat)) : droneVoicing(0);
     this.droneState = mode;
     this.droneLevel.gain.cancelScheduledValues(now);
@@ -803,8 +814,8 @@ export class TechnoEngine {
       if (ev.kind === "open-hat" && hatAt(played, this.stepIdx)) {
         this.triggerOpenHat(this.nextStepTime, ev.lift);
       }
-      if (snareAt(played, this.stepIdx, this.stepZone)) this.triggerSnare(this.nextStepTime);
-      const click = metronomeAt(this.stepIdx, this.stepZone);
+      if (snareAt(played, this.stepIdx, this.w(this.stepIdx / 2))) this.triggerSnare(this.nextStepTime);
+      const click = metronomeAt(this.stepIdx, this.w(this.stepIdx / 2));
       if (click) this.triggerMetronome(this.nextStepTime, click === "tick");
       this.eighthsPlayed++;
       this.driveDrone(this.nextStepTime, this.stepIdx / 2, ev.land);
@@ -813,12 +824,12 @@ export class TechnoEngine {
       // A landing out of a snow world smashes, as hard as that world was snowed in: its swell starts
       // SMASH_SWELL_EIGHTHS early (still in the dying world) and it releases on the landing
       if (stepEvent(this.stepIdx + SMASH_SWELL_EIGHTHS).land) {
-        const snow = envOf(this.stepZone ?? worldZone(this.stepIdx / 2)).regime.snow;
+        const snow = this.w(this.stepIdx / 2).part.regime.snow;
         if (snow > 0) this.triggerSmash(this.nextStepTime, this.nextStepTime + SMASH_SWELL_EIGHTHS * EIGHTH_SECONDS, snow);
       }
       // The ker-chunk starts dragging KERCHUNK_DRAG_EIGHTHS before a landing and seats on it; a straight
       // exit (a cut out of a dying world) has no machinery: it dies in silence
-      if (stepEvent(this.stepIdx + KERCHUNK_DRAG_EIGHTHS).land && !envOf(leaving).straight) {
+      if (stepEvent(this.stepIdx + KERCHUNK_DRAG_EIGHTHS).land && !this.score.part(leaving).straight) {
         this.triggerKerchunk(this.nextStepTime, this.nextStepTime + KERCHUNK_DRAG_EIGHTHS * EIGHTH_SECONDS);
       }
       this.driveSweep(this.nextStepTime, this.stepIdx / 2, ev.land);
@@ -827,17 +838,17 @@ export class TechnoEngine {
       this.driveEye(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveTextures(this.nextStepTime, this.stepIdx / 2, ev.land);
       this.driveBreath(this.nextStepTime, this.stepIdx / 2, ev.land);
-      if (whaleAt(this.stepIdx, this.stepZone)) this.triggerWhale(this.nextStepTime, this.stepIdx / 2);
+      if (whaleAt(this.stepIdx, this.w(this.stepIdx / 2))) this.triggerWhale(this.nextStepTime, this.stepIdx / 2);
       for (let j = 0; j < 2; j++) {
         const s = this.stepIdx * 2 + j;
         const t16 = this.nextStepTime + (j * EIGHTH_SECONDS) / 2;
-        const kick = kickAt(s, this.stepZone);
+        const kick = kickAt(s, this.w(s / 4));
         if (kick) {
           this.triggerKick(t16, kick.accent, kick.vel);
           this.duckDrone(t16);
         }
         this.playBass(t16, s);
-        const chh = closedHatAt(played, s, this.stepZone);
+        const chh = closedHatAt(played, s, this.w(s / 4));
         if (chh) {
           this.triggerClosedHat(
             t16 + (j === 1 ? CHH_SWING_SECONDS : 0),
@@ -847,20 +858,20 @@ export class TechnoEngine {
             chh.ratchet,
           );
         }
-        const mp = microPercAt(played, s, this.stepZone);
+        const mp = microPercAt(played, s, this.w(s / 4));
         if (mp) this.triggerMicroPerc(t16, s, mp.kind, mp.semis, mp.vel, mp.pan, mp.echoThrow);
-        const chord = dubChordAt(played, s, this.stepZone);
+        const chord = dubChordAt(played, s, this.w(s / 4));
         if (chord) this.triggerDubChord(t16, s, chord.vel, chord.semis);
-        const arp = arpNote(s, this.stepZone);
+        const arp = arpNote(s, this.w(s / 4));
         if (arp) this.triggerArp(t16, s, arp.semis, arp.vel);
-        const bubble = bubbleAt(s, this.stepZone);
+        const bubble = bubbleAt(s, this.w(s / 4));
         if (bubble !== null) this.triggerBubble(t16, bubble);
-        const sonar = sonarAt(s, this.stepZone);
+        const sonar = sonarAt(s, this.w(s / 4));
         if (sonar !== null) this.triggerSonar(t16, sonar);
-        const strike = coreStrikeAt(s, this.stepZone);
+        const strike = coreStrikeAt(s, this.w(s / 4));
         if (strike !== null) this.triggerCoreStrike(t16, s, strike);
         this.gateBuzz(t16, s, ev.land && j === 0);
-        if (tchAt(s, this.stepZone)) this.triggerTch(t16);
+        if (tchAt(s, this.w(s / 4))) this.triggerTch(t16);
       }
       this.nextStepTime += EIGHTH_SECONDS;
       this.stepIdx = (this.stepIdx + 1) % totalEighths;
@@ -942,7 +953,7 @@ export class TechnoEngine {
 
   /** Ramp the sweep to its value at this eighth; jump on a landing (or a resync). */
   private driveSweep(time: number, beat: number, jump: boolean): void {
-    const p = sweepPos(beat, this.stepZone);
+    const p = sweepPos(beat, this.w(beat));
     if (!(this.sweep ??= this.summon(p !== null, () => this.buildSweep(this.ctx!)))) return;
     const level = p === null ? 0 : SWEEP_LEVEL * sweepFade(beat);
     const hz = SWEEP_HZ[0] * (SWEEP_HZ[1] / SWEEP_HZ[0]) ** (p ?? 0);
@@ -1064,7 +1075,7 @@ export class TechnoEngine {
 
   /** Ramp the breath line's fade to this eighth and glide to its note; on a landing (or resync) jump. */
   private driveBreath(time: number, beat: number, jump: boolean): void {
-    const semis = breathLine(beat, this.stepZone);
+    const semis = breathLine(this.w(beat));
     if (!(this.breath ??= this.summon(semis !== null, () => this.buildBreath(this.ctx!)))) return;
     const swell = breathSwell(beat);
     const level = semis === null ? 0 : BREATH_LEVEL * sweepFade(beat) * (0.35 + 0.65 * swell);
@@ -1139,7 +1150,7 @@ export class TechnoEngine {
 
   /** Ramp the Reese's level, filter creep and halfway pitch drop each eighth; jump/dismiss on landing. */
   private driveReese(time: number, beat: number, jump: boolean): void {
-    const fade = reeseLevel(beat, this.stepZone);
+    const fade = reeseLevel(beat, this.w(beat));
     const fresh = !this.reese && fade !== null;
     if (!(this.reese ??= this.summon(fade !== null, () => this.buildReese(this.ctx!)))) return;
     jump ||= fresh;
@@ -1147,7 +1158,7 @@ export class TechnoEngine {
     const [c0, c1] = REESE_CUTOFF_HZ;
     const cut = c0 * (c1 / c0) ** (0.2 + 0.8 * phraseProgress(beat));
     const { oscs, filter, level } = this.reese;
-    const semis = reeseSemis(beat, this.stepZone);
+    const semis = reeseSemis(beat, this.w(beat));
     const hz = semis === null ? null : droneHz(beat, this.stepZone) * 2 ** (REESE_OCTAVES + semis / 12);
     if (jump) {
       level.gain.cancelScheduledValues(time);
@@ -1465,7 +1476,7 @@ export class TechnoEngine {
 
   /** Gate the buzz for sixteenth `s` at `time`; retune on the world's first sixteenth. */
   private gateBuzz(time: number, s: number, land: boolean): void {
-    const g = buzzGate(s, this.stepZone);
+    const g = buzzGate(s, this.w(s / 4));
     const fresh = !this.buzz && g !== null;
     if (!(this.buzz ??= this.summon(g !== null, () => this.buildBuzz(this.ctx!)))) return;
     const level = g === null ? 0 : BUZZ_LEVEL * (BUZZ_FLOOR + (1 - BUZZ_FLOOR) * g);
@@ -1491,7 +1502,7 @@ export class TechnoEngine {
   }
 
   private driveEye(time: number, beat: number, jump: boolean): void {
-    const fall = eyeFall(beat, this.stepZone);
+    const fall = eyeFall(beat, this.w(beat));
     const fresh = !this.eye && fall !== null;
     if (!(this.eye ??= this.summon(fall !== null, () => this.buildEye(this.ctx!)))) return;
     jump ||= fresh;
@@ -1558,7 +1569,7 @@ export class TechnoEngine {
 
   /** Fade the core and the void in their own worlds (silent elsewhere); retune the core on landings and sweep the void's filter down across the whole section. */
   private driveTextures(time: number, beat: number, jump: boolean): void {
-    const voice = entryVoice(beat, this.stepZone);
+    const voice = entryVoice(this.w(beat));
     const fade = sweepFade(beat);
     const set = (p: AudioParam, v: number) => {
       if (jump) {
@@ -1578,7 +1589,7 @@ export class TechnoEngine {
     const voidFresh = !this.voidVoice && voice === "void";
     if ((this.voidVoice ??= this.summon(voice === "void", () => this.buildVoid(this.ctx!)))) {
       set(this.voidVoice.level.gain, voice === "void" ? VOID_LEVEL * fade : 0);
-      const cut = voidHz(beat, this.stepZone);
+      const cut = voidHz(beat, this.w(beat));
       if (cut !== null) {
         const f = this.voidVoice.filter.frequency;
         if (jump || voidFresh) {
@@ -1642,7 +1653,7 @@ export class TechnoEngine {
 
   /** Ramp the hum's fade to this eighth; on a landing (or resync) retune and jump. */
   private driveHum(time: number, beat: number, jump: boolean): void {
-    const on = entryVoice(beat, this.stepZone) === "deep";
+    const on = entryVoice(this.w(beat)) === "deep";
     const fresh = !this.hum && on;
     if (!(this.hum ??= this.summon(on, () => this.buildHum(this.ctx!)))) return;
     jump ||= fresh;
@@ -1775,7 +1786,7 @@ export class TechnoEngine {
    */
   private driveDrone(time: number, beat: number, land: boolean): void {
     if (!this.droneLevel || !this.droneFilter) return;
-    const mode = droneMode(beat, this.stepZone);
+    const mode = droneMode(this.w(beat));
     const v = mode === "build" ? droneVoicing(droneDrive(beat)) : droneVoicing(0);
     if (land) {
       const prevEnd =
@@ -1863,23 +1874,23 @@ export class TechnoEngine {
 
   /** Play loop sixteenth `s` at `time`: a short gated pluck with a filter snap (darker in dark-bass zones). */
   private playBass(time: number, s: number): void {
-    const note = bassNote(s, this.stepZone);
+    const note = bassNote(s, this.w(s / 4));
     if (!this.bass || !note) return;
     const { saw, sub, filter, env } = this.bass;
     const hz = bassHz(s, note.semis, this.stepZone);
     saw.frequency.setValueAtTime(hz, time);
     sub.frequency.setValueAtTime(hz / 2, time);
     const [c0, c1] = BASS_CUTOFF_HZ;
-    const z = this.stepZone ?? worldZone(s / 4);
-    const dark = envOf(z).groove.bass === "dark";
+    const w = this.w(s / 4);
+    const dark = w.part.groove.bass === "dark";
     const floor = c0 * (c1 / c0) ** droneDrive(s / 4) * (dark ? BASS_DARK_CUTOFF_SCALE : 1);
     const sweepOct = BASS_ENV_OCTAVES * (dark ? 0.45 : 1);
     env.gain.setTargetAtTime(BASS_LEVEL * note.vel, time, 0.002);
     filter.frequency.setValueAtTime(Math.min(18000, floor * 2 ** (sweepOct * note.vel)), time);
-    const adsr = bassEnvelope(z);
+    const adsr = bassEnvelope(w);
     filter.frequency.setTargetAtTime(floor, time, adsr.decay);
     env.gain.setTargetAtTime(0, time + adsr.gate, adsr.release);
-    if (this.reese && reeseDuckAt(s, this.stepZone)) {
+    if (this.reese && reeseDuckAt(s, this.w(s / 4))) {
       const g = this.reese.bassDuck.gain;
       g.setTargetAtTime(REESE_BASS_DUCK, time, 0.003);
       g.setTargetAtTime(1, time + adsr.gate, REESE_DUCK_RELEASE);

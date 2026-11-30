@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { BloomScene } from "../src/core/bloom";
 import type { SceneFrame } from "../src/core/types";
 import { INSIGHT_STAGES, LOOP_BEATS, SEG_BEATS, SEG_BOUNDS, LOOP_FRAMES } from "../src/config";
@@ -20,7 +21,7 @@ const lore = (f: SceneFrame) => f.texts.filter((op) => op.role && LORE.has(op.ro
 const segOf = (stage: number) => INSIGHT_STAGES.indexOf(stage as 0 | 1 | 2);
 
 describe("the analysis builds its hypothesis across the loop", () => {
-  const scene = new BloomScene(0);
+  const scene = new BloomScene(SCORE, 0);
 
   it("stages detect -> topology -> lore, one per segment, and only resets at the seam", () => {
     expect([...INSIGHT_STAGES]).toEqual([0, 1, 2]);

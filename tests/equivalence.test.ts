@@ -10,6 +10,7 @@ import { BloomScene } from "../src/core/bloom";
 import { Itinerary } from "../src/core/itinerary";
 import { BPM, LOOP_FRAMES, LOOP_SECONDS } from "../src/config";
 import { FakeContext, installFakeWindow, record } from "./support/fakeAudio";
+import { SCORE } from "../src/score";
 
 type Digest = Record<string, string>;
 const round = (_k: string, v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Number(v.toPrecision(6)) : v);
@@ -56,7 +57,7 @@ async function runEngine(
   const win = installFakeWindow(fake);
   const rec = record();
   try {
-    const engine = new TechnoEngine();
+    const engine = new TechnoEngine(SCORE);
     if (itin) engine.setItinerary(itin);
     engine.setMuted(false);
     expect(await engine.start(0)).toBe(true);
@@ -110,7 +111,7 @@ describe("refactor equivalence (temporary: new == old)", { timeout: 60_000 }, ()
   });
 
   it("video: the lore's route, settled loop", async () => {
-    const scene = new BloomScene(0, true, true);
+    const scene = new BloomScene(SCORE, 0, true, true);
     const frames: object[] = [];
     for (let k = 0; k < LOOP_FRAMES; k++) {
       const relock = k === 400 ? 0.1 : undefined;
@@ -120,14 +121,14 @@ describe("refactor equivalence (temporary: new == old)", { timeout: 60_000 }, ()
   });
 
   it("video: cold boot, first loop", async () => {
-    const scene = new BloomScene(3, false, false);
+    const scene = new BloomScene(SCORE, 3, false, false);
     const frames: object[] = [];
     for (let k = 0; k < LOOP_FRAMES; k += 2) frames.push(scene.buildFrame(k / LOOP_FRAMES, k, 16 / 9, 0, true));
     await check("video-boot", frameDigest(frames));
   });
 
   it("video: a steered route, two loops", async () => {
-    const scene = new BloomScene(0, true, true);
+    const scene = new BloomScene(SCORE, 0, true, true);
     scene.setItinerary(steered());
     const frames: object[] = [];
     for (let k = 0; k < 2 * LOOP_FRAMES; k += 3) {

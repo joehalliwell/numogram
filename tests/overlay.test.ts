@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE } from "../src/score";
 import { BloomScene } from "../src/core/bloom";
 import { activeZoneLore, overlayCase, renderOverlay, reticleLore } from "../src/overlay/overlayRenderer";
 import { ACCENT, LOOP_FRAMES } from "../src/config";
@@ -55,7 +56,7 @@ describe("overlay line weight", () => {
       moveTo() {}
       lineTo() {}
     };
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     scene.insightStages = [2, 2, 2]; // lore text on screen too
     const { ctx, widths } = recordingCtx();
     for (const k of [300, 900, 1300]) {
@@ -82,7 +83,7 @@ describe("overlay line weight", () => {
     expect(reticleLore(7, true, 0)).toBeNull(); // detect stage
 
     // Render pass: active reticle draws extra orange strokes when insight === 2 vs insight === 1
-    const scene = new BloomScene(0);
+    const scene = new BloomScene(SCORE, 0);
     scene.insightStages = [2, 2, 2];
     const base = scene.buildFrame(0.3, Math.round(0.3 * LOOP_FRAMES), 16 / 9, 2, false);
     const activeOnly = {
